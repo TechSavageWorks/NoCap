@@ -158,7 +158,6 @@ namespace NoCap
 
             AddNav("general", Icons.Gear, "General");
             AddNav("capture", Icons.Camera, "Capture");
-            AddNav("pickerlook", PickerLookIcon, "Capture look");
             AddNav("output", SendToGlyph, "Send to");
             AddNav("hotkeys", Icons.Text, "Hotkeys");
             AddNav("presets", PresetsIcon, "Presets");   // capture modes area
@@ -246,7 +245,8 @@ namespace NoCap
             if (page == null || !_pages.ContainsKey(page)) page = "general";
             if (_recording) StopRecording(null);
             _page = page;
-            foreach (var kv in _navButtons) kv.Value.IsChecked = kv.Key == page;
+            string selectedNav = page == "pickerlook" ? "capture" : page;
+            foreach (var kv in _navButtons) kv.Value.IsChecked = kv.Key == selectedNav;
             _updateCard = null; _updateInfo = null; _hotkeyStatus.Clear(); _hotkeyBoxes.Clear();
             var content = _pages[page]();
             _scroller.Content = new Border { Padding = new Thickness(28, 22, 28, 28), Child = new StackPanel { Children = { content }, MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left } };

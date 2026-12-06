@@ -11,7 +11,7 @@ using Drawing = System.Drawing;
 
 namespace NoCap
 {
-    // The capture selector's look (Capture/PickerLook.cs): defaults, themes, what the picker draws, and Settings > Capture look.
+    // The capture selector's look (Capture/PickerLook.cs): defaults, themes, what the picker draws, and Settings > Capture > Capture look.
     internal static partial class SelfTest
     {
         private static void TestPickerLook()
@@ -144,9 +144,13 @@ namespace NoCap
             try
             {
                 app.Settings.PickerLook = null;
-                sw.Show(); sw.Navigate("pickerlook"); Pump();
+                sw.Show(); sw.Navigate("capture"); Pump();
+                var lookLink = FindAll<Button>(sw).FirstOrDefault(b => Equals(b.Content, "Capture look"));
+                Check(lookLink != null, "Capture settings links to Capture look");
+                lookLink?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump();
                 var combo = FindAll<ComboBox>(sw).FirstOrDefault(c => AutomationProperties.GetName(c) == "Capture look theme");
-                Check(combo != null && combo.Items.Count >= PickerLook.BuiltIn.Count, "Settings > Capture look lists the themes");
+                Check(combo != null && combo.Items.Count >= PickerLook.BuiltIn.Count, "Settings > Capture > Capture look lists the themes");
                 Check(combo != null && (combo.SelectedItem as ComboBoxItem)?.Content as string == PickerLook.UsualName, "with nothing chosen, NoCap blue is selected");
                 var preview = FindAll<Image>(sw).FirstOrDefault(i => (i.Tag as string) == "picker-preview");
                 Check(preview?.Source != null && preview.Source.Width > 300, "the page shows a sample of the selector");

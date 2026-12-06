@@ -12,17 +12,14 @@ using Drawing = System.Drawing;
 namespace NoCap
 {
     /// <summary>
-    /// Settings > Capture look: themes for the capture selector (shipped ones and your own), and every part of its
+    /// Settings > Capture > Capture look: themes for the capture selector (shipped ones and your own), and every part of its
     /// look (outline, crosshair, dimming, label, magnifier, pointer), with a live sample drawn by <see cref="PickerPaint"/>.
     /// </summary>
     internal sealed partial class SettingsWindow
     {
-        // a selection with a crosshair through it
-        private const string PickerLookIcon = "M3.5,4.5 H12.5 V11.5 H3.5 Z M8,1 V3.5 M8,12.5 V15 M0.5,8 H2.5 M13.5,8 H15.5";
-
         private FrameworkElement PickerLookLink()
         {
-            var b = new Button { Content = "Change the colours, lines and themes of the capture selector", Style = (Style)Application.Current.Resources["Nc.Link"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 4) };
+            var b = new Button { Content = "Capture look", Style = (Style)Application.Current.Resources["Nc.Link"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 4) };
             b.Click += (s, e) => Navigate("pickerlook");
             return b;
         }
