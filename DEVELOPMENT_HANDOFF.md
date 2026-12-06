@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: add an editor tab context menu for closing one tab, all tabs, the other tabs, and tabs to either side. Reuse save prompts and stop on cancellation.
 - PR #69: test the editor’s selected-area OCR on Windows. Run 47708170086 passed the build and all but the real OCR sample. Use two individually rendered lines at known pixel coordinates to test the exact crop.
 - In flight: make selected images obvious in Recents and Library in light and dark themes. Preserve tile geometry, favourite buttons, and selection gestures. Verify the selected appearance and state transitions in the Windows editor self-test.
 - v0.1.72 (PR #44): scroll direction arrows, an over-scroll banner, and fewer duplicate floating buttons when they fade. Windows Checks run 47703930451 passed at 208539b. This integrates the released Capture look settings before the final Windows validation.
