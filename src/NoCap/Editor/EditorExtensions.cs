@@ -74,6 +74,12 @@ namespace NoCap.Editor
         public Func<List<EditorGuideTemplate>> Templates { get; set; }
         /// <summary>Starts a guide from the template with this id, with the picture as its first filled step.</summary>
         public Action<string, EditorContext> FromTemplate { get; set; }
+        /// <summary>Starts recording a guide from what you do (true: into the open guide); the window passed is minimised meanwhile.</summary>
+        public Action<bool, System.Windows.Window> Record { get; set; }
+        /// <summary>True while a guide is being recorded.</summary>
+        public Func<bool> Recording { get; set; }
+        /// <summary>Finishes the recording and opens the guide.</summary>
+        public Action FinishRecording { get; set; }
     }
 
     /// <summary>A guide template as the editor's Guide menu lists it.</summary>
