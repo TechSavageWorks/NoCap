@@ -140,14 +140,23 @@ namespace NoCap
             Check(rb.NoOverlapCount == 0 && rb.Footer > SfFooter && bButtons == 1 && bLabels == 1 && boxes == 1,
                 "scroll frames: a floating box joins the footer and neither it nor the sidebar's button repeats (footer " + rb.Footer + ", buttons " + bButtons + ", boxes " + boxes + ")");
 
-            var ascending = offsets.Distinct().Reverse().Select(o => ScrollingCapture.ReverseRows(SfWindow(o), SfW, SfH)).ToList();
-            var reverseOptions = SfOptions();
-            reverseOptions.AppendWithoutOverlap = false;
-            var ru = ScrollingCapture.OrientResult(ScrollStitcher.Stitch(ascending, SfW, SfH, reverseOptions), false, true);
-            Check(ru.Height == expectH && ru.NoOverlapCount == 0 && ru.Header == r.Header && ru.Footer == r.Footer
-                && Enumerable.Range(SfHeader, expectH - SfHeader - SfFooter).All(y =>
-                    Enumerable.Range(SfSide, SfW - SfSide - SfBar).All(x => ru.Pixels[y * SfW + x] == r.Pixels[y * SfW + x])),
-                "scroll frames: capturing up keeps page rows in reading order with the header and footer in place");
+            // Give each moving row a unique signature so this checks orientation independently of ambiguous overlaps.
+            int[] UpView(int offset)
+            {
+                var view = SfWindow(offset);
+                for (int y = SfHeader; y < SfH - SfFooter; y++)
+                    for (int x = SfSide; x < SfW - SfBar; x++)
+                        view[y * SfW + x] = SfUnique(x, y - SfHeader + offset);
+                return ScrollingCapture.ReverseRows(view, SfW, SfH);
+            }
+            var ascending = new[] { 220, 190, 160, 130, 100, 70, 40, 10, 0 }.Select(UpView).ToList();
+            var ru = ScrollingCapture.OrientResult(ScrollStitcher.Stitch(ascending, SfW, SfH, SfOptions()), false, true);
+            Check(ru.Height == expectH && ru.NoOverlapCount == 0 && ru.Header == SfHeader && ru.Footer == SfFooter
+                && Enumerable.Range(SfHeader, SfPage).All(y =>
+                    Enumerable.Range(SfSide, SfW - SfSide - SfBar).All(x => ru.Pixels[y * SfW + x] == SfUnique(x, y - SfHeader)))
+                && ru.Pixels[0] == SfWindow(0)[0] && ru.Pixels[(ru.Height - 1) * SfW] == SfFoot,
+                "scroll frames: capturing up keeps page rows in reading order with the header and footer in place ("
+                    + ru.Height + " rows, " + ru.NoOverlapCount + " unmatched, fixed " + ru.Header + "/" + ru.Footer + ")");
 
             // ---- the same pages, scrolling right (frames turned on their side) ----
             var sideways = frames.Select(f => ScrollStitcher.Transpose(f, SfW, SfH)).ToList();
