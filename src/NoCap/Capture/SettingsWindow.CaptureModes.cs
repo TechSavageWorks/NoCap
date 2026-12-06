@@ -71,7 +71,7 @@ namespace NoCap
                 CaptureModes.DelaySeconds(S), v => S.CaptureDelaySeconds = v);
             var mode = Combo("How scrolling capture scrolls", new[] { ("You scroll with the mouse wheel", "Mouse"), ("NoCap scrolls automatically", "Auto") },
                 S.ScrollsItself ? "Auto" : "Mouse", v => S.ScrollMode = v);
-            var direction = Combo("Scrolling capture direction", new[] { ("Down", "Down"), ("Right", "Right"), ("Down and right (wide pages)", "Both") },
+            var direction = Combo("Scrolling capture direction", new[] { ("Down", "Down"), ("Up", "Up"), ("Right", "Right"), ("Down and right (wide pages)", "Both") },
                 S.EffectiveScrollDirection, v => { S.ScrollDirection = v; S.ScrollHorizontal = v == "Right"; });
             var lengths = new[] { 10000, 20000, 30000, 50000 };
             var maxLength = Combo("Longest scrolling capture", lengths.Select(n => (n.ToString("N0") + " pixels", n)),

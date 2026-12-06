@@ -25,7 +25,7 @@ namespace NoCap.Capture
         private readonly float _s;
         private Bitmap _image;
         private int _imageLength, _imageShown;   // scaled rows (or columns) in all, and how many of them are shown
-        private bool _horizontal;
+        private bool _horizontal, _up;
         private string _title = "Scrolling capture", _counter = "Starting…", _hint = "Enter stops · Esc picks again";
         private int _hot;   // 1 = Stop under the pointer, 2 = Cancel
         private int _pressed;
@@ -170,7 +170,7 @@ namespace NoCap.Capture
         public void SetHint(string hint) { _hint = hint ?? ""; Invalidate(); }
 
         /// <summary>Shows the stitched picture so far, shrunk to fit and on its newest part, with the counter.</summary>
-        public void UpdateFrom(ScrollStitcher stitcher, bool horizontal, string title = null)
+        public void UpdateFrom(ScrollStitcher stitcher, bool horizontal, string title = null, bool up = false)
         {
             if (stitcher == null || stitcher.Frames == 0 || IsDisposed) return;
             if (title != null) _title = title;
@@ -179,6 +179,7 @@ namespace NoCap.Capture
             var px = stitcher.SampleTail(boxAcross, boxAlong, out int w, out int h);
             if (px.Length == 0) return;
             if (horizontal) { px = ScrollStitcher.Transpose(px, w, h); int t = w; w = h; h = t; }
+            if (up) px = ScrollingCapture.ReverseRows(px, w, h);
             var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
             var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
             try
@@ -189,6 +190,7 @@ namespace NoCap.Capture
             _image?.Dispose();
             _image = bmp;
             _horizontal = horizontal;
+            _up = up;
             double scale = Math.Min(1.0, boxAcross / (double)stitcher.Width);
             _imageLength = (int)Math.Round(stitcher.Length * scale);
             _imageShown = horizontal ? w : h;
@@ -233,7 +235,7 @@ namespace NoCap.Capture
                 if (_image != null)
                 {
                     int x = box.Left + (_horizontal ? box.Width - _image.Width : (box.Width - _image.Width) / 2);
-                    int y = box.Top + (_horizontal ? (box.Height - _image.Height) / 2 : (_imageShown >= box.Height ? box.Height - _image.Height : 0));
+                    int y = box.Top + (_horizontal ? (box.Height - _image.Height) / 2 : (!_up && _imageShown >= box.Height ? box.Height - _image.Height : 0));
                     g.InterpolationMode = InterpolationMode.NearestNeighbor;
                     g.PixelOffsetMode = PixelOffsetMode.Half;
                     g.DrawImageUnscaled(_image, x, y);
@@ -255,7 +257,7 @@ namespace NoCap.Capture
                                 var t = new Rectangle(box.Right - Px(3), box.Top, Px(3), box.Height);
                                 g.FillRectangle(track, t);
                                 int th = Math.Max(Px(12), t.Height * _imageShown / _imageLength);
-                                g.FillRectangle(thumb, new Rectangle(t.Left, t.Bottom - th, t.Width, th));
+                                g.FillRectangle(thumb, new Rectangle(t.Left, _up ? t.Top : t.Bottom - th, t.Width, th));
                             }
                         }
                     }

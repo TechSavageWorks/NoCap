@@ -10,8 +10,8 @@ using NoCap.Themes;
 namespace NoCap.Capture
 {
     /// <summary>
-    /// The direction arrows a scrolling capture offers when it starts: round buttons in the picked area (a down arrow at
-    /// the bottom, a right arrow at the right edge, and one pointing down and right when both ways scroll). Clicking one
+    /// The direction arrows a scrolling capture offers when it starts: round buttons in the picked area (up at the top,
+    /// down at the bottom, right at the right edge, and down-right when both axes scroll). Clicking one
     /// asks NoCap to scroll that way by itself to the end; turning the mouse wheel instead (over the page or over an
     /// arrow) hides them, and the capture carries on as scroll-it-yourself. The buttons never take focus, so the page keeps
     /// it, and they are left out of screen captures on Windows 10 2004+; where Windows can't leave them out they sit just
@@ -26,7 +26,7 @@ namespace NoCap.Capture
         private readonly Rectangle _area;
         private readonly float _s;
 
-        /// <summary>"Down", "Right" or "Both" once an arrow was clicked; null until then.</summary>
+        /// <summary>"Up", "Down", "Right" or "Both" once an arrow was clicked; null until then.</summary>
         public string Chosen { get; private set; }
         /// <summary>True once the wheel was turned over an arrow (the turn is passed on to the page underneath).</summary>
         public bool WheelTurned { get; private set; }
@@ -42,7 +42,7 @@ namespace NoCap.Capture
             _area = area;
             _s = (float)Math.Max(1.0, NoCap.Ui.Dpi.Scale);
             int size = (int)Math.Round(SizeDip * _s);
-            foreach (var dir in new[] { "Down", "Right", "Both" })
+            foreach (var dir in new[] { "Up", "Down", "Right", "Both" })
             {
                 var a = new Arrow(this, dir, size);
                 // An unseen Form can defer CreateControl. Exclusion is known only after its handle exists.
@@ -68,6 +68,7 @@ namespace NoCap.Capture
             Rectangle r;
             switch (dir)
             {
+                case "Up": r = new Rectangle(cx, inside ? area.Top + gap : area.Top - gap - size, size, size); break;
                 case "Down": r = new Rectangle(cx, bottom, size, size); break;
                 case "Right": r = new Rectangle(right, cy, size, size); break;
                 default: r = new Rectangle(right, bottom, size, size); break;
@@ -79,18 +80,18 @@ namespace NoCap.Capture
         }
 
         /// <summary>Shows the arrows for the ways that can scroll.</summary>
-        public void Show(bool down, bool right, bool both)
+        public void Show(bool vertical, bool right, bool both)
         {
             if (Chosen != null || WheelTurned) return;
-            Set("Down", down); Set("Right", right); Set("Both", both);
-            Showing = down || right || both;
+            Set("Up", vertical); Set("Down", vertical); Set("Right", right); Set("Both", both);
+            Showing = vertical || right || both;
         }
 
         /// <summary>Changes which arrows show while they're up (once it's known what really scrolls).</summary>
-        public void Offer(bool down, bool right, bool both)
+        public void Offer(bool vertical, bool right, bool both)
         {
             if (!Showing) return;
-            Show(down, right, both);
+            Show(vertical, right, both);
         }
 
         private void Set(string dir, bool on)
@@ -200,7 +201,7 @@ namespace NoCap.Capture
                 BackColor = _fill;
                 Cursor = Cursors.Hand;
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
-                Text = dir == "Down" ? "Scroll down automatically" : dir == "Right" ? "Scroll right automatically" : "Scroll down and right automatically";
+                Text = dir == "Up" ? "Scroll up automatically" : dir == "Down" ? "Scroll down automatically" : dir == "Right" ? "Scroll right automatically" : "Scroll down and right automatically";
                 AccessibleName = Text;
                 using (var path = new GraphicsPath()) { path.AddEllipse(0, 0, size, size); Region = new Region(path); }
             }
@@ -256,7 +257,7 @@ namespace NoCap.Capture
                 // a chevron arrow pointing the way it scrolls
                 var st = g.Save();
                 g.TranslateTransform(w / 2, w / 2);
-                g.RotateTransform(_dir == "Down" ? 0 : _dir == "Right" ? -90 : -45);
+                g.RotateTransform(_dir == "Up" ? 180 : _dir == "Down" ? 0 : _dir == "Right" ? -90 : -45);
                 using (var pen = new Pen(_mark, w / 11f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
                     float a = w * 0.2f;
