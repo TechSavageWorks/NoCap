@@ -24,7 +24,7 @@ namespace NoCap.Guides
     /// delete), and the selected step on the right (title, instructions, command, engineer note, picture with click
     /// markers and hidden areas). Everything saves on its own a moment after each change.
     /// </summary>
-    internal sealed class GuideWindow : Window
+    internal sealed partial class GuideWindow : Window
     {
         public enum ExportFormat { Word, Html, Markdown, Pdf }
 
@@ -334,7 +334,7 @@ namespace NoCap.Guides
                 t.SetResourceReference(Control.BorderBrushProperty, "Nc.Line");
                 tools.Children.Add(t);
             }
-            _markTool.ToolTip = "Click the picture to put the step's click marker there. Shift+click adds another. Right-click a marker or hidden area to remove it.";
+            _markTool.ToolTip = "Click to place a marker. Shift+click adds one. Drag an existing marker to move it. Right-click a mark to remove it.";
             _hideTool.ToolTip = "Drag over the picture to hide an area (blocked out in every export). Right-click a hidden area to remove it.";
             _markTool.Click += (s, e) => { if (_markTool.IsChecked == true) _hideTool.IsChecked = false; UpdateCursor(); };
             _hideTool.Click += (s, e) => { if (_hideTool.IsChecked == true) _markTool.IsChecked = false; UpdateCursor(); };
@@ -342,7 +342,9 @@ namespace NoCap.Guides
             _redactButton.Margin = new Thickness(0, 0, 6, 6);
             _redactButton.Click += async (s, e) => await AutoRedactAsync(new[] { _selected });
             tools.Children.Add(_redactButton);
-            tools.Children.Add(SmallButton("Clear marks", "Remove this step's markers and hidden areas", () => Edit(st => { st.Markers.Clear(); st.Hidden.Clear(); RefreshMarks(); })));
+            tools.Children.Add(SmallButton("Marker style", "Change the selected marker or set the style for new markers", EditMarkerStyle));
+            tools.Children.Add(SmallButton("Hide fill", "Match the surrounding background or choose a solid colour", EditHideFill));
+            tools.Children.Add(SmallButton("Clear marks", "Remove this step's markers and hidden areas", () => Edit(st => { st.Markers.Clear(); st.Hidden.Clear(); SelectMark(null, null); RefreshMarks(); })));
             tools.Children.Add(SmallButton("Edit in editor", "Open the picture in the NoCap editor for arrows, text, blur and crop; save there to update the step", OpenInEditor));
             tools.Children.Add(SmallButton("Replace", "Use the picture on the clipboard instead (or pick a file when the clipboard has none)", () => ReplaceFromClipboard(askIfEmpty: false)));
             tools.Children.Add(SmallButton("Remove picture", "Make this a text-only step", RemovePicture));
@@ -352,11 +354,14 @@ namespace NoCap.Guides
             _pictureGrid.Children.Add(_marks);
             _dragBox.SetResourceReference(Shape.StrokeProperty, "Nc.AccentText");
             _overlay.Children.Add(_dragBox);
+            _focusMark.SetResourceReference(Shape.StrokeProperty, "Nc.AccentText");
+            _overlay.Children.Add(_focusMark);
             _pictureGrid.Children.Add(_overlay);
             _overlay.MouseLeftButtonDown += OnPictureDown;
             _overlay.MouseMove += OnPictureMove;
             _overlay.MouseLeftButtonUp += OnPictureUp;
             _overlay.MouseRightButtonUp += OnPictureRight;
+            _overlay.LostMouseCapture += (s, e) => CommitPendingDrag();
             var view = new Viewbox { Child = _pictureGrid, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxHeight = 560, HorizontalAlignment = HorizontalAlignment.Left };
             _pictureCard.Child = view;
             _pictureCard.BorderThickness = new Thickness(1);
@@ -526,6 +531,8 @@ namespace NoCap.Guides
 
         private void LoadPicture()
         {
+            CommitPendingDrag();
+            SelectMark(null, null);
             _currentImage = _selected != null ? Store.LoadImage(Guide, _selected) : null;
             bool has = _currentImage != null;
             _pictureStack.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
@@ -540,18 +547,28 @@ namespace NoCap.Guides
             RefreshMarks();
         }
 
-        private void RefreshMarks()
+        private void RefreshMarks(bool markerMoved = false)
         {
             if (_currentImage == null || _selected == null) { _marks.Source = null; return; }
             int w = _currentImage.PixelWidth, h = _currentImage.PixelHeight;
+            if (!markerMoved || _hiddenDrawing == null)
+            {
+                _hiddenDrawing = new DrawingGroup();
+                using (var covers = _hiddenDrawing.Open()) GuideRender.DrawHidden(covers, _selected, _currentImage);
+                _hiddenDrawing.Freeze();
+            }
             var group = new DrawingGroup();
             using (var dc = group.Open())
             {
                 dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h)); // keeps the drawing the picture's size
-                GuideRender.DrawMarks(dc, _selected, Guide.Steps.IndexOf(_selected) + 1, w, h);
+                dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
+                dc.DrawDrawing(_hiddenDrawing);
+                GuideRender.DrawMarkers(dc, _selected, Guide.Steps.IndexOf(_selected) + 1, w, h);
+                dc.Pop();
             }
             group.Freeze();
             _marks.Source = new DrawingImage(group);
+            UpdateMarkFocus();
         }
 
         // ===================== editing =====================
@@ -621,7 +638,7 @@ namespace NoCap.Guides
             step.Markers.Clear();
             step.Hidden.Clear();
             Store.SetImage(Guide, step, image);
-            if (click.HasValue) step.Markers.Add(new GuideMarker { X = click.Value.X, Y = click.Value.Y });
+            if (click.HasValue) step.Markers.Add(Guide.NewMarker(click.Value.X, click.Value.Y));
             if (!filled) Guide.Steps.Add(step);
             RebuildRows();
             Select(step);
@@ -751,7 +768,13 @@ namespace NoCap.Guides
             e.Handled = true;
         }
 
-        private void CommitPendingDrag() { _dragStart = null; _dragBox.Visibility = Visibility.Collapsed; }
+        private void CommitPendingDrag()
+        {
+            _dragStart = null;
+            _movingMarker = null;
+            _dragBox.Visibility = Visibility.Collapsed;
+            if (_overlay.IsMouseCaptured) _overlay.ReleaseMouseCapture();
+        }
 
         // ===================== picture marks =====================
 
@@ -761,7 +784,15 @@ namespace NoCap.Guides
         {
             if (_selected == null || _currentImage == null) return;
             var p = e.GetPosition(_overlay);
-            if (_markTool.IsChecked == true)
+            var marker = MarkerAt(p);
+            if (marker != null && _hideTool.IsChecked != true)
+            {
+                SelectMark(marker, null);
+                _grabOffset = p - new Point(marker.X, marker.Y);
+                if (_overlay.CaptureMouse()) _movingMarker = marker;
+                e.Handled = true;
+            }
+            else if (_markTool.IsChecked == true)
             {
                 SetMarker(p, add: (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
                 e.Handled = true;
@@ -776,21 +807,37 @@ namespace NoCap.Guides
                 _dragBox.Visibility = Visibility.Visible;
                 e.Handled = true;
             }
+            else SelectMark(null, BoxAt(p));
         }
 
         private void OnPictureMove(object sender, MouseEventArgs e)
         {
+            var p = e.GetPosition(_overlay);
+            if (_movingMarker != null)
+            {
+                MoveMarker(_movingMarker, p - _grabOffset);
+                e.Handled = true;
+                return;
+            }
+            if (_hideTool.IsChecked != true && MarkerAt(p) != null) _overlay.Cursor = Cursors.SizeAll;
+            else UpdateCursor();
             if (_dragStart == null) return;
-            var r = new Rect(_dragStart.Value, e.GetPosition(_overlay));
+            var r = new Rect(_dragStart.Value, p);
             Canvas.SetLeft(_dragBox, r.X); Canvas.SetTop(_dragBox, r.Y);
             _dragBox.Width = r.Width; _dragBox.Height = r.Height;
         }
 
         private void OnPictureUp(object sender, MouseButtonEventArgs e)
         {
+            if (_movingMarker != null)
+            {
+                MoveMarker(_movingMarker, e.GetPosition(_overlay) - _grabOffset);
+                CommitPendingDrag();
+                e.Handled = true;
+                return;
+            }
             if (_dragStart == null) return;
             var r = new Rect(_dragStart.Value, e.GetPosition(_overlay));
-            _overlay.ReleaseMouseCapture();
             CommitPendingDrag();
             if (r.Width >= 4 && r.Height >= 4) HideArea(r);
         }
@@ -799,11 +846,10 @@ namespace NoCap.Guides
         {
             if (_selected == null || _currentImage == null) return;
             var p = e.GetPosition(_overlay);
-            double radius = GuideRender.MarkerRadius(_currentImage.PixelWidth, _currentImage.PixelHeight) * 1.4;
-            var m = _selected.Markers.FirstOrDefault(x => (new Point(x.X, x.Y) - p).Length <= radius);
-            if (m != null) { Edit(st => { st.Markers.Remove(m); RefreshMarks(); }); e.Handled = true; return; }
-            var b = _selected.Hidden.LastOrDefault(x => new Rect(x.X, x.Y, x.Width, x.Height).Contains(p));
-            if (b != null) { Edit(st => { st.Hidden.Remove(b); RefreshMarks(); }); e.Handled = true; }
+            var m = MarkerAt(p);
+            if (m != null) { Edit(st => { st.Markers.Remove(m); SelectMark(null, null); RefreshMarks(); }); e.Handled = true; return; }
+            var b = BoxAt(p);
+            if (b != null) { Edit(st => { st.Hidden.Remove(b); SelectMark(null, null); RefreshMarks(); }); e.Handled = true; }
         }
 
         /// <summary>Puts the step's click marker at a picture point (or adds another one).</summary>
@@ -812,7 +858,9 @@ namespace NoCap.Guides
             Edit(st =>
             {
                 if (!add) st.Markers.Clear();
-                st.Markers.Add(new GuideMarker { X = Math.Round(p.X, 1), Y = Math.Round(p.Y, 1) });
+                var m = Guide.NewMarker(Math.Round(p.X, 1), Math.Round(p.Y, 1));
+                st.Markers.Add(m);
+                SelectMark(m, null);
                 RefreshMarks();
             });
         }
@@ -820,8 +868,9 @@ namespace NoCap.Guides
         public void HideArea(Rect r)
         {
             if (_currentImage != null) r.Intersect(new Rect(0, 0, _currentImage.PixelWidth, _currentImage.PixelHeight));
-            if (r.IsEmpty) return;
-            Edit(st => { st.Hidden.Add(new GuideBox { X = Math.Round(r.X), Y = Math.Round(r.Y), Width = Math.Round(r.Width), Height = Math.Round(r.Height) }); RefreshMarks(); });
+            if (r.IsEmpty || r.Width <= 0 || r.Height <= 0) return;
+            var box = Guide.NewHiddenArea(r);
+            Edit(st => { st.Hidden.Add(box); SelectMark(null, box); RefreshMarks(); });
         }
 
         /// <summary>Runs smart redact (Windows OCR) over the pictures of the given steps and hides what it finds.</summary>
@@ -844,7 +893,7 @@ namespace NoCap.Guides
                     var r = r0; r.Inflate(2, 2); r.Intersect(bounds);
                     if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
                     if (step.Hidden.Any(h => Math.Abs(h.X - r.X) < 1 && Math.Abs(h.Y - r.Y) < 1 && Math.Abs(h.Width - r.Width) < 1)) continue;
-                    step.Hidden.Add(new GuideBox { X = Math.Round(r.X), Y = Math.Round(r.Y), Width = Math.Round(r.Width), Height = Math.Round(r.Height) });
+                    step.Hidden.Add(Guide.NewHiddenArea(r));
                     total++;
                 }
             }
