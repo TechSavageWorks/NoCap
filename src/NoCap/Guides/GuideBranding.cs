@@ -16,7 +16,45 @@ namespace NoCap.Guides
         [DataMember(Order = 4, EmitDefaultValue = false)] public string Accent { get; set; }
         [DataMember(Order = 5, EmitDefaultValue = false)] public string Secondary { get; set; }
         [DataMember(Order = 6, EmitDefaultValue = false)] public string LogoPng { get; set; }
+        /// <summary>Font for Word and HTML exports, or empty for their usual one (Calibri, Segoe UI). PDF keeps Helvetica.</summary>
+        [DataMember(Order = 7, EmitDefaultValue = false)] public string Font { get; set; }
         public ExtensionDataObject ExtensionData { get; set; }
+
+        /// <summary>Fonts offered for Word and HTML exports; the first, empty, keeps each export's usual font.</summary>
+        public static readonly string[] Fonts = { "", "Calibri", "Segoe UI", "Arial", "Verdana", "Tahoma", "Georgia", "Cambria", "Times New Roman" };
+
+        public bool HasFont => !string.IsNullOrWhiteSpace(Font);
+
+        // ---- the default branding: given to every new guide (GuideBranding.json beside the Guides folder) ----
+
+        public static string DefaultPath(GuideStore store)
+        {
+            string root = (store?.GuidesRoot ?? "").TrimEnd('\\', '/');
+            return Path.Combine(Path.GetDirectoryName(root) ?? root, "GuideBranding.json");
+        }
+
+        /// <summary>The default branding, or null when none is set.</summary>
+        public static GuideBranding LoadDefault(GuideStore store)
+        {
+            try
+            {
+                string f = DefaultPath(store);
+                return File.Exists(f) ? GuideJson.Read<GuideBranding>(File.ReadAllText(f)) : null;
+            }
+            catch (Exception ex) { Log.Warn("Default guide branding could not be read: " + ex.Message); return null; }
+        }
+
+        /// <summary>Saves the default branding new guides get; null removes it.</summary>
+        public static void SaveDefault(GuideStore store, GuideBranding b)
+        {
+            string f = DefaultPath(store);
+            if (b == null) { if (File.Exists(f)) File.Delete(f); return; }
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            string temp = f + ".tmp";
+            File.WriteAllText(temp, GuideJson.Write(b));
+            if (File.Exists(f)) File.Delete(f);
+            File.Move(temp, f);
+        }
 
         public string PrimaryHex => ImageOps.Hex(GuideRender.Opaque(Accent, GuideRender.Accent));
         public string SecondaryHex => ImageOps.Hex(GuideRender.Opaque(Secondary, Color.FromRgb(0x52, 0x65, 0x7D)));

@@ -67,7 +67,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 In a guide step, drag a click marker to reposition it. Choose **Marker style** to set its shape, colour, size or number badge. **Hide an area** blends into the surrounding background by default. Select a cover and choose **Hide fill** for a solid colour, blur or pixelate. Both dialogs can save a default for new marks in the guide.
 
-Choose **More > Guide branding** to add your logo, company name, colours, header and footer to PDF, Word and HTML exports. Save the guide as a template to reuse its branding. [Guide branding dialog](docs/images/guide-branding.png)
+Choose **More > Guide branding** to add your logo, company name, colours, font, header and footer to the guide and its PDF, Word, HTML and Markdown exports. Tick **Use for every new guide** to brand every new guide the same way, or save the guide as a template to reuse its branding. [Guide branding dialog](docs/images/guide-branding.png)
 
 ## Screenshots
 
@@ -163,7 +163,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 - **On a shape:** Copy, Cut, Duplicate, Delete, Bring to front, Send to back, Edit style and Save as preset.
 - **On the picture:** Paste, Copy image, Crop to selection, Select all, Undo, Redo, Add step marker, Blur / redact selection, Grab text and Add to guide.
-- **On a capture in the recent strip or the library:** Open in editor, Copy, Send to, Show in folder, Rename, Add to guide and Delete.
+- **On a capture in the recent strip or the library:** Open in editor, Copy, Send to, Show in folder, Rename, Add to favourites, Add to guide and Delete.
 </details>
 
 <details>
@@ -181,6 +181,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 - **Drag captures out:** drag a thumbnail from the recent strip or the library into a chat, email, Word, Paint or a browser upload to drop the picture (with your unsaved edits), or onto the desktop or a folder to drop the file. The thumbnail itself lifts off and moves with the pointer, held where you grabbed it, and shows **Copy** when the place under it takes the drop. The original stays where it was.
 - **Several at once:** Ctrl+click or Shift+click several captures to drag them together as a stack, or to copy or delete them from the right-click menu.
+- **Favourites:** click the star in a thumbnail's corner (it shows when the pointer is over the thumbnail), or right-click and pick **Add to favourites**. It works in the recent strip and the library, and on several picked captures at once. Tick **Favourites only** in the library to see just those.
 - **Scrolling the strip:** the mouse wheel scrolls the recent strip sideways (down goes to older captures), as do a tilt wheel and a touchpad swipe.
 
 ## Updates and settings

@@ -56,7 +56,8 @@ namespace NoCap.Library
         private readonly Image _image = new Image { Stretch = Stretch.Uniform };
         private readonly TextBlock _name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
         private readonly TextBlock _meta = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 };
-        private readonly TextBlock _star = new TextBlock { Text = "★", FontSize = 14, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 6, 0) };
+        private readonly TextBlock _star = new TextBlock { Text = "★", FontSize = 15 };
+        private readonly Border _starHost; // the click target for the star: bigger than the glyph, never starts a drag
         private readonly TextBlock _badge = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, Padding = new Thickness(5, 1, 5, 1) };
         private readonly Border _badgeHost;
         private Point? _pressAt;
@@ -78,7 +79,21 @@ namespace NoCap.Library
             RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.HighQuality);
             _name.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
             _meta.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
-            _star.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Warning");
+            _starHost = new Border
+            {
+                Child = _star, Padding = new Thickness(5, 1, 5, 2), Margin = new Thickness(0, 3, 3, 0), CornerRadius = new CornerRadius(4),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Arrow,
+            };
+            System.Windows.Automation.AutomationProperties.SetName(_starHost, "Favourite");
+            _starHost.MouseEnter += (s, e) => UpdateStar();
+            _starHost.MouseLeave += (s, e) => UpdateStar();
+            _starHost.MouseLeftButtonDown += (s, e) =>
+            {
+                // the star alone: no select, no drag; it marks just this capture
+                e.Handled = true;
+                if (Item != null) _owner.SetFavourite(new[] { Item }, !Item.Favourite);
+            };
+            _starHost.MouseLeftButtonUp += (s, e) => e.Handled = true;
             _badge.SetResourceReference(TextBlock.ForegroundProperty, "Nc.OnAccent");
             _badgeHost = new Border { Child = _badge, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6) };
             _badgeHost.SetResourceReference(Border.BackgroundProperty, "Nc.Accent");
@@ -87,7 +102,7 @@ namespace NoCap.Library
             var frame = new Border { CornerRadius = new CornerRadius(5), ClipToBounds = true, Child = _image };
             frame.SetResourceReference(Border.BackgroundProperty, "Nc.Canvas");
             picture.Children.Add(frame);
-            picture.Children.Add(_star);
+            picture.Children.Add(_starHost);
             picture.Children.Add(_badgeHost);
             var stack = new DockPanel();
             var text = new StackPanel { Margin = new Thickness(2, 6, 2, 0) };
@@ -129,7 +144,7 @@ namespace NoCap.Library
             _name.Text = item.Name;
             _meta.Text = item.Time.ToString("g") + (string.IsNullOrEmpty(item.App) ? "" : " · " + item.App);
             ToolTip = item.Name + (string.IsNullOrEmpty(item.WindowTitle) ? "" : "\n" + item.WindowTitle);
-            _star.Visibility = item.Favourite ? Visibility.Visible : Visibility.Collapsed;
+            UpdateStar();
             string badge = item.Kind == LibraryKind.Video ? "VIDEO" : item.Kind == LibraryKind.Gif ? "GIF" : item.Kind == LibraryKind.Project ? "PROJECT" : null;
             _badge.Text = badge ?? "";
             _badgeHost.Visibility = badge == null ? Visibility.Collapsed : Visibility.Visible;
@@ -149,8 +164,29 @@ namespace NoCap.Library
             bool selected = Item != null && _owner.IsSelected(Item);
             SetResourceReference(BackgroundProperty, selected ? "Nc.AccentSoft" : _hover ? "Nc.Hover" : "Nc.Panel");
             SetResourceReference(BorderBrushProperty, selected ? "Nc.Accent" : "Nc.Line");
-            if (Item != null) _star.Visibility = Item.Favourite ? Visibility.Visible : Visibility.Collapsed;
+            UpdateStar();
         }
+
+        /// <summary>
+        /// A favourite shows a filled star. Any other tile shows an outline star while the pointer is over it (or it's
+        /// selected), so one click marks it; the star under the pointer gets a soft background.
+        /// </summary>
+        private void UpdateStar()
+        {
+            if (Item == null) { _starHost.Visibility = Visibility.Collapsed; return; }
+            bool fav = Item.Favourite, over = _starHost.IsMouseOver;
+            bool show = fav || _hover || over || _owner.IsSelected(Item);
+            _starHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            _star.Text = fav ? "★" : "☆";
+            _star.SetResourceReference(TextBlock.ForegroundProperty, fav ? "Nc.Warning" : "Nc.Text");
+            _starHost.SetResourceReference(Border.BackgroundProperty, over ? "Nc.Hover" : "Nc.Panel");
+            _starHost.ToolTip = fav ? "Remove from favourites" : "Add to favourites";
+            System.Windows.Automation.AutomationProperties.SetItemStatus(_starHost, fav ? "Favourite" : "");
+        }
+
+        /// <summary>The star's click target (the self-test clicks it).</summary>
+        internal FrameworkElement StarButton => _starHost;
+        internal bool StarShown => _starHost.Visibility == Visibility.Visible;
 
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
