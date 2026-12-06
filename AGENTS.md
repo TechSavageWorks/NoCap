@@ -37,6 +37,7 @@ NoCap is a free Windows screenshot and screen-recording tool in the spirit of Sn
 - The .NET SDK appends `+<commit>` to ProductVersion; compare only the part before `+`.
 - Region picker: never turn WinForms double buffering back on or invalidate the whole form per mouse move; that was the v0.1.0 lag. Add new overlay parts to `OverlayRects` so only their strips repaint.
 - Editor-only guides (selection, effect outlines) go on `_overlay`, never in `Annotation.Render`, so they never reach `RenderFinal` (saved and copied images).
+- Toolbar pins (`AppSettings.EditorToolbarPinned`): a pinned button can't be taken off and never moves to More. Always read a button's More order through `ToolbarLayout.PriorityOf`, never `ToolbarItemInfo.Priority` directly; Save is pinned by `Locked`. In the left side a pinned button keeps its whole group visible, since More hides groups.
 - Preset previews are cached by look (`ToolPreset.LookKey`); a change to how a tool renders needs no cache work, but a new look field must be added to `LookKey`.
 - Never read NoCap's own windows through UI Automation from the UI thread (it deadlocks); use `Capture/OwnWindowParts.cs`, which walks the WPF visual tree.
 - The Select area tool's marked area (`PixelArea`) is editor state, never saved or undone. A moved or duplicated area is a `Tool.Stamp` item with `StampId = "piece"` (`Annotation.IsPiece`); keep the stamp picker away from pieces.

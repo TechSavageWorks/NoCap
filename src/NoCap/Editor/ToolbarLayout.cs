@@ -84,6 +84,49 @@ namespace NoCap.Editor
         public static ToolbarItemInfo Find(string id) => Catalog.FirstOrDefault(c => c.Id == id);
 
         /// <summary>
+        /// True when a button always stays on the toolbar: Save (built in) or one the user pinned. A pinned button can be
+        /// moved but not taken off, and it never goes behind More when the window is narrow.
+        /// </summary>
+        public static bool IsPinned(AppSettings s, string id)
+        {
+            var info = Find(id);
+            return info != null && (info.Locked || (s?.EditorToolbarPinned?.Contains(id) ?? false));
+        }
+
+        /// <summary>True for a button the user pinned (Save is pinned by NoCap, so it isn't one of these).</summary>
+        public static bool IsUserPinned(AppSettings s, string id) => s?.EditorToolbarPinned?.Contains(id) ?? false;
+
+        /// <summary>How long a button stays visible as the toolbar narrows: pinned ones never move to More.</summary>
+        public static int PriorityOf(AppSettings s, string id) => IsPinned(s, id) ? int.MaxValue : (Find(id)?.Priority ?? 10);
+
+        /// <summary>
+        /// Pins or unpins a button. Pins are kept only for buttons the toolbar shows (unknown ids and repeats go), and
+        /// null when there are none. Returns true when it changed.
+        /// </summary>
+        public static bool SetPinned(AppSettings s, string id, bool pinned)
+        {
+            var info = Find(id);
+            if (s == null || info == null || info.Locked) return false;
+            var list = (s.EditorToolbarPinned ?? new List<string>()).ToList();
+            bool had = list.Contains(id);
+            if (had == pinned) return false;
+            if (pinned) list.Add(id); else list.RemoveAll(x => x == id);
+            s.EditorToolbarPinned = list.Count == 0 ? null : list;
+            return true;
+        }
+
+        /// <summary>Drops pins for buttons the layout no longer shows, unknown ids and repeats; true when it changed.</summary>
+        public static bool CleanPins(AppSettings s, IEnumerable<string> left, IEnumerable<string> right)
+        {
+            if (s?.EditorToolbarPinned == null) return false;
+            var shown = new HashSet<string>(left.Concat(right));
+            var clean = s.EditorToolbarPinned.Where(id => shown.Contains(id) && Find(id) != null && !Find(id).Locked).Distinct().ToList();
+            if (clean.SequenceEqual(s.EditorToolbarPinned)) return false;
+            s.EditorToolbarPinned = clean.Count == 0 ? null : clean;
+            return true;
+        }
+
+        /// <summary>
         /// Cleans a stored layout: drops unknown ids and repeats, collapses dividers, trims dividers at the ends, and
         /// puts Save back at the right end if it went missing. Null or empty lists give the built-in layout.
         /// </summary>
