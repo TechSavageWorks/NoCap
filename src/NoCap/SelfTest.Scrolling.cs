@@ -635,7 +635,9 @@ namespace NoCap
                         sv.ScrollToVerticalOffset(view * 1.8);
                         warnUp = ScPumpUntil(() => warning != null && warning.Visible, 5000);
                         sv.ScrollToVerticalOffset(view * 0.5);
-                        warnGone = warnUp && ScPumpUntil(() => !warning.Visible, 5000);
+                        // The banner can clear while a new frame is still moving. Wait for the live preview
+                        // to confirm that an overlapping frame actually joined before sending Enter.
+                        warnGone = warnUp && ScPumpUntil(() => !warning.Visible && p != null && p.ShownFrames >= 2, 5000);
                         CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
                         ScPress(0x0D);
                     }, "scrolled too far");
