@@ -239,8 +239,29 @@ namespace NoCap
             Check(CaptureGeometry.ClampFixed(new DPoint(1900, 500), s640, monitors, desk) == new DRect(1280, 260, 640, 480), "fixed size: stays on the pointer's monitor at its right edge");
             Check(CaptureGeometry.ClampFixed(new DPoint(3190, 1000), s640, monitors, desk) == new DRect(2560, 544, 640, 480), "fixed size: second monitor's bottom-right corner");
             Check(CaptureGeometry.ClampFixed(new DPoint(2500, 500), new DSize(2000, 900), monitors, desk) == new DRect(1200, 50, 2000, 900), "fixed size: larger than a monitor stays on the desktop");
+            TestMagnifierPlacement();
             Check(CaptureGeometry.ClampFixed(new DPoint(100, 100), new DSize(4000, 2000), monitors, desk) == desk, "fixed size: larger than the desktop is cut to it");
             Check(CaptureGeometry.ClampFixed(new DPoint(3100, 1060), s640, monitors, desk) == new DRect(2560, 544, 640, 480), "fixed size: pointer below a shorter monitor uses the nearest one");
+        }
+
+        private static void TestMagnifierPlacement()
+        {
+            var lens = new DSize(120, 160);
+            var left = new DRect(-1600, 200, 1600, 900);
+            var right = new DRect(0, -120, 1920, 1080);
+            var screens = new[] { left, right };
+            foreach (var screen in screens)
+                foreach (var point in new[] { new DPoint(screen.Left, screen.Top), new DPoint(screen.Right - 1, screen.Top),
+                    new DPoint(screen.Left, screen.Bottom - 1), new DPoint(screen.Right - 1, screen.Bottom - 1) })
+                {
+                    var panel = CaptureGeometry.PlaceMagnifier(point, lens, CaptureGeometry.MonitorFor(point, screens, DRect.Union(left, right)));
+                    Check(screen.Contains(panel) && !panel.Contains(point) && panel.Size == lens,
+                        "capture magnifier: lens and readout stay together at corner " + point + " of " + screen);
+                }
+            var small = new DRect(-10, 35, 90, 95);
+            var reduced = CaptureGeometry.PlaceMagnifier(new DPoint(35, 80), lens, small);
+            Check(small.Contains(reduced) && reduced.Width > 0 && reduced.Height < lens.Height,
+                "capture magnifier: the entire panel fits a viewport smaller than the readout");
         }
 
         private static void TestDelays(AppSettings settings)

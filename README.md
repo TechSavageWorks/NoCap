@@ -107,6 +107,8 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 ### Taking a capture
 
+The region magnifier switches sides near the edges of the monitor under your pointer so the full zoom panel and colour readout stay visible.
+
 - **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in.
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
