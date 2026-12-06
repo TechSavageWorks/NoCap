@@ -483,6 +483,8 @@ namespace NoCap
             editor.SelectRecent(newest, false, true);
             Check(MarkShown(older) && MarkShown(newest), "Shift range selection marks both recent thumbnails");
 
+            MenusSelectionScreenshots(editor, "recent-selection");
+
             // two picked thumbnails: the menu covers both
             editor.ClearRecentSelection();
             editor.SelectRecent(older, true, false);
@@ -551,6 +553,21 @@ namespace NoCap
             Pump();
         }
 
+        private static void MenusSelectionScreenshots(Window window, string name)
+        {
+            try
+            {
+                foreach (var (theme, suffix) in new[] { (ThemeManager.Dark, "dark"), (ThemeManager.Light, "light") })
+                {
+                    ThemeManager.Apply(theme);
+                    Pump();
+                    window.UpdateLayout();
+                    Save(Render(window), Path.Combine(WorkDir("menus"), name + "-" + suffix + ".png"));
+                }
+            }
+            finally { ThemeManager.Apply(ThemeManager.Dark); Pump(); }
+        }
+
         private static IntPtr MenusLParam(Point screen) => (IntPtr)((((int)Math.Round(screen.Y) & 0xFFFF) << 16) | ((int)Math.Round(screen.X) & 0xFFFF));
 
         private static void MenusWheel(UIElement over, int delta)
@@ -591,6 +608,9 @@ namespace NoCap
                 MenusLibraryFavourites(w, index);
                 Check((string)NcMenu.Find(m, "open").Header == "Open in editor" && NcMenu.Find(m, "open").InputGestureText == "Enter" && NcMenu.Find(m, "copy").InputGestureText == "Ctrl+C", "it says Open in editor (Enter) and Copy (Ctrl+C)");
                 w.Select(w.Results[2], false, true);
+                Check(w.Results.Take(3).All(i => w.TileFor(i)?.SelectedMarkShown == true),
+                    "Shift range selection marks all three Library tiles");
+                MenusSelectionScreenshots(w, "library-selection");
                 m = w.BuildItemMenu();
                 Check(w.Selection.Count == 3 && !MenusEnabled(m, "rename") && !MenusEnabled(m, "sendto") && !MenusEnabled(m, "folder") && MenusEnabled(m, "copy") && MenusEnabled(m, "delete") && MenusEnabled(m, "guide") && MenusEnabled(m, "favourite"),
                     "with three selected, Rename, Send to and Show in folder are greyed; Copy, Add to favourites, Add to guide and Delete stay on");
