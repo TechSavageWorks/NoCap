@@ -586,7 +586,13 @@ namespace NoCap
                     "scroll arrows: and the capture carries on as scroll-it-yourself (" + (wheeled?.Stitch?.Frames ?? 0) + " frames, " + wheeled?.StopReason + ")");
 
                 // the wheel turned over an arrow goes to the page under it
-                bool passedOn = false;
+                bool passedOn = false; string passDetail = "";
+                // Windows sends the wheel to the window under the pointer only with "Scroll inactive windows when I hover
+                // over them" on (the Windows 10 and 11 default); with it off the turn goes to the focused window, and
+                // WPF drops it while the pointer is over another window (the arrow). Then nothing can pass it on.
+                object routing = null;
+                try { routing = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "MouseWheelRouting", null); } catch { }
+                bool underPointer = routing == null || Convert.ToInt32(routing) == 2;
                 var overArrow = Run(false, true, p =>
                 {
                     if (arrowsSeen == null) return;
@@ -595,13 +601,14 @@ namespace NoCap
                     var c = ScCentre(at);
                     CaptureNative.SetCursorPos(c.X, c.Y); ScPumpFor(60);
                     CaptureNative.Wheel(-2, false);
-                    // Windows sends the turn to the arrow (then NoCap passes it on) or, with "scroll inactive windows" off,
-                    // straight to the focused page; either way the page moves and the arrows go
+                    // Windows sends the turn to the arrow, which hides the arrows and passes it on to the page
                     passedOn = ScPumpUntil(() => sv.VerticalOffset > 0 && !arrowsSeen.Showing, 3000);
+                    passDetail = "page at " + sv.VerticalOffset.ToString("0") + ", arrows " + (arrowsSeen.Showing ? "still up" : "gone") + ", the arrow " + (arrowsSeen.WheelTurned ? "got" : "never got") + " the wheel";
                     CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
                     ScPress(0x1B);
                 }, "wheel over an arrow", arrows: true, waitOne: true);
-                Check(passedOn, "scroll arrows: the wheel turned over an arrow scrolls the page under it and hides the arrows");
+                if (underPointer || passedOn) Check(passedOn, "scroll arrows: the wheel turned over an arrow scrolls the page under it and hides the arrows (" + passDetail + ")");
+                else Skip("the wheel over an arrow: this machine sends the wheel to the focused window, not the one under the pointer (MouseWheelRouting " + routing + "; " + passDetail + ")");
                 Check(arrowsSeen == null || !arrowsSeen.Showing, "scroll arrows: gone once the capture ends");
 
                 // scrolling yourself past the end of the last view: a bold banner in the area says to go back, and goes
