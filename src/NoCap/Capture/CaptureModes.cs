@@ -17,7 +17,7 @@ namespace NoCap.Capture
         public const string ImageFilter = "Images|*.png;*.jpg;*.jpeg;*.jpe;*.bmp;*.dib;*.gif;*.tif;*.tiff;*.ico;*.jxr;*.wdp;*.webp;*.heic|All files|*.*";
 
         /// <summary>Actions this area captures itself (the pipeline still delays, delivers and saves them).</summary>
-        public static bool Handles(CaptureAction a) => a == CaptureAction.FixedRegion || a == CaptureAction.MultiRegion || a == CaptureAction.Scrolling || a == CaptureAction.ScrollingManual || a == CaptureAction.ScrollingAuto;
+        public static bool Handles(CaptureAction a) => a == CaptureAction.FixedRegion || a == CaptureAction.MultiRegion || a == CaptureAction.Scrolling || a == CaptureAction.ScrollingManual || a == CaptureAction.ScrollingAuto || a == CaptureAction.AllInOne;
 
         /// <summary>The action the pipeline's own switch runs for an action of this area (a delayed region is a region).</summary>
         public static CaptureAction PipelineAction(CaptureAction a) => a == CaptureAction.DelayedRegion ? CaptureAction.Region : a;
@@ -45,8 +45,44 @@ namespace NoCap.Capture
                 case CaptureAction.Scrolling:   // the mode chosen in Settings: you scroll (the default) or NoCap scrolls
                 case CaptureAction.ScrollingManual:
                 case CaptureAction.ScrollingAuto: return await ScrollAsync(s, s.IsManualScroll(action), s.OffersScrollArrows(action));
+                case CaptureAction.AllInOne: return await AllInOneAsync(s);
                 default: return null;
             }
+        }
+
+        /// <summary>All-in-one: shows the choice after the area is picked ("Picture", "Video", "Gif", or null to cancel). Set by the capture widget.</summary>
+        public static Func<Rectangle, Task<string>> ChooseAllInOne { get; set; } = area => AllInOneChooser.AskAsync(area);
+        /// <summary>All-in-one: records the picked area (set by NoCapApp; runs once this capture has finished).</summary>
+        public static Action<NoCap.Recording.RecordingKind, Rectangle> RecordArea { get; set; }
+
+        /// <summary>Pick an area once, then take it as a picture or record it as a video or GIF.</summary>
+        private static async Task<CaptureResult> AllInOneAsync(AppSettings s)
+        {
+            CaptureResult result;
+            Rectangle region;
+            using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb, s.IncludeCursor))
+            using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
+            {
+                picker.AllowMulti = false;
+                picker.Prompt = "All-in-one: pick an area or window, then choose a picture, video or GIF · Esc cancels";
+                if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK || picker.SelectedImage == null) return null;
+                region = picker.SelectedTitle == "Desktop" ? ScreenCapture.MonitorUnderCursor() : picker.SelectedRegion;
+                using (var img = picker.SelectedImage)
+                    result = new CaptureResult { Image = ImageFiles.ToBitmapSource(img), Region = picker.SelectedRegion, Title = picker.SelectedTitle };
+                result.Info = CaptureInfoBuilder.ForWindow(picker.SelectedWindow, picker.SelectedRegion, CaptureAction.Region.ToString(), picker.SelectedTitle);
+            }
+            string choice = ChooseAllInOne == null ? "Picture" : await ChooseAllInOne(region);
+            if (choice == "Picture") { Sound(s); return result; }
+            if (choice == "Video" || choice == "Gif")
+            {
+                var kind = choice == "Gif" ? NoCap.Recording.RecordingKind.Gif : NoCap.Recording.RecordingKind.Video;
+                var record = RecordArea;
+                // after this capture ends (a recording can't start while the pipeline is busy)
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                timer.Tick += (o, e) => { timer.Stop(); record?.Invoke(kind, region); };
+                timer.Start();
+            }
+            return null;
         }
 
         private static CaptureResult Pick(CaptureAction action, AppSettings s, Action<RegionSelector> setup)

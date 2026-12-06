@@ -143,6 +143,10 @@ namespace NoCap.Capture
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ScreenToClient(IntPtr window, ref Native.POINT point);
+
         private void Wheel(int message, IntPtr wParam, IntPtr lParam)
         {
             if (!Showing) return;
@@ -154,8 +158,20 @@ namespace NoCap.Capture
             long coordinate = lParam.ToInt64();
             var point = new Native.POINT { X = unchecked((short)coordinate), Y = unchecked((short)(coordinate >> 16)) };
             WheelTarget = CaptureNative.WindowFromPoint(point);
-            WheelPosted = WheelTarget != IntPtr.Zero && PostMessage(WheelTarget, message, wParam, lParam);
-            if (WheelTarget != IntPtr.Zero && !WheelPosted)
+            if (WheelTarget == IntPtr.Zero) return;
+
+            // The newly exposed window has not received a mouse move at this position.
+            // Refresh its hovered control before posting the wheel, in the same window queue.
+            if (ScreenToClient(WheelTarget, ref point))
+            {
+                const int WM_MOUSEMOVE = 0x0200;
+                var keys = new IntPtr(wParam.ToInt64() & 0xFFFF);
+                var client = new IntPtr(unchecked((int)((uint)(ushort)point.X | ((uint)(ushort)point.Y << 16))));
+                PostMessage(WheelTarget, WM_MOUSEMOVE, keys, client);
+            }
+
+            WheelPosted = PostMessage(WheelTarget, message, wParam, lParam);
+            if (!WheelPosted)
                 Log.Warn("Could not forward the scroll arrow's wheel event to the window underneath.");
         }
 
