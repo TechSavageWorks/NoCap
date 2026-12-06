@@ -20,6 +20,9 @@ namespace NoCap.Editor
     /// joined to a loupe beside it. In place: the area is enlarged where it sits, with no connector.</summary>
     internal enum MagnifyMode { Callout, InPlace }
 
+    /// <summary>How a border or outline is drawn. Stored by name; append new styles at the end.</summary>
+    internal enum LineStyle { Solid, Dashed, Dotted }
+
     /// <summary>One markup item, stored in image pixel coordinates so export is exact at any zoom.</summary>
     internal sealed class Annotation
     {
@@ -44,10 +47,22 @@ namespace NoCap.Editor
         public double Amount;                     // spotlight dim / highlight strength in %, 0 = the usual
         public string StampId = "";
         public byte[] StampData;                  // the user's own PNG stamp travels with the item (and the project file)
+        public Color? BorderChoice;               // a real border drawn into the picture (TakesBorder kinds); null = the kind's usual
+        public Color BorderColour { get => BorderChoice ?? DefaultBorder(Kind); set => BorderChoice = value; } // alpha 0 = none
+        public double BorderWidth;                // 0 = the usual width for the kind
+        public LineStyle BorderLine;              // solid, dashed or dotted: the border, or the outline of a shape that already has one
+        public double Feather;                    // soft edge in pixels (TakesFeather kinds); 0 = a sharp edge, as before v0.1.41
+        public double Glow;                       // neon glow size in pixels (TakesGlow kinds): the line colour glows round a white-hot core; 0 = off
+        public double GlowStrength;               // neon glow intensity in %, 0 = the usual (75)
+
+        // arrows: the stroke the head is sized for, so a neon arrow's core and glow share one head (0 = Stroke)
+        private double _headFor;
 
         // cached blur/pixelate patch; recomputed when the box, strength or base image changes
         private BitmapSource _patch;
         private object _patchKey;
+        private BitmapSource _mask;   // feathered blur/pixelate edge
+        private object _maskKey;
 
         public Rect Box => new Rect(A, B);
 
@@ -97,6 +112,32 @@ namespace NoCap.Editor
         public bool IsResizable => IsBoxed || Kind == Tool.Pen;
         public bool HasText => Kind == Tool.Text || Kind == Tool.Callout;
         public bool HasFill => Fill.A > 0;
+        public bool HasBorder => BorderColour.A > 0 && TakesBorder(Kind);
+
+        /// <summary>Kinds that can have a border of their own: colour, width and line style.</summary>
+        public static bool TakesBorder(Tool k) => k == Tool.Blur || k == Tool.Pixelate || k == Tool.Highlight || k == Tool.Spotlight || k == Tool.Text || k == Tool.Stamp || k == Tool.Step;
+        /// <summary>Kinds whose outline is their line colour and width already; they add only the line style.</summary>
+        public static bool TakesOutlineStyle(Tool k) => k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Callout || k == Tool.Magnify;
+        /// <summary>A new or older item's border: numbered steps had a white ring before borders could be changed; the rest had none.</summary>
+        public static Color DefaultBorder(Tool k) => k == Tool.Step ? Colors.White : Colors.Transparent;
+        /// <summary>A border as saved (project files, tool looks): its colour, "none" where the kind's usual border is turned off, or null for the usual.</summary>
+        internal static string BorderText(Tool k, Color c) => c.A > 0 ? (c == DefaultBorder(k) ? null : ImageOps.Hex(c)) : DefaultBorder(k).A > 0 ? "none" : null;
+        /// <summary>Reads BorderText back; missing (older files and looks) is the kind's usual border.</summary>
+        internal static Color ParseBorder(Tool k, string s) =>
+            string.IsNullOrEmpty(s) ? DefaultBorder(k) : s == "none" ? Colors.Transparent : ImageOps.ParseColour(s, DefaultBorder(k));
+        /// <summary>The border width drawn: the chosen one, or the usual for the kind.</summary>
+        public double BorderPx => BorderWidth > 0 ? BorderWidth : Kind == Tool.Step ? Math.Max(1.5, StepDiameter / 14) : 2;
+        /// <summary>Kinds whose edge can be feathered (softened into the picture).</summary>
+        public static bool TakesFeather(Tool k) => k == Tool.Line || k == Tool.Arrow || k == Tool.Pen || k == Tool.Rectangle || k == Tool.Ellipse
+                                                    || k == Tool.Highlight || k == Tool.Blur || k == Tool.Pixelate || k == Tool.Spotlight;
+        /// <summary>Drawn kinds that can glow like neon, a laser or a lightsaber.</summary>
+        public static bool TakesGlow(Tool k) => k == Tool.Line || k == Tool.Arrow || k == Tool.Pen || k == Tool.Rectangle || k == Tool.Ellipse;
+        public bool HasFeather => Feather > 0 && TakesFeather(Kind);
+        public bool HasGlow => Glow > 0 && TakesGlow(Kind);
+        /// <summary>The glow's intensity, 0..1.</summary>
+        public double GlowOpacity => (GlowStrength > 0 ? Math.Min(100, GlowStrength) : 75) / 100.0;
+        /// <summary>The neon core: the line colour run almost to white, so it looks white-hot inside its colour.</summary>
+        public Color GlowCore => Color.FromArgb(Colour.A, (byte)(Colour.R + (255 - Colour.R) * 0.8), (byte)(Colour.G + (255 - Colour.G) * 0.8), (byte)(Colour.B + (255 - Colour.B) * 0.8));
         /// <summary>Pixels lifted out of the picture with the Select area tool (a stamp carrying its own PNG).</summary>
         public bool IsPiece => Kind == Tool.Stamp && StampId == EditorWindow.PieceId && StampData != null;
 
@@ -127,7 +168,7 @@ namespace NoCap.Editor
         public FontFamily FontFamilyValue => new FontFamily(string.IsNullOrWhiteSpace(Font) ? "Segoe UI" : Font);
         public double FontSize => FontPx > 0 ? FontPx : Math.Max(12, Stroke * 3.5 + 10);
         public double StepDiameter => Math.Max(22, Stroke * 4 + 18);
-        private Thickness TextPadding => HasFill ? new Thickness(8, 4, 8, 4) : new Thickness(4, 2, 4, 2);
+        private Thickness TextPadding => HasFill || HasBorder ? new Thickness(8 + (HasBorder ? BorderPx / 2 : 0), 4 + (HasBorder ? BorderPx / 2 : 0), 8 + (HasBorder ? BorderPx / 2 : 0), 4 + (HasBorder ? BorderPx / 2 : 0)) : new Thickness(4, 2, 4, 2);
 
         /// <summary>The visible extent (used for selection, rubber band and align).</summary>
         public Rect Bounds
@@ -227,11 +268,41 @@ namespace NoCap.Editor
         /// <summary>Builds the visual for this item. The base image is needed by blur, pixelate, spotlight and magnify.</summary>
         public UIElement Render(BitmapSource baseImage)
         {
-            var el = RenderCore(baseImage);
-            // callouts and magnifiers put the shadow on their outline only
-            if (Shadow && SupportsShadow && Kind != Tool.Callout && Kind != Tool.Magnify)
-                el.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 3, Direction = 315, Opacity = 0.5, Color = Colors.Black };
+            var el = HasGlow ? RenderNeon(baseImage) : RenderCore(baseImage);
+            // callouts and magnifiers put the shadow on their outline only; a glow takes the place of a shadow
+            bool shadow = Shadow && SupportsShadow && !HasGlow && Kind != Tool.Callout && Kind != Tool.Magnify;
+            // blur, pixelate and spotlight feather their own edge (a mask, or only the dimmed part); the rest soften the whole drawing
+            if (HasFeather && Kind != Tool.Blur && Kind != Tool.Pixelate && Kind != Tool.Spotlight)
+            {
+                el.Effect = Softened(Feather);
+                if (shadow) el = new Canvas { Children = { el } }; // one effect per element: the shadow goes on a holder
+            }
+            if (shadow) el.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 3, Direction = 315, Opacity = 0.5, Color = Colors.Black };
             return el;
+        }
+
+        private static BlurEffect Softened(double radius) => new BlurEffect { Radius = radius, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality };
+
+        /// <summary>Neon: a wide soft glow and a tight bright one in the line colour, under a thinner white-hot core.</summary>
+        private UIElement RenderNeon(BitmapSource baseImage)
+        {
+            var host = new Canvas();
+            double g = Glow, o = GlowOpacity;
+            Annotation Layer(Color c, double stroke, bool fill)
+            {
+                var l = Clone();
+                l.Glow = 0; l.Feather = 0; l.Shadow = false; l._headFor = Stroke;
+                l.Colour = c; l.Stroke = stroke;
+                if (!fill) l.Fill = Colors.Transparent;
+                return l;
+            }
+            var wide = Layer(Colour, Stroke + g, false).RenderCore(baseImage);
+            wide.Effect = Softened(g); wide.Opacity = o;
+            var tight = Layer(Colour, Stroke * 1.5 + g / 4, false).RenderCore(baseImage);
+            tight.Effect = Softened(Math.Max(2, g / 3)); tight.Opacity = Math.Min(1, o * 1.2);
+            var core = Layer(GlowCore, Math.Max(1, Stroke * 0.55), true).RenderCore(baseImage);
+            host.Children.Add(wide); host.Children.Add(tight); host.Children.Add(core);
+            return host;
         }
 
         public bool SupportsShadow => Kind != Tool.Blur && Kind != Tool.Pixelate && Kind != Tool.Spotlight && Kind != Tool.Highlight && Kind != Tool.Crop;
@@ -251,17 +322,17 @@ namespace NoCap.Editor
                     if (pl.Points.Count == 1) pl.Points.Add(pl.Points[0] + new Vector(0.01, 0));
                     return Positioned(pl);
                 case Tool.Rectangle:
-                    return Boxed(new Rectangle { Stroke = brush, StrokeThickness = Stroke, RadiusX = 2, RadiusY = 2, Fill = HasFill ? Frozen(Fill) : null });
+                    return Boxed(Dashed(new Rectangle { Stroke = brush, StrokeThickness = Stroke, RadiusX = 2, RadiusY = 2, Fill = HasFill ? Frozen(Fill) : null }));
                 case Tool.Ellipse:
-                    return Boxed(new Ellipse { Stroke = brush, StrokeThickness = Stroke, Fill = HasFill ? Frozen(Fill) : null });
+                    return Boxed(Dashed(new Ellipse { Stroke = brush, StrokeThickness = Stroke, Fill = HasFill ? Frozen(Fill) : null }));
                 case Tool.Highlight:
-                    return Boxed(new Rectangle { Fill = Frozen(Color.FromArgb(Percent(Amount, 0x70), Colour.R, Colour.G, Colour.B)) });
+                    return Boxed(Bordered(new Rectangle { Fill = Frozen(Color.FromArgb(Percent(Amount, 0x70), Colour.R, Colour.G, Colour.B)) }));
                 case Tool.Text:
                     return RenderText(brush);
                 case Tool.Step:
                     double d = StepDiameter;
                     var g = new Grid { Width = d, Height = d };
-                    g.Children.Add(new Ellipse { Fill = brush, Stroke = Brushes.White, StrokeThickness = Math.Max(1.5, d / 14) });
+                    g.Children.Add(Bordered(new Ellipse { Fill = brush }));
                     g.Children.Add(new TextBlock
                     {
                         Text = Number.ToString(), Foreground = IsLight(Colour) ? Brushes.Black : Brushes.White, FontWeight = FontWeights.Bold,
@@ -274,11 +345,19 @@ namespace NoCap.Editor
                     return RenderPatch(baseImage);
                 case Tool.Spotlight:
                     if (baseImage == null) return new Canvas();
-                    return new Path
+                    // a feathered dim reaches past the picture so only its inner edge softens (the picture's own edge clips it)
+                    double m = HasFeather ? Feather * 3 : 0;
+                    var dim = new Path
                     {
                         Fill = Frozen(Color.FromArgb(Percent(Amount, 0x99), 0, 0, 0)), IsHitTestVisible = false,
-                        Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, baseImage.PixelWidth, baseImage.PixelHeight)), ShapeIn(Box)),
+                        Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-m, -m, baseImage.PixelWidth + 2 * m, baseImage.PixelHeight + 2 * m)), ShapeIn(Box)),
                     };
+                    if (HasFeather) dim.Effect = Softened(Feather);
+                    if (!HasBorder) return dim;
+                    var lit = new Canvas { IsHitTestVisible = false };
+                    lit.Children.Add(dim);
+                    lit.Children.Add(Bordered(new Path { Data = ShapeIn(Box) }));
+                    return lit;
                 case Tool.Magnify:
                     return RenderMagnifier(baseImage, brush);
                 case Tool.Callout:
@@ -286,7 +365,11 @@ namespace NoCap.Editor
                 case Tool.Stamp:
                     var img = new Image { Source = Stamps.Get(StampId, StampData), Stretch = Stretch.Fill };
                     RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                    return Boxed(img);
+                    if (!HasBorder) return Boxed(img);
+                    var framed = new Grid();
+                    framed.Children.Add(img);
+                    framed.Children.Add(Bordered(new Rectangle()));
+                    return Boxed(framed);
             }
             return new Canvas();
         }
@@ -294,15 +377,23 @@ namespace NoCap.Editor
         private UIElement RenderText(Brush brush)
         {
             var tb = new TextBlock { Text = Text, Foreground = brush, FontFamily = FontFamilyValue, FontWeight = FontWeights.SemiBold, FontSize = FontSize };
-            if (!HasFill)
+            if (!HasFill && !HasBorder)
             {
                 if (!Shadow) tb.Effect = new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Opacity = 0.55, Color = IsLight(Colour) ? Colors.Black : Colors.White };
                 Canvas.SetLeft(tb, A.X + 4); Canvas.SetTop(tb, A.Y + 2);
                 return tb;
             }
-            var border = new Border { Background = Frozen(Fill), CornerRadius = new CornerRadius(4), Padding = TextPadding, Child = tb };
+            if (!HasFill && !Shadow) tb.Effect = new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Opacity = 0.55, Color = IsLight(Colour) ? Colors.Black : Colors.White };
+            var border = new Border { Background = HasFill ? Frozen(Fill) : null, CornerRadius = new CornerRadius(4), Padding = TextPadding, Child = tb };
             Canvas.SetLeft(border, A.X); Canvas.SetTop(border, A.Y);
-            return border;
+            if (!HasBorder) return border;
+            // a Border can't dash its edge, so the edge is a rectangle laid over the box
+            var host = new Grid();
+            Canvas.SetLeft(host, A.X); Canvas.SetTop(host, A.Y);
+            Canvas.SetLeft(border, 0); Canvas.SetTop(border, 0);
+            host.Children.Add(border);
+            host.Children.Add(Bordered(new Rectangle { RadiusX = 4, RadiusY = 4 }));
+            return host;
         }
 
         private UIElement RenderPatch(BitmapSource baseImage)
@@ -319,12 +410,21 @@ namespace NoCap.Editor
             var img = new Image { Source = _patch, Stretch = Stretch.Fill, Width = r.Width, Height = r.Height, SnapsToDevicePixels = true };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
             FrameworkElement el = img;
-            if (HasFill)
+            if (HasFill || HasBorder || HasFeather)
             {
-                // a tint over the patch (frosted / smoked looks)
+                // a tint over the patch (frosted / smoked looks), faded at a feathered edge, then the border
+                var patch = new Grid { Width = r.Width, Height = r.Height };
+                patch.Children.Add(img);
+                if (HasFill) patch.Children.Add(new Rectangle { Fill = Frozen(Fill) });
+                if (HasFeather)
+                {
+                    var maskKey = Tuple.Create(baseImage.PixelWidth, baseImage.PixelHeight, r.X, r.Y, r.Width, r.Height, Feather);
+                    if (_mask == null || !maskKey.Equals(_maskKey)) { _mask = ImageOps.FeatherMask(r, baseImage.PixelWidth, baseImage.PixelHeight, Feather); _maskKey = maskKey; }
+                    patch.OpacityMask = new ImageBrush(_mask) { Stretch = Stretch.Fill };
+                }
                 var g = new Grid { Width = r.Width, Height = r.Height };
-                g.Children.Add(img);
-                g.Children.Add(new Rectangle { Fill = Frozen(Fill) });
+                g.Children.Add(patch);
+                if (HasBorder) g.Children.Add(Bordered(new Rectangle()));
                 el = g;
             }
             Canvas.SetLeft(el, r.X); Canvas.SetTop(el, r.Y);
@@ -349,7 +449,7 @@ namespace NoCap.Editor
                     if ((p2 - c1).Length > (p1 - c1).Length)
                         host.Children.Add(new Line { X1 = p1.X, Y1 = p1.Y, X2 = p2.X, Y2 = p2.Y, Stroke = brush, StrokeThickness = t, StrokeDashArray = new DoubleCollection { 3, 2 }, Tag = "connector" });
                 }
-                host.Children.Add(new Path { Data = ShapeIn(src), Stroke = brush, StrokeThickness = t, Tag = "source" });
+                host.Children.Add(Dashed(new Path { Data = ShapeIn(src), Stroke = brush, StrokeThickness = t, Tag = "source" }));
             }
 
             var viewbox = new Rect(src.X / baseImage.PixelWidth, src.Y / baseImage.PixelHeight, src.Width / baseImage.PixelWidth, src.Height / baseImage.PixelHeight);
@@ -357,7 +457,7 @@ namespace NoCap.Editor
             RenderOptions.SetBitmapScalingMode(fill, BitmapScalingMode.HighQuality);
             // a lasso's own bounds can sit inside the box; the enlarged picture is laid out on the box, as for the other shapes
             if (Shape == ShapeKind.Freeform) { fill.ViewportUnits = BrushMappingMode.Absolute; fill.Viewport = box; }
-            var loupe = new Path { Data = ShapeIn(box), Fill = fill, Stroke = brush, StrokeThickness = Math.Max(2, Stroke) };
+            var loupe = Dashed(new Path { Data = ShapeIn(box), Fill = fill, Stroke = brush, StrokeThickness = Math.Max(2, Stroke) });
             if (Shadow) loupe.Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 3, Direction = 315, Opacity = 0.5 };
             host.Children.Add(loupe);
             return host;
@@ -376,7 +476,7 @@ namespace NoCap.Editor
         {
             var host = new Canvas();
             var fillColour = HasFill ? Fill : Colors.White;
-            var path = new Path { Data = CalloutGeometry(), Fill = Frozen(fillColour), Stroke = brush, StrokeThickness = Math.Max(1, Stroke), StrokeLineJoin = PenLineJoin.Round };
+            var path = Dashed(new Path { Data = CalloutGeometry(), Fill = Frozen(fillColour), Stroke = brush, StrokeThickness = Math.Max(1, Stroke), StrokeLineJoin = PenLineJoin.Round });
             if (Shadow) path.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 3, Direction = 315, Opacity = 0.5 };
             host.Children.Add(path);
             var box = Box;
@@ -471,6 +571,23 @@ namespace NoCap.Editor
 
         private static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
+        /// <summary>Gives a shape this item's border: colour, width and line style.</summary>
+        private T Bordered<T>(T s) where T : Shape
+        {
+            if (!HasBorder) return s;
+            s.Stroke = Frozen(BorderColour);
+            s.StrokeThickness = BorderPx;
+            return Dashed(s);
+        }
+
+        /// <summary>Dashes or dots a shape's line to match BorderLine (solid leaves it alone).</summary>
+        private T Dashed<T>(T s) where T : Shape
+        {
+            if (BorderLine == LineStyle.Dashed) { s.StrokeDashArray = new DoubleCollection { 3, 2 }; s.StrokeDashCap = PenLineCap.Flat; }
+            else if (BorderLine == LineStyle.Dotted) { s.StrokeDashArray = new DoubleCollection { 0, 2 }; s.StrokeDashCap = PenLineCap.Round; }
+            return s;
+        }
+
         private UIElement Positioned(Shape s) { s.SnapsToDevicePixels = false; return s; }
 
         private UIElement Boxed(FrameworkElement e)
@@ -492,7 +609,7 @@ namespace NoCap.Editor
                 else
                 {
                     dir.Normalize();
-                    double head = Math.Min(len * 0.6, Math.Max(10, Stroke * 3.2));
+                    double head = Math.Min(len * 0.6, Math.Max(10, (_headFor > 0 ? _headFor : Stroke) * 3.2));
                     var normal = new Vector(-dir.Y, dir.X);
                     var baseCentre = B - dir * head;
                     ctx.BeginFigure(A, false, false);

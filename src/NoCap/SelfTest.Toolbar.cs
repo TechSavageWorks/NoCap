@@ -179,13 +179,27 @@ namespace NoCap
             var b = new System.Collections.Generic.List<string> { "x" };
             ToolbarLayout.Move(a, 3, b, 0);
             Check(a.SequenceEqual(new[] { "b", "c", "a" }) && b.SequenceEqual(new[] { "d", "x" }), "a button can move to the other side");
+
+            // v0.1.37: pin a button so it always stays (like Save)
+            var pins = new AppSettings();
+            Check(ToolbarLayout.IsPinned(pins, "save") && !ToolbarLayout.IsUserPinned(pins, "save") && !ToolbarLayout.SetPinned(pins, "save", false), "Save is always pinned and can't be unpinned");
+            Check(ToolbarLayout.PriorityOf(pins, "eyedropper") == ToolbarLayout.Find("eyedropper").Priority, "an unpinned button keeps its usual place in the More order");
+            Check(ToolbarLayout.SetPinned(pins, "eyedropper", true) && !ToolbarLayout.SetPinned(pins, "eyedropper", true) && ToolbarLayout.IsPinned(pins, "eyedropper"), "a button can be pinned, once");
+            Check(ToolbarLayout.PriorityOf(pins, "eyedropper") == int.MaxValue, "a pinned button never moves to More");
+            Check(!ToolbarLayout.SetPinned(pins, ToolbarLayout.Divider, true) && !ToolbarLayout.SetPinned(pins, "bogus", true), "dividers and unknown ids can't be pinned");
+            pins.EditorToolbarPinned.Add("bogus");
+            pins.EditorToolbarPinned.Add("eyedropper");
+            Check(ToolbarLayout.CleanPins(pins, ToolbarLayout.DefaultLeft, ToolbarLayout.DefaultRight) && pins.EditorToolbarPinned.SequenceEqual(new[] { "eyedropper" }), "stored pins are cleaned of unknown ids and repeats");
+            Check(ToolbarLayout.CleanPins(pins, new[] { "arrow" }, new[] { "save" }) && pins.EditorToolbarPinned == null, "a pin goes once its button is off the toolbar");
         }
 
         private static void EditorToolbarLive(AppSettings settings)
         {
             var savedLeft = settings.EditorToolbarLeft;
             var savedRight = settings.EditorToolbarRight;
+            var savedPins = settings.EditorToolbarPinned;
             settings.EditorToolbarLeft = settings.EditorToolbarRight = null;
+            settings.EditorToolbarPinned = null;
             int saves = 0;
             var editor = new EditorWindow(SampleImage(400, 300), null, "Toolbar", settings, () => saves++) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false, Width = 1900, Height = 700 };
             ToolbarCustomizer customizer = null;
@@ -254,6 +268,29 @@ namespace NoCap
                 for (int i = 0; i < 10; i++) Pump();
                 Check(editor.ToolbarMoreShown && editor.ToolbarOverflow.Count > 0, "a customised toolbar still overflows into More when narrow");
 
+                // pin a button (v0.1.37): it always stays on the toolbar, like Save
+                var dropper = (System.Windows.Controls.Primitives.ButtonBase)editor.ToolbarItem("eyedropper");
+                Check(editor.ToolbarOverflow.Contains(dropper), "Pick a colour waits behind More in a narrow window");
+                int savesBeforePin = saves;
+                editor.SetToolbarPin("eyedropper", true);
+                for (int i = 0; i < 10; i++) Pump();
+                Check(!editor.ToolbarOverflow.Contains(dropper) && editor.ToolbarShown.Contains("eyedropper"), "pinned, it stays on the toolbar however narrow the window is");
+                Check(settings.EditorToolbarPinned != null && settings.EditorToolbarPinned.Contains("eyedropper") && saves > savesBeforePin, "and the pin is saved");
+                int dropperAt = customizer.LeftSide.ToList().IndexOf("eyedropper");
+                Check(customizer.IsPinnedChip("eyedropper") && customizer.PanelOf(ToolbarCustomizer.Zone.Left).Children.OfType<System.Windows.Controls.Border>().Any(c => System.Windows.Automation.AutomationProperties.GetName(c).StartsWith("Pick a colour, pinned")), "the customise window marks it pinned");
+                Check(!customizer.MoveChip(ToolbarCustomizer.Zone.Left, dropperAt, ToolbarCustomizer.Zone.Available, 0) && customizer.LeftSide.Contains("eyedropper"), "a pinned button can't be taken off");
+                Check(customizer.HintText.Contains("pinned") && customizer.HintText.Contains("Unpin"), "and the window says how to take it off (" + customizer.HintText + ")");
+                customizer.MoveChip(ToolbarCustomizer.Zone.Left, dropperAt, ToolbarCustomizer.Zone.Left, 0);
+                Check(customizer.LeftSide.First() == "eyedropper" && customizer.IsPinnedChip("eyedropper"), "but it can still be moved, and stays pinned");
+                customizer.Select(ToolbarCustomizer.Zone.Left, 0, focus: false);
+                Check(customizer.TogglePinSelected() && !customizer.IsPinnedChip("eyedropper") && settings.EditorToolbarPinned == null, "Unpin takes the pin off");
+                for (int i = 0; i < 10; i++) Pump();
+                Check(customizer.MoveChip(ToolbarCustomizer.Zone.Left, 0, ToolbarCustomizer.Zone.Available, 0), "then it can be taken off again");
+                customizer.Select(ToolbarCustomizer.Zone.Available, customizer.Available.IndexOf("eyedropper"), focus: false);
+                Check(customizer.TogglePinSelected() && customizer.LeftSide.Last() == "eyedropper" && customizer.IsPinnedChip("eyedropper"), "Add and pin puts a button from Available on the toolbar, pinned");
+                customizer.Select(ToolbarCustomizer.Zone.Right, customizer.RightSide.ToList().IndexOf("save"), focus: false);
+                Check(!customizer.TogglePinSelected(), "Save has no pin to take off");
+
                 // drop position from a point on screen
                 customizer.UpdateLayout();
                 Check(customizer.InsertIndexAt(ToolbarCustomizer.Zone.Left, new Point(0, 0)) == 0, "dropping at the start of a side lands first");
@@ -279,7 +316,7 @@ namespace NoCap
                 Check(ToolbarLayout.DividerSpot(full, 2) == -1 && ToolbarLayout.DividerSpot(new[] { "a", "b", "c" }, 3) == 2, "no divider goes where there's no room, and one past the end moves inside");
 
                 customizer.Reset();
-                Check(settings.EditorToolbarLeft == null && settings.EditorToolbarRight == null, "Reset to default forgets the custom layout");
+                Check(settings.EditorToolbarLeft == null && settings.EditorToolbarRight == null && settings.EditorToolbarPinned == null, "Reset to default forgets the custom layout and pins");
                 editor.Width = 1900;
                 for (int i = 0; i < 5; i++) Pump();
                 Check(editor.ToolbarShown.SequenceEqual(shown), "and the editor's toolbar is back as it was");
@@ -290,6 +327,7 @@ namespace NoCap
                 editor.DiscardAndClose();
                 settings.EditorToolbarLeft = savedLeft;
                 settings.EditorToolbarRight = savedRight;
+                settings.EditorToolbarPinned = savedPins;
             }
         }
     }
