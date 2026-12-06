@@ -159,10 +159,12 @@ namespace NoCap.Editor
         // ---------- tool style sets ----------
 
         /// <summary>A whole set from a few colours: the main ink, the callout fill, the highlighter, and an optional label fill for text.</summary>
-        private static StyleSet Set(string name, string main, string soft, string highlight, double stroke = 4, bool shadow = false, string label = "", string labelText = null)
+        /// <param name="glow">Neon glow (px) on the drawn lines, arrows, boxes, circles and pen; 0 = none.</param>
+        private static StyleSet Set(string name, string main, string soft, string highlight, double stroke = 4, bool shadow = false, string label = "", string labelText = null, double glow = 0)
         {
             ToolPreset P(Tool t, string colour, double w = 0, string fill = "", bool sh = false, double fontSize = 0, ShapeKind? shape = null, double zoom = 0, double amount = 0) =>
-                new ToolPreset { Tool = t.ToString(), Name = name, Colour = colour, Stroke = w, Fill = fill, Font = "", FontSize = fontSize, Shadow = sh, Shape = shape?.ToString() ?? "", Zoom = zoom, Amount = amount, Mode = "" };
+                new ToolPreset { Tool = t.ToString(), Name = name, Colour = colour, Stroke = w, Fill = fill, Font = "", FontSize = fontSize, Shadow = sh, Shape = shape?.ToString() ?? "", Zoom = zoom, Amount = amount, Mode = "",
+                                 Glow = Annotation.TakesGlow(t) ? glow : 0 };
             return new StyleSet
             {
                 Name = name, BuiltIn = true,
@@ -191,6 +193,8 @@ namespace NoCap.Editor
             Set("Fine ink", "#212121", "#FAFAFA", "#FFEB3B", stroke: 2),
             Set("Bold contrast", "#FFD600", "#212121", "#FFEB3B", stroke: 6, shadow: true, label: "#212121"),
             Set("Labels on slate", "#FF7043", "#263238", "#FFEB3B", shadow: true, label: "#263238", labelText: "#FFFFFF"),
+            Set("Neon", "#00E5FF", "#102027", "#00E5FF", label: "#102027", labelText: "#00E5FF", glow: 16),
+            Set("Laser red", "#FF1744", "#1A0A0C", "#FF4081", stroke: 3, label: "#1A0A0C", labelText: "#FF8A80", glow: 14),
         };
 
         public static IReadOnlyList<StyleSet> BuiltInStyleSets => ShippedSets.Select(s => s.Copy()).ToList();
