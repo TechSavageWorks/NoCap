@@ -469,6 +469,15 @@ namespace NoCap
             var full = ScrollArrows.Place(screen, screen, "Down", 44, 14, false);
             Check(screen.Contains(full), "scroll arrows placement: a full-screen area keeps them on the screen (" + full + ")");
             Check(new AppSettings().ScrollArrows && AppSettings.FromJson("{\"Theme\":\"Dark\"}").ScrollArrows, "scroll arrows: on by default, also for settings from an older version");
+            var wa = new DRect(0, 0, 1920, 1080);
+            var wIn = ScrollWarning.Place(new DRect(400, 200, 800, 600), wa, new System.Drawing.Size(420, 92), 12, true);
+            var wOut = ScrollWarning.Place(new DRect(400, 200, 800, 600), wa, new System.Drawing.Size(420, 92), 12, false);
+            var wTop = ScrollWarning.Place(new DRect(400, 0, 800, 600), wa, new System.Drawing.Size(420, 92), 12, false);
+            var wSmall = ScrollWarning.Place(new DRect(400, 200, 300, 150), wa, new System.Drawing.Size(420, 92), 12, true);
+            Check(new DRect(400, 200, 800, 600).Contains(wIn) && Math.Abs(wIn.X + wIn.Width / 2 - 800) <= 1 && wIn.Top < 200 + 300,
+                "scrolled too far placement: inside the area, centred, in its upper part (" + wIn + ")");
+            Check(wOut.Bottom == 200 - 12 && wTop.Top == 600 + 12, "scrolled too far placement: otherwise just above the area, or below it at the top of the screen (" + wOut + ", " + wTop + ")");
+            Check(new DRect(400, 200, 300, 150).Contains(wSmall), "scrolled too far placement: narrowed to fit a small area (" + wSmall + ")");
             var s = new AppSettings();
             Check(s.OffersScrollArrows(CaptureAction.Scrolling) && s.OffersScrollArrows(CaptureAction.ScrollingAuto) && !s.OffersScrollArrows(CaptureAction.ScrollingManual),
                 "scroll arrows: the scrolling capture shortcut and NoCap scrolls offer them; scroll it yourself doesn't");
@@ -594,6 +603,34 @@ namespace NoCap
                 }, "wheel over an arrow", arrows: true, waitOne: true);
                 Check(passedOn, "scroll arrows: the wheel turned over an arrow scrolls the page under it and hides the arrows");
                 Check(arrowsSeen == null || !arrowsSeen.Showing, "scroll arrows: gone once the capture ends");
+
+                // scrolling yourself past the end of the last view: a bold banner in the area says to go back, and goes
+                // once a view joins again
+                ScrollWarning warning = null; DRect warnAt = DRect.Empty; bool warnUp = false, warnGone = false;
+                ScrollingCapture.WarningShown = wv => { warning = wv; warnAt = wv.Bounds; };
+                try
+                {
+                    var tooFar = Run(true, true, p =>
+                    {
+                        var c = ScCentre(new DRect(area.X + 150, area.Y + 40, area.Width - 200, area.Height - 120));
+                        CaptureNative.SetCursorPos(c.X, c.Y); ScPumpFor(60);
+                        for (int k = 0; k < 14; k++) CaptureNative.Wheel(-1, false);   // ~670 px in one go (nothing pumps in between, so no view in the middle is seen): past the view
+                        warnUp = ScPumpUntil(() => warning != null && warning.Visible, 5000);
+                        for (int k = 0; k < 10; k++) CaptureNative.Wheel(1, false);    // back up ~480 px
+                        warnGone = warnUp && ScPumpUntil(() => !warning.Visible, 5000);
+                        CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
+                        ScPress(0x0D);
+                    }, "scrolled too far");
+                    Check(warnUp, "scrolled too far: a warning banner goes up when the view can't join (page at " + sv.VerticalOffset.ToString("0") + ")");
+                    if (warning != null)
+                        Check(warning.Excluded ? area.Contains(warnAt) : !warnAt.IntersectsWith(area),
+                            "scrolled too far: the banner sits in the area where Windows leaves it out of captures, otherwise just outside (" + (warning.Excluded ? "left out" : "not left out") + ", " + warnAt + " vs " + area + ")");
+                    Check(warning != null && warning.Detail.Contains("up"), "scrolled too far: it says to scroll back up");
+                    Check(warnGone, "scrolled too far: scrolling back up until a view joins takes it away");
+                    Check(tooFar != null && !tooFar.Cancelled && tooFar.Stitch != null && tooFar.Stitch.Frames >= 2 && (warning == null || warning.IsDisposed),
+                        "scrolled too far: the capture carries on and finishes, and the banner is closed (" + (tooFar?.Stitch?.Frames ?? 0) + " frames, " + tooFar?.StopReason + ")");
+                }
+                finally { ScrollingCapture.WarningShown = null; }
             }
             finally { ScrollingCapture.PreviewShown = null; w.Close(); }
         }

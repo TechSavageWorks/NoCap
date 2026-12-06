@@ -37,6 +37,8 @@ namespace NoCap.Capture
             public string Direction = "";
         }
 
+        /// <summary>Test hook: called with the "scrolled too far" banner each time it goes up.</summary>
+        internal static Action<ScrollWarning> WarningShown;
         /// <summary>Test hook: called with the direction arrows once they are on screen.</summary>
         internal static Action<ScrollArrows> ArrowsShown;
         /// <summary>Test hook: called with the live preview once it is on screen.</summary>
@@ -56,6 +58,16 @@ namespace NoCap.Capture
             public ScrollPreview Preview;
             public CaptureToast Toast;
             public ScrollArrows Arrows;   // the direction arrows, while they're offered
+            public ScrollWarning Warning; // "scrolled too far", while it's up
+
+            /// <summary>Puts up the bold "scrolled too far" banner in the area (once; it stays until a view joins).</summary>
+            public void Warn(Rectangle area, bool horizontal)
+            {
+                if (Warning == null || Warning.IsDisposed) Warning = new ScrollWarning(area, horizontal);
+                if (!Warning.Visible) { Warning.Show(); try { WarningShown?.Invoke(Warning); } catch (Exception ex) { Log.Warn("Scroll warning hook: " + ex.Message); } }
+            }
+
+            public void Unwarn() { if (Warning != null && !Warning.IsDisposed && Warning.Visible) Warning.Hide(); }
             public bool Stop, Cancel;
             private bool _escArmed, _enterArmed;
             private readonly System.Windows.Threading.DispatcherTimer _keys;
@@ -230,6 +242,7 @@ namespace NoCap.Capture
             {
                 control.Dispose();
                 control.Arrows?.Dispose();
+                if (control.Warning != null) { try { control.Warning.Close(); control.Warning.Dispose(); } catch { } }
                 control.Toast.Hide(); control.Toast.Close(); control.Toast.Dispose();
                 if (control.Preview != null) { try { control.Preview.Close(); control.Preview.Dispose(); } catch { } }
                 marker.Dispose();
@@ -508,10 +521,17 @@ namespace NoCap.Capture
                 {
                     // a still view still doesn't line up with what's joined: the scroll went past the end of the last view
                     warned = true;
-                    c.Show(null, horizontal, "Scrolling capture", "That jumped too far: scroll back a little");
+                    c.Show(null, horizontal, "Scrolling capture", horizontal ? "Scrolled too far: scroll back left a little" : "Scrolled too far: scroll back up a little");
+                    c.Warn(area, horizontal);
+                    Note("warning: scrolled too far");
                 }
                 if (lastTried != null && px.SequenceEqual(lastTried)) continue;     // looked at this one already
-                if (stitcher.IsUnmoved(px)) { lastTried = px; continue; }           // nothing scrolled (an animation, a caret)
+                if (stitcher.IsUnmoved(px))                                          // nothing scrolled (an animation, a caret), or back where it joined last
+                {
+                    lastTried = px;
+                    if (warned) { warned = false; failingSince = null; c.Unwarn(); c.Show(stitcher, horizontal, "Scrolling capture", hint); }
+                    continue;
+                }
                 // the pointer is over the page while you scroll: a hover highlight or tooltip under it isn't a scroll
                 int pointer = PointerRow(area, horizontal);
                 if (stitcher.ChangedOnlyNearPointer(px, pointer)) { lastTried = px; continue; }
@@ -525,6 +545,7 @@ namespace NoCap.Capture
                     lastTried = px;
                     c.Show(stitcher, horizontal, "Scrolling capture", hint);
                     warned = false; failingSince = null;
+                    c.Unwarn();
                     continue;
                 }
                 if (!settled) continue;   // caught mid-scroll or mid-draw: the next look, once it holds still, gets another try
