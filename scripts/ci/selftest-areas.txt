@@ -18,7 +18,7 @@
 ^src/NoCap/(Output/|NoCapApp\.Outputs\.cs|SelfTest\.Outputs\.cs)	Output formats and destinations
 ^src/NoCap/(Library/|Text/|NoCapApp\.Library\.cs|SelfTest\.Library[A-Za-z]*\.cs)	Library and text recognition;Library button, tray item, icon and taskbar identity;Dragging captures out with a real mouse: recent strip and library to a window and File Explorer
 ^src/NoCap/(Recording/|NoCapApp\.Recording\.cs|SelfTest\.(Recording|GifQuality)\.cs)	Recording
-^src/NoCap/(Guides/|NoCapApp\.Guides\.cs|SelfTest\.Guides\.cs)	Guide builder
+^src/NoCap/(Guides/|NoCapApp\.Guides\.cs|SelfTest\.Guide[A-Za-z]*\.cs)	Guide builder
 ^src/NoCap/SelfTest\.(ContextMenus|DragOut)\.cs$	Right-click menus, dragging captures out and the recent strip;Dragging captures out with a real mouse: recent strip and library to a window and File Explorer
 ^src/NoCap/SelfTest\.(AppIcon|NextRelease|EditorFit)\.cs$	Choose the app icon;Editor app, remote windows and scrolling;Editor takes the shape of each capture
 ^src/NoCap/(Themes/|SettingsWindow\.cs|TrayIcon\.cs)	Windows and screenshots;Scrolling capture: fixed parts once, live preview;Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons
