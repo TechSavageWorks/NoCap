@@ -222,13 +222,17 @@ namespace NoCap
                             library.Select(second, true, false);
                             Pump();
                             drops = target.Drops.Count;
+                            var lastBefore = CaptureFiles.LastDrag;
+                            var startAt = ScreenCentre(library.TileFor(second) ?? tile);
+                            string startInfo = "selected " + (library.IsSelected(first) ? 1 : 0) + "+" + (library.IsSelected(second) ? 1 : 0) + ", pressed at " + startAt + " on " + DragWindowAt(startAt) + ", tile " + (library.TileFor(second) == null ? "missing" : "shown");
                             DragPreview.Animate = true; // the build machines have Windows animations off; desktops have them on
-                            try { RealDrag(ScreenCentre(library.TileFor(second) ?? tile), to, null); }
+                            try { RealDrag(startAt, to, null); }
                             finally { DragPreview.Animate = null; }
                             var two = target.Drops.Count > drops ? target.Drops.Last() : default;
                             Check(two.Files != null && two.Files.Length == 2 && two.Files.Contains(first.Path, StringComparer.OrdinalIgnoreCase) && two.Files.Contains(second.Path, StringComparer.OrdinalIgnoreCase),
-                                "dragging two selected tiles drops both files (" + (two.Files == null ? "no drop" : two.Files.Length + " files") + ")");
-                            DragCardChecks("library, two selected", 2, "2 captures");
+                                "dragging two selected tiles drops both files (" + (two.Files == null ? "no drop" : two.Files.Length + " files") + "; " + startInfo + (ReferenceEquals(CaptureFiles.LastDrag, lastBefore) ? "; no drag started" : "") + ")");
+                            if (!ReferenceEquals(CaptureFiles.LastDrag, lastBefore)) DragCardChecks("library, two selected", 2, "2 captures");
+                            else Fail("library, two selected: the drag never started (" + startInfo + ")");
                         }
                     }
                 }
@@ -294,6 +298,12 @@ namespace NoCap
                 where + ": FileDrop (CF_HDROP), FileName, FileNameW and Preferred DropEffect for Explorer, the desktop and upload boxes (" + string.Join(", ", drop.Formats) + ")");
             if (expected.Length == 1)
                 Check(drop.Png && f.Contains(DataFormats.Bitmap) && f.Contains(DataFormats.Dib), where + ": and the picture as PNG, Bitmap and DIB for boxes that take pasted pictures");
+        }
+
+        private static string DragWindowAt(Point p)
+        {
+            var h = NoCap.Capture.CaptureNative.WindowFromPoint(new Native.POINT { X = (int)Math.Round(p.X), Y = (int)Math.Round(p.Y) });
+            return h == IntPtr.Zero ? "no window" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
         }
 
         private static Point ScreenCentre(FrameworkElement e) => e.PointToScreen(new Point(e.ActualWidth / 2, e.ActualHeight / 2));

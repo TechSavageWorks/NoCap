@@ -51,7 +51,8 @@ namespace NoCap.Capture
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
-            TopMost = true;
+            // on top through WS_EX_TOPMOST in CreateParams, never the TopMost property: WinForms sets that with a
+            // SetWindowPos that activates the form, so the preview took focus from the window being scrolled
             _s = (float)Math.Max(1.0, NoCap.Ui.Dpi.Scale);
             Size = new Size(Px(Wanted.Width), Px(Wanted.Height));
             BackColor = _back;

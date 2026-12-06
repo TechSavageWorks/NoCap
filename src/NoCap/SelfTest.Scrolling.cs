@@ -132,6 +132,8 @@ namespace NoCap
             return h == IntPtr.Zero ? "no window" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
         }
 
+        private static string ScWindowName(IntPtr h) => h == IntPtr.Zero ? "none" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
+
         private static System.Drawing.Point ScCentre(DRect r) => new System.Drawing.Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
 
         private static AppSettings ScSettings(AppSettings baseSettings, bool preview = true)
@@ -240,11 +242,12 @@ namespace NoCap
             using (var pv = new ScrollPreview())
             {
                 bool shown = pv.PlaceBeside(area);
+                var before = Native.GetForegroundWindow();
                 pv.Show();
                 ScPumpFor(150);
                 Check(shown && pv.Beside && !pv.Bounds.IntersectsWith(DRect.Inflate(area, 4, 4)), "live preview: opens beside the area, not over it (" + pv.Bounds + " vs " + area + ")");
                 Check(pv.Bounds.Left >= area.Right, "live preview: on the side with the most room (the right)");
-                Check(Native.GetForegroundWindow() != pv.Handle, "live preview: doesn't take focus from the window being scrolled");
+                Check(Native.GetForegroundWindow() != pv.Handle, "live preview: doesn't take focus from the window being scrolled (in front before: " + ScWindowName(before) + ", now: " + ScWindowName(Native.GetForegroundWindow()) + ")");
                 if (Environment.OSVersion.Version.Build >= 19041)
                 {
                     Check(pv.Excluded, "live preview: Windows leaves it out of screen captures");
@@ -355,7 +358,7 @@ namespace NoCap
                 finally
                 {
                     if (_failed > failedBefore)
-                        foreach (var t in trace.Take(60)) Line("    trace: " + t);
+                        foreach (var t in trace.Take(160)) Line("    trace: " + t);
                     else
                         foreach (var t in trace.Skip(Math.Max(0, trace.Count - 4))) Line("    how it ended: " + t);
                 }
@@ -376,7 +379,7 @@ namespace NoCap
                 ScUncover(hwnd, area);
                 ScrollPreview seen = null; DRect seenBounds = DRect.Empty; bool seenVisible = false;
                 ScrollingCapture.PreviewShown = p => { seen = p; seenBounds = p.Bounds; seenVisible = p.Visible; };
-                ScrollingCapture.Trace = trace.Add;
+                ScrollingCapture.Trace = t => trace.Add(t + (scroller.Dispatcher.CheckAccess() ? " [page at " + scroller.VerticalOffset.ToString("0") + " of " + scroller.ScrollableHeight.ToString("0") + ", pointer over " + (Mouse.DirectlyOver?.GetType().Name ?? "nothing") + "]" : ""));
                 Task<ScrollingCapture.Outcome> run;
                 try
                 {
