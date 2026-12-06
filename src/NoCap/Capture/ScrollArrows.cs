@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Windows.Forms;
 using NoCap.Themes;
 
@@ -135,15 +136,24 @@ namespace NoCap.Capture
             Hide();
         }
 
-        private void Wheel(int delta, bool horizontal)
+        private void Wheel(int msg, IntPtr wParam, IntPtr lParam)
         {
             WheelTurned = true;
             Hide();
-            // the turn was meant for the page under the arrow: send it again now that the arrow is gone
+            // the turn was meant for the page under the arrow: hand it to the window there now that the arrow is gone
+            // (sending a new turn with SendInput can reach Windows before it has moved on from the arrow, and then
+            // goes nowhere)
+            int delta = unchecked((short)((long)wParam >> 16));
+            long lp = (long)lParam;
+            var pt = new Native.POINT { X = unchecked((short)(lp & 0xFFFF)), Y = unchecked((short)((lp >> 16) & 0xFFFF)) };
+            IntPtr target = CaptureNative.WindowFromPoint(pt);
+            if (target != IntPtr.Zero && !_arrows.Values.Any(a => a.IsHandleCreated && a.Handle == target) && PostMessage(target, msg, wParam, lParam)) return;
             int notches = delta / 120;
             if (notches == 0) notches = Math.Sign(delta);
-            if (notches != 0) CaptureNative.Wheel(notches, horizontal);
+            if (notches != 0) CaptureNative.Wheel(notches, msg == 0x20E);
         }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
         /// <summary>One round button.</summary>
         private sealed class Arrow : Form
@@ -200,9 +210,8 @@ namespace NoCap.Capture
                 if (m.Msg == Native.WM_DPICHANGED) { m.Result = IntPtr.Zero; return; }
                 if (m.Msg == WM_MOUSEWHEEL || m.Msg == WM_MOUSEHWHEEL)
                 {
-                    int delta = unchecked((short)((long)m.WParam >> 16));
                     m.Result = IntPtr.Zero;
-                    _owner.Wheel(delta, m.Msg == WM_MOUSEHWHEEL);
+                    _owner.Wheel(m.Msg, m.WParam, m.LParam);
                     return;
                 }
                 base.WndProc(ref m);
