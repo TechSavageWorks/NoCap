@@ -28,6 +28,21 @@ namespace NoCap.Guides
         [DataMember(Order = 7)] public string Modified { get; set; }    // ISO 8601 UTC
         [DataMember(Order = 8)] public string FromTemplate { get; set; } // template id this guide was started from, or null
         [DataMember(Order = 9)] public List<GuideStep> Steps { get; set; }
+        [DataMember(Order = 10, EmitDefaultValue = false)] public GuideMarkerStyle MarkerDefault { get; set; }
+        [DataMember(Order = 11, EmitDefaultValue = false)] public string HideFill { get; set; }
+        [DataMember(Order = 12, EmitDefaultValue = false)] public GuideBranding Branding { get; set; }
+
+        public GuideMarker NewMarker(double x, double y) => new GuideMarker
+        {
+            X = x, Y = y, Style = MarkerDefault == null ? null : GuideJson.Clone(MarkerDefault)
+        };
+
+        public GuideBox NewHiddenArea(System.Windows.Rect area)
+        {
+            double x = Math.Floor(area.Left), y = Math.Floor(area.Top);
+            return new GuideBox { X = x, Y = y, Width = Math.Ceiling(area.Right) - x,
+                Height = Math.Ceiling(area.Bottom) - y, Fill = HideFill ?? GuideBox.Surrounding };
+        }
 
         public ExtensionDataObject ExtensionData { get; set; }
 
@@ -141,16 +156,32 @@ namespace NoCap.Guides
         [DataMember(Order = 1)] public double X { get; set; }
         [DataMember(Order = 2)] public double Y { get; set; }
         [DataMember(Order = 3)] public string Kind { get; set; } = "click";
+        [DataMember(Order = 4, EmitDefaultValue = false)] public GuideMarkerStyle Style { get; set; }
+        public ExtensionDataObject ExtensionData { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class GuideMarkerStyle : IExtensibleDataObject
+    {
+        public static readonly string[] Shapes = { "Ring", "Square", "Crosshair", "Arrow" };
+        [DataMember(Order = 1, EmitDefaultValue = false)] public string Shape { get; set; }
+        [DataMember(Order = 2, EmitDefaultValue = false)] public string Colour { get; set; }
+        [DataMember(Order = 3, EmitDefaultValue = false)] public int SizePercent { get; set; }
+        [DataMember(Order = 4, EmitDefaultValue = false)] public bool HideNumber { get; set; }
+        public int Scale => SizePercent <= 0 ? 100 : Math.Max(25, Math.Min(300, SizePercent));
         public ExtensionDataObject ExtensionData { get; set; }
     }
 
     [DataContract]
     internal sealed class GuideBox : IExtensibleDataObject
     {
+        public const string Surrounding = "auto";
         [DataMember(Order = 1)] public double X { get; set; }
         [DataMember(Order = 2)] public double Y { get; set; }
         [DataMember(Order = 3)] public double Width { get; set; }
         [DataMember(Order = 4)] public double Height { get; set; }
+        // Older guides used an opaque dark cover. New areas specify auto or an opaque RGB colour.
+        [DataMember(Order = 5, EmitDefaultValue = false)] public string Fill { get; set; }
         public ExtensionDataObject ExtensionData { get; set; }
     }
 
@@ -235,6 +266,12 @@ namespace NoCap.Guides
             int n = 0;
             g.Title = Sanitize(g.Title, ref n);
             g.Summary = Sanitize(g.Summary, ref n);
+            if (g.Branding != null)
+            {
+                g.Branding.Company = Sanitize(g.Branding.Company, ref n);
+                g.Branding.Header = Sanitize(g.Branding.Header, ref n);
+                g.Branding.Footer = Sanitize(g.Branding.Footer, ref n);
+            }
             foreach (var s in g.Steps)
             {
                 s.Title = Sanitize(s.Title, ref n);

@@ -26,7 +26,7 @@ namespace NoCap.Guides
         public static GuideRecorder Recorder { get; private set; }
         public static GuideRecorderBar Bar { get; private set; }
         private static GuideWindow _into;
-        private static Window _hidden;
+        private static readonly List<Window> _hidden = new List<Window>();
 
         public static bool Active => Recorder != null;
         public static event Action Changed;
@@ -52,8 +52,10 @@ namespace NoCap.Guides
                 bar.TypingToggled += on => r.RecordTyping = on;
                 bar.StopRequested += () => { var _ = FinishAsync(); };
                 bar.CancelRequested += () => Cancel(ask: true);
-                Recorder = r; Bar = bar; _into = into; _hidden = hide ?? into;
-                if (_hidden != null && _hidden.IsLoaded) _hidden.WindowState = WindowState.Minimized;
+                Recorder = r; Bar = bar; _into = into;
+                _hidden.Clear();
+                foreach (var h in new[] { hide, into })
+                    if (h != null && h.IsLoaded && !_hidden.Contains(h)) { _hidden.Add(h); h.WindowState = WindowState.Minimized; }
                 r.Start();
                 if (!r.Hooked) bar.SetNote("Windows didn't allow the mouse and keyboard hooks, so only apps opening and closing are recorded.");
                 Changed?.Invoke();
@@ -78,6 +80,7 @@ namespace NoCap.Guides
             try { actions = await r.StopAsync(); }
             catch (Exception ex) { Log.Error("Guide recording failed to stop", ex); actions = new List<RecordedAction>(); }
             GuideWindow w = null;
+            RestoreHidden(except: _into); // the guide the steps go into comes back last, in front
             try
             {
                 w = Save(actions, _into, GuideHost.Store);
@@ -88,9 +91,9 @@ namespace NoCap.Guides
             finally
             {
                 try { if (Directory.Exists(r.Folder)) Directory.Delete(r.Folder, true); } catch (Exception ex) { Log.Warn("Guide recording folder not deleted: " + ex.Message); }
-                var hidden = _hidden;
+                var into = _into;
                 Cleanup();
-                if (w == null && hidden != null && hidden.IsLoaded) hidden.WindowState = WindowState.Normal;
+                if (w == null && into != null && into.IsLoaded && into.WindowState == WindowState.Minimized) into.WindowState = WindowState.Normal;
             }
             return w;
         }
@@ -102,9 +105,8 @@ namespace NoCap.Guides
             if (r == null) return;
             if (ask && r.Count > 0 && NcDialog.Ask(Bar, "Throw this recording away?", r.Count + (r.Count == 1 ? " action was" : " actions were") + " recorded. Nothing is added to a guide.", null, "Throw away", "Keep recording", true, DialogKind.Confirm) != true) return;
             r.Discard();
-            var hidden = _hidden;
+            RestoreHidden(except: null);
             Cleanup();
-            if (hidden != null && hidden.IsLoaded) hidden.WindowState = WindowState.Normal;
         }
 
         private static void Cleanup()
@@ -112,8 +114,14 @@ namespace NoCap.Guides
             try { Recorder?.Dispose(); } catch { }
             Recorder = null;
             try { Bar?.Close(); } catch { }
-            Bar = null; _into = null; _hidden = null;
+            Bar = null; _into = null; _hidden.Clear();
             Changed?.Invoke();
+        }
+
+        private static void RestoreHidden(Window except)
+        {
+            foreach (var h in _hidden)
+                if (h != except && h.IsLoaded && h.WindowState == WindowState.Minimized) h.WindowState = WindowState.Normal;
         }
 
         /// <summary>Writes recorded steps into <paramref name="into"/>, or a new guide that it opens. Null when there were no steps.</summary>
@@ -148,7 +156,7 @@ namespace NoCap.Guides
                 foreach (var m in rs.Marks)
                 {
                     int x = m.X - rs.ImageBounds.X, y = m.Y - rs.ImageBounds.Y;
-                    if (x >= 0 && y >= 0 && x < rs.ImageBounds.Width && y < rs.ImageBounds.Height) s.Markers.Add(new GuideMarker { X = x, Y = y });
+                    if (x >= 0 && y >= 0 && x < rs.ImageBounds.Width && y < rs.ImageBounds.Height) s.Markers.Add(g.NewMarker(x, y));
                 }
             }
             g.Steps.Add(s);

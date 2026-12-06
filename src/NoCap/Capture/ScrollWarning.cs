@@ -34,7 +34,6 @@ namespace NoCap.Capture
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
-            TopMost = true;
             BackColor = Back;
             Opacity = 0.94;
             Text = "NoCap: scrolled too far";

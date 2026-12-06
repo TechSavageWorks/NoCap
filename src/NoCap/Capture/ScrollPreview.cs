@@ -26,7 +26,7 @@ namespace NoCap.Capture
         private Bitmap _image;
         private int _imageLength, _imageShown;   // scaled rows (or columns) in all, and how many of them are shown
         private bool _horizontal;
-        private string _title = "Scrolling capture", _counter = "Starting…", _hint = "Enter stops · Esc cancels";
+        private string _title = "Scrolling capture", _counter = "Starting…", _hint = "Enter stops · Esc picks again";
         private int _hot;   // 1 = Stop under the pointer, 2 = Cancel
         private int _pressed;
 
@@ -51,7 +51,7 @@ namespace NoCap.Capture
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
-            TopMost = true;
+            // CreateParams supplies WS_EX_TOPMOST without WinForms activating this preview.
             _s = (float)Math.Max(1.0, NoCap.Ui.Dpi.Scale);
             Size = new Size(Px(Wanted.Width), Px(Wanted.Height));
             BackColor = _back;

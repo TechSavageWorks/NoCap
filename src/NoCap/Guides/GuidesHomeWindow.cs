@@ -122,6 +122,9 @@ namespace NoCap.Guides
                 var t = Templates().FirstOrDefault(x => x.Id == id);
                 if (t != null) FromTemplateWithPicture(t, ctx);
             },
+            Record = (intoOpen, hide) => GuideRecordingSession.Start(intoOpen ? GuideSession.Target : null, hide),
+            Recording = () => GuideRecordingSession.Active,
+            FinishRecording = () => { var _ = GuideRecordingSession.FinishAsync(); },
         };
 
         /// <summary>Adds the editor's picture as the open guide's next step without taking the editor's place; the step's number, or 0.</summary>
@@ -197,7 +200,7 @@ namespace NoCap.Guides
             head.Children.Add(buttons);
             var intro = new StackPanel();
             intro.Children.Add(new TextBlock { Text = "Guides", Style = (Style)Application.Current.Resources["Nc.Heading"], FontSize = 20 });
-            intro.Children.Add(new TextBlock { Text = "Step-by-step runbooks and tutorials. Start a guide, then capture as usual: each capture becomes the next numbered step. Or press Record a guide and just do the task: NoCap writes the steps for you. Export to Word, an interactive checklist page or Markdown, in an engineering or a client-facing version.", Style = (Style)Application.Current.Resources["Nc.Muted"], Margin = new Thickness(0, 4, 16, 0) });
+            intro.Children.Add(new TextBlock { Text = "Step-by-step runbooks and tutorials. Start a guide, then capture as usual: each capture becomes the next numbered step. Or press Record a guide and just do the task: NoCap writes the steps for you. Export to PDF, Word, an interactive checklist page or Markdown, in an engineering or a client-facing version.", Style = (Style)Application.Current.Resources["Nc.Muted"], Margin = new Thickness(0, 4, 16, 0) });
             head.Children.Add(intro);
             DockPanel.SetDock(head, Dock.Top);
             root.Children.Add(head);

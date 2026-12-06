@@ -31,6 +31,9 @@ namespace NoCap.Capture
             public int Columns = 1;
             /// <summary>Esc or the preview's Cancel: nothing is kept (Image and Stitch are null).</summary>
             public bool Cancelled;
+            /// <summary>Cancelled with Esc rather than the preview's Cancel: the caller goes back to picking the area
+            /// (a second Esc there cancels the capture).</summary>
+            public bool PickAgain;
             /// <summary>True when the person scrolled (no arrow was clicked, or none was offered in a manual run).</summary>
             public bool Manual;
             /// <summary>The way it went: Down, Right or Both.</summary>
@@ -57,6 +60,7 @@ namespace NoCap.Capture
         {
             public ScrollPreview Preview;
             public CaptureToast Toast;
+            public bool Stop, Cancel, ByEsc;
             public ScrollArrows Arrows;   // the direction arrows, while they're offered
             public ScrollWarning Warning; // "scrolled too far", while it's up
 
@@ -68,7 +72,24 @@ namespace NoCap.Capture
             }
 
             public void Unwarn() { if (Warning != null && !Warning.IsDisposed && Warning.Visible) Warning.Hide(); }
-            public bool Stop, Cancel;
+
+            public int[] ReadFrame(Rectangle area, bool horizontal)
+            {
+                var restoreArrows = Arrows?.HideForFrame();
+                bool cover = Warning != null && Warning.Visible && !Warning.Excluded && Warning.Bounds.IntersectsWith(area);
+                if (restoreArrows == null && !cover) return Grab(area, horizontal);
+                try
+                {
+                    if (cover) Warning.Hide();
+                    CaptureNative.FlushComposition();
+                    return Grab(area, horizontal);
+                }
+                finally
+                {
+                    restoreArrows?.Invoke();
+                    if (cover) Warning.Show();
+                }
+            }
             private bool _escArmed, _enterArmed;
             private readonly System.Windows.Threading.DispatcherTimer _keys;
 
@@ -85,7 +106,7 @@ namespace NoCap.Capture
             public bool Poll()
             {
                 bool esc = CaptureNative.EscapePressed(), enter = CaptureNative.EnterPressed();
-                if (esc && _escArmed) Cancel = true;
+                if (esc && _escArmed && !Cancel) { Cancel = true; ByEsc = true; }
                 if (enter && _enterArmed) Stop = true;
                 if (!esc) _escArmed = true;
                 if (!enter) _enterArmed = true;
@@ -167,7 +188,7 @@ namespace NoCap.Capture
                 var preview = new ScrollPreview();
                 if (preview.PlaceBeside(area))
                 {
-                    preview.SetHint(offerArrows ? ArrowsHint : manual ? (direction == "Right" ? "Scroll right yourself · Enter finishes · Esc cancels" : "Scroll down yourself · Enter finishes · Esc cancels") : "Enter stops · Esc cancels");
+                    preview.SetHint(offerArrows ? ArrowsHint : manual ? (direction == "Right" ? "Scroll right yourself · Enter finishes · Esc picks again" : "Scroll down yourself · Enter finishes · Esc picks again") : "Enter stops · Esc picks again");
                     preview.Show();
                     control.Preview = preview;
                     try { PreviewShown?.Invoke(preview); } catch (Exception ex) { Log.Warn("Scroll preview hook: " + ex.Message); }
@@ -251,8 +272,9 @@ namespace NoCap.Capture
             if (control.Cancel || outcome.Stitch == null)
             {
                 outcome.Cancelled = true;
+                outcome.PickAgain = control.Cancel && control.ByEsc;
                 outcome.Stitch = null;
-                outcome.StopReason = "cancelled";
+                outcome.StopReason = outcome.PickAgain ? "cancelled with Esc" : "cancelled";
                 Log.Info("Scrolling capture (" + (manual ? "manual, " : "") + (offerArrows ? "arrows, " : "") + direction + ") cancelled");
                 return outcome;
             }
@@ -264,7 +286,7 @@ namespace NoCap.Capture
             return outcome;
         }
 
-        internal const string ArrowsHint = "Click an arrow for NoCap to scroll, or scroll yourself · Enter finishes · Esc cancels";
+        internal const string ArrowsHint = "Click an arrow for NoCap to scroll, or scroll yourself · Enter finishes · Esc picks again";
 
         /// <summary>What scrolls down (and where) and what scrolls sideways, looked for one after the other.</summary>
         private static async Task<(ScrollPattern V, Point At, ScrollPattern H)> ProbeBothAsync(IntPtr window, List<Point> spots)
@@ -397,7 +419,7 @@ namespace NoCap.Capture
                     backoffs = 0; looked = false; settled = false;
                     p.Tried.Clear();
                 }
-                c.Show(stitcher, p.Horizontal, p.Label, step != null && step.Shift > 0 ? "Enter stops · Esc cancels" : null);
+                c.Show(stitcher, p.Horizontal, p.Label, step != null && step.Shift > 0 ? "Enter stops · Esc picks again" : null);
                 if (frame + 1 >= MaxFrames) { outcome.StopReason = "took " + MaxFrames + " steps"; break; }
                 if (c.Poll()) { outcome.StopReason = c.Reason; break; }
 
@@ -498,8 +520,8 @@ namespace NoCap.Capture
         private static async Task<StitchResult> ManualAsync(Rectangle area, bool horizontal, int maxLength, RunControl c, Outcome outcome)
         {
             var stitcher = NewStitcher(area, horizontal, Options(area, horizontal, maxLength));
-            stitcher.Add(await GrabSettledAsync(area, horizontal), PointerRow(area, horizontal));
-            string hint = (horizontal ? "Scroll right yourself" : "Scroll down yourself") + " · Enter finishes · Esc cancels";
+            stitcher.Add(await GrabSettledAsync(area, horizontal, c), PointerRow(area, horizontal));
+            string hint = (horizontal ? "Scroll right yourself" : "Scroll down yourself") + " · Enter finishes · Esc picks again";
             c.Show(stitcher, horizontal, "Scrolling capture", c.Arrows != null && c.Arrows.Showing ? ArrowsHint : hint);
             bool joinedAny = false;
             var started = DateTime.UtcNow;
@@ -514,7 +536,7 @@ namespace NoCap.Capture
                 if (!joinedAny && c.Arrows?.Chosen != null) return null;
                 if ((DateTime.UtcNow - started).TotalMinutes > 10) { outcome.StopReason = "ran for 10 minutes"; break; }
                 await Task.Delay(35);
-                var px = Grab(area, horizontal);
+                var px = c.ReadFrame(area, horizontal);
                 bool settled = prevGrab != null && NearlySame(prevGrab, px, rows);   // the page held still since the last look
                 prevGrab = px;
                 if (failingSince != null && !warned && (DateTime.UtcNow - failingSince.Value).TotalMilliseconds > 400)
@@ -677,14 +699,15 @@ namespace NoCap.Capture
         /// Grabs the area once it has stopped changing (smooth scrolling, a page still drawing), so a frame is never
         /// taken halfway through a scroll. Gives up waiting after about 700 ms and uses the latest view.
         /// </summary>
-        private static async Task<int[]> GrabSettledAsync(Rectangle area, bool horizontal)
+        private static async Task<int[]> GrabSettledAsync(Rectangle area, bool horizontal, RunControl overlays = null)
         {
             int rows = horizontal ? area.Width : area.Height;
-            var prev = Grab(area, horizontal);
+            int[] Read() => overlays == null ? Grab(area, horizontal) : overlays.ReadFrame(area, horizontal);
+            var prev = Read();
             for (int i = 0; i < 10; i++)
             {
                 await Task.Delay(50);
-                var now = Grab(area, horizontal);
+                var now = Read();
                 // still, apart from something small that changes by itself (a spinner, a clock): waiting for that to
                 // stop is what made every step take most of a second
                 if (NearlySame(prev, now, rows)) return now;

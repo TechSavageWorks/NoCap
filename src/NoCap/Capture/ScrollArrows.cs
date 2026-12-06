@@ -41,7 +41,8 @@ namespace NoCap.Capture
             foreach (var dir in new[] { "Down", "Right", "Both" })
             {
                 var a = new Arrow(this, dir, size);
-                a.CreateControl();
+                // An unseen Form can defer CreateControl. Exclusion is known only after its handle exists.
+                _ = a.Handle;
                 _arrows[dir] = a;
             }
             Excluded = true;
@@ -101,6 +102,22 @@ namespace NoCap.Capture
             foreach (var a in _arrows.Values) if (a.Visible) a.Hide();
         }
 
+        // Older Windows cannot exclude overlay windows. A full-screen selection can leave no space outside it.
+        public Action HideForFrame()
+        {
+            if (!Showing || Excluded) return null;
+            List<Arrow> hidden = null;
+            foreach (var arrow in _arrows.Values)
+            {
+                if (!arrow.Visible || arrow.Excluded || !arrow.Bounds.IntersectsWith(_area)) continue;
+                if (hidden == null) hidden = new List<Arrow>();
+                hidden.Add(arrow);
+                arrow.Hide();
+            }
+            if (hidden == null) return null;
+            return () => { foreach (var arrow in hidden) arrow.Show(); };
+        }
+
         /// <summary>For the self-test: where an arrow is on screen, or empty when it isn't showing.</summary>
         internal Rectangle BoundsOf(string dir) => _arrows.TryGetValue(dir, out var a) && a.Visible ? a.Bounds : Rectangle.Empty;
 
@@ -149,7 +166,6 @@ namespace NoCap.Capture
                 FormBorderStyle = FormBorderStyle.None;
                 StartPosition = FormStartPosition.Manual;
                 ShowInTaskbar = false;
-                TopMost = true;
                 Size = new Size(size, size);
                 BackColor = _fill;
                 Cursor = Cursors.Hand;

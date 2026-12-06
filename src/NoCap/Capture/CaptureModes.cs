@@ -77,21 +77,27 @@ namespace NoCap.Capture
         private static async Task<CaptureResult> ScrollAsync(AppSettings s, bool manual, bool arrows = false)
         {
             Rectangle area; IntPtr window; string title;
-            using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb, false))
-            using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
+            ScrollingCapture.Outcome outcome;
+            for (;;)   // Esc during the capture comes back here to pick the area again; Esc in the picker cancels
             {
-                picker.AllowMulti = false;
-                picker.Prompt = arrows ? "Scrolling capture: click what should scroll, or drag around it; then pick a direction or just scroll · Esc cancels"
-                    : manual ? "Scrolling capture: click what you'll scroll, or drag around it · Esc cancels"
-                    : "Scrolling capture: click what should scroll, or drag around it · Esc cancels";
-                if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
-                area = picker.SelectedRegion; window = picker.SelectedWindow; title = picker.SelectedTitle;
+                using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb, false))
+                using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
+                {
+                    picker.AllowMulti = false;
+                    picker.Prompt = arrows ? "Scrolling capture: click what should scroll, or drag around it; then pick a direction or just scroll · Esc cancels"
+                        : manual ? "Scrolling capture: click what you'll scroll, or drag around it · Esc cancels"
+                        : "Scrolling capture: click what should scroll, or drag around it · Esc cancels";
+                    if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
+                    area = picker.SelectedRegion; window = picker.SelectedWindow; title = picker.SelectedTitle;
+                }
+                if (area.Width < 16 || area.Height < 16) return null;
+                CaptureNative.FlushComposition();
+                await Task.Delay(200); // the picker must be gone from the screen before the first frame
+                outcome = await ScrollingCapture.RunAsync(area, window, s, manual && !arrows, arrows);
+                if (outcome.PickAgain) { await Task.Delay(150); continue; }   // Esc: pick again (the preview is off the screen first)
+                if (outcome.Cancelled) return null;   // the preview's Cancel
+                break;
             }
-            if (area.Width < 16 || area.Height < 16) return null;
-            CaptureNative.FlushComposition();
-            await Task.Delay(200); // the picker must be gone from the screen before the first frame
-            var outcome = await ScrollingCapture.RunAsync(area, window, s, manual && !arrows, arrows);
-            if (outcome.Cancelled) return null;   // Esc or the preview's Cancel
             Sound(s);
             var info = CaptureInfoBuilder.ForWindow(window, area, (outcome.Manual ? CaptureAction.ScrollingManual : CaptureAction.Scrolling).ToString(), title);
             return new CaptureResult

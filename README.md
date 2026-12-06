@@ -34,7 +34,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
   </tr>
   <tr>
     <td valign="top"><h3>🗂️ Library</h3>Every capture in one searchable place, with the app, page or remote computer it came from.</td>
-    <td valign="top"><h3>📘 Guides</h3>Turn captures into numbered steps, or record a task and let NoCap write the steps. Export Word, HTML or Markdown runbooks.</td>
+    <td valign="top"><h3>📘 Guides</h3>Turn captures into numbered steps, or record a task and let NoCap write the steps. Export PDF, Word, HTML or Markdown runbooks.</td>
     <td valign="top"><h3>🔒 Private and safe</h3>Smart redact hides emails, IPs and keys. Signed builds, and updates only when you say so.</td>
   </tr>
 </table>
@@ -59,10 +59,14 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 - **Record the screen:** MP4 video with microphone and system sound, or an animated GIF with quality presets (Small, Balanced, Smooth, Best). Trim it, loop it to check the timing, and save a frame as a picture.
 - **Library:** every capture and recording, searchable, with the app, window, web address or remote computer it came from. Captures are named after the remote computer or app, or a pattern you choose.
-- **Guides for runbooks and tutorials:** start a guide from the tray and capture as usual. Each capture becomes the next numbered step with a marker where you clicked. In the editor, the **Guide** button adds the picture you are marking up as the open guide's next step, or starts a new guide with it. Start from one of NoCap's own templates (how-to, IT runbook, software install, bug report, new starter setup, troubleshooting) or one you saved, and each capture fills the next step. Or press **Record a guide** and just do the task: every click (with a picture and a marker), what you type (never in password boxes), shortcuts and apps you open or close become written steps. Add instructions, command blocks and engineer-only notes, then export a Word document, an interactive HTML checklist or Markdown, in an engineering or a client-facing version.
+- **Guides for runbooks and tutorials:** start a guide from the tray and capture as usual. Each capture becomes the next numbered step with a marker where you clicked. In the editor, the **Guide** button adds the picture you are marking up as the open guide's next step, or starts a new guide with it. Start from one of NoCap's own templates (how-to, IT runbook, software install, bug report, new starter setup, troubleshooting) or one you saved, and each capture fills the next step. Or press **Record a guide** (in Guides, the tray, or the editor's **Guide** menu) and just do the task: every click (with a picture and a marker), what you type (never in password boxes), shortcuts and apps you open or close become written steps. Add instructions, command blocks and engineer-only notes, then export a PDF, a Word document, an interactive HTML checklist or Markdown, in an engineering or a client-facing version.
 - **Save and share your way:** PNG, JPG, BMP, TIFF, GIF, WebP or PDF, or send to print, Outlook, Word, PowerPoint, OneNote or any program you choose. Save a `.nocap` project to keep markup editable.
 - **Always on the clipboard:** every capture is saved under `Pictures\NoCap\yyyy-MM` and copied to the clipboard (you can turn either off). Edits are copied again after every change, so the clipboard always holds the finished picture.
 - **Light, dark or system theme** with a sun and moon toggle.
+
+In a guide step, drag a click marker to reposition it. Choose **Marker style** to set its shape, colour, size or number badge. **Hide an area** blends into the surrounding background by default. Select a cover and choose **Hide fill** for a solid colour. Both dialogs can save a default for new marks in the guide.
+
+Choose **More > Guide branding** to add your logo, company name, colours, header and footer to PDF, Word and HTML exports. Save the guide as a template to reuse its branding. [Guide branding dialog](docs/images/guide-branding.png)
 
 ## Screenshots
 
@@ -107,6 +111,8 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 ### Taking a capture
 
+The region magnifier switches sides near the edges of the monitor under your pointer so the full zoom panel and colour readout stay visible.
+
 - **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in.
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
@@ -118,7 +124,9 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 After you pick the area, arrows show inside it. Click the down (or right) arrow and NoCap scrolls that way by itself until the page ends. Or just scroll with the mouse wheel: the arrows go and NoCap joins the pieces as you go; press Enter when done. If you scroll past what's already captured, a red banner in the area tells you to scroll back up a little; it goes once the pieces line up again. Turn the arrows off with **Start with direction arrows** in **Settings > Capture**; then the shortcut starts the way chosen there: you scroll (the default) or **NoCap scrolls automatically**, where it scrolls down, right, or both, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
 
-Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured, Esc or **Cancel** throws it away.
+Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured; **Cancel** throws it away, and Esc throws it away and lets you pick the area again (Esc once more cancels).
+
+The stitcher follows small fixed controls to the edge of the capture. Arrows inside a screenshot move with the page and stay in that screenshot.
 </details>
 
 ### In the editor
@@ -132,7 +140,7 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Keys | What they do |
 | --- | --- |
 | Arrow keys / Shift+arrows | Nudge the region or selection by 1 / 10 pixels |
-| Esc | Cancel a capture, or let go of a selection |
+| Esc | Drop the selection you're making (a drag, Ctrl/Shift-picked areas, a scrolling capture or the recording countdown) and pick again; press Esc again to cancel the capture |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+0 | Fit the picture to the window |
 | Space+drag (or middle button) | Pan around a zoomed picture |
@@ -169,7 +177,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 ### Recent captures and the library
 
-- **Drag captures out:** drag a thumbnail from the recent strip or the library into a chat, email, Word, Paint or a browser upload to drop the picture (with your unsaved edits), or onto the desktop or a folder to drop the file. A card with the thumbnail follows the pointer and shows **Copy** when the place under it takes the drop. The original stays where it was.
+- **Drag captures out:** drag a thumbnail from the recent strip or the library into a chat, email, Word, Paint or a browser upload to drop the picture (with your unsaved edits), or onto the desktop or a folder to drop the file. The thumbnail itself lifts off and moves with the pointer, held where you grabbed it, and shows **Copy** when the place under it takes the drop. The original stays where it was.
 - **Several at once:** Ctrl+click or Shift+click several captures to drag them together as a stack, or to copy or delete them from the right-click menu.
 - **Scrolling the strip:** the mouse wheel scrolls the recent strip sideways (down goes to older captures), as do a tilt wheel and a touchpad swipe.
 

@@ -14,12 +14,23 @@ using System.Windows.Threading;
 namespace NoCap.Library
 {
     /// <summary>
-    /// The card that rides along with the pointer while captures are dragged out of the recent strip or the library:
-    /// the thumbnail on a raised card with the name (or a stack and a count for several), and a pill that says
-    /// whether the place under the pointer takes the drop. It is a small top-most window that never activates and
-    /// lets every mouse message through (layered, WS_EX_TRANSPARENT and HTTRANSPARENT), and it always sits below and
-    /// right of the pointer's hot spot, never under it, so the drop target is found exactly as it was without it.
+    /// What moves with the pointer while captures are dragged out of the recent strip or the library. Since v0.1.51
+    /// it is the dragged thumbnail itself (James, Dec 6): a picture of it as it looked, lifted a little, that stays
+    /// under the pointer at the spot it was grabbed, with a stack and a count for several and a pill that says
+    /// whether the place under the pointer takes the drop. The original stays where it was. When no picture of the
+    /// thumbnail can be made, a card with the thumbnail and name rides just off the pointer instead (v0.1.14).
+    /// The window never activates and lets every mouse message through (layered, WS_EX_TRANSPARENT and
+    /// HTTRANSPARENT), so the drop target under the pointer is found exactly as it is without it; the real-mouse
+    /// self-test drops onto a window and into File Explorer through it.
     /// </summary>
+    /// <summary>The dragged thumbnail itself: a picture of it as it looks on screen, its size and where it was grabbed (device-independent pixels).</summary>
+    internal sealed class DragItem
+    {
+        public BitmapSource Picture;
+        public Size Size;
+        public Point Grab;
+    }
+
     internal sealed class DragPreview : IDisposable
     {
         public const double MaxThumbWidth = 176, MaxThumbHeight = 116, MinThumbWidth = 120, MinThumbHeight = 64;
@@ -44,6 +55,13 @@ namespace NoCap.Library
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Native.RECT r);
         [DllImport("user32.dll")] internal static extern bool IsWindow(IntPtr hwnd);
+
+        /// <summary>Room round the dragged item for its shadow, the stack behind it and the count badge.</summary>
+        private static readonly Thickness ItemRoom = new Thickness(14, 14, 22, 24);
+
+        /// <summary>When set, the dragged thumbnail itself is what moves (James, Dec 6): it lifts from where it was and stays under the pointer at the spot it was grabbed.</summary>
+        private readonly DragItem _item;
+        public bool IsItem => _item != null;
 
         private readonly int _count;
         private readonly string _title;
@@ -89,8 +107,11 @@ namespace NoCap.Library
         /// animating) runs on the thread that holds the drag: v0.1.14 made and moved it on the drag's own thread,
         /// and on some PCs the drag stopped working. Colours are taken from the theme here, on the caller's thread.
         /// </summary>
-        public DragPreview(ImageSource thumb, string name, int count)
+        public DragPreview(ImageSource thumb, string name, int count, DragItem item = null)
         {
+            if (item?.Picture != null && item.Size.Width >= 8 && item.Size.Height >= 8)
+                _item = new DragItem { Picture = Portable(item.Picture), Size = item.Size, Grab = new Point(Math.Max(0, Math.Min(item.Size.Width, item.Grab.X)), Math.Max(0, Math.Min(item.Size.Height, item.Grab.Y))) };
+            if (_item?.Picture == null) _item = null;
             _count = Math.Max(1, count);
             _title = _count == 1 ? name ?? "" : _count + " captures";
             _name = name;
@@ -135,6 +156,7 @@ namespace NoCap.Library
 
         private void Build()
         {
+            if (_item != null) { BuildItem(); return; }
             var layers = new Grid { Margin = Room };
             // several: one or two cards fanned out behind the front one
             for (int i = Math.Min(_count, 3) - 1; i >= 1; i--)
@@ -199,7 +221,55 @@ namespace NoCap.Library
             }
 
             ApplyAccepting();
+            MakeWindow(layers);
+        }
 
+        /// <summary>The dragged thumbnail as it looked, lifted a little, with a stack behind it and a count for several, and the Copy pill on it.</summary>
+        private void BuildItem()
+        {
+            var size = _item.Size;
+            var layers = new Grid { Margin = ItemRoom };
+            for (int i = Math.Min(_count, 3) - 1; i >= 1; i--)
+            {
+                var back = new Border { Width = size.Width, Height = size.Height, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), RenderTransformOrigin = new Point(0.5, 0.5) };
+                var t = new TransformGroup();
+                t.Children.Add(new RotateTransform(i == 1 ? 3 : -2.5));
+                t.Children.Add(new TranslateTransform(i * 6, i * 5));
+                back.RenderTransform = t;
+                back.Background = B("Nc.Raised");
+                back.BorderBrush = B("Nc.Line");
+                layers.Children.Add(back);
+            }
+
+            var face = new Grid { Width = size.Width, Height = size.Height };
+            var img = new Image { Source = _item.Picture, Stretch = Stretch.Fill, Width = size.Width, Height = size.Height };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            face.Children.Add(img);
+            _pillText = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            _pill = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Margin = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, MaxWidth = Math.Max(40, size.Width - 12), Child = _pillText };
+            face.Children.Add(_pill);
+
+            _card = new Border
+            {
+                Child = face, CornerRadius = new CornerRadius(8),
+                Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 6, Direction = 290, Opacity = 0.42, Color = Colors.Black },
+                RenderTransformOrigin = new Point(_item.Grab.X / size.Width, _item.Grab.Y / size.Height),
+            };
+            layers.Children.Add(_card);
+
+            if (_count > 1)
+            {
+                var n = new TextBlock { Text = _count > 99 ? "99+" : _count.ToString(), FontSize = 11, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = B("Nc.OnAccent") };
+                var badge = new Border { MinWidth = 24, Height = 24, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), Padding = new Thickness(5, 0, 5, 0), Child = n, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -10, -10, 0), Background = B("Nc.Accent"), BorderBrush = B("Nc.Panel") };
+                layers.Children.Add(badge);
+            }
+
+            ApplyAccepting();
+            MakeWindow(layers);
+        }
+
+        private void MakeWindow(FrameworkElement layers)
+        {
             var p = new HwndSourceParameters("NoCap drag preview", 1, 1)
             {
                 WindowStyle = WS_POPUP,
@@ -217,9 +287,9 @@ namespace NoCap.Library
         }
 
         /// <summary>Builds the card for a drag, or null (logged) when it can't be made: the drag goes ahead without it.</summary>
-        public static DragPreview TryCreate(ImageSource thumb, IList<string> paths)
+        public static DragPreview TryCreate(ImageSource thumb, IList<string> paths, DragItem item = null)
         {
-            try { return new DragPreview(thumb, paths.Count > 0 ? System.IO.Path.GetFileName(paths[0]) : "", paths.Count); }
+            try { return new DragPreview(thumb, paths.Count > 0 ? System.IO.Path.GetFileName(paths[0]) : "", paths.Count, item); }
             catch (Exception ex) { Log.Warn("Drag preview: " + ex.Message); return null; }
         }
 
@@ -258,7 +328,7 @@ namespace NoCap.Library
             _pillText.Text = on ? "+ " + CopyText : NotHereText;
             _pill.Background = B(on ? "Nc.Accent" : "Nc.Raised");
             _pillText.Foreground = B(on ? "Nc.OnAccent" : "Nc.TextMuted");
-            _card.Opacity = on ? 1 : 0.88;
+            _card.Opacity = on ? 1 : (_item != null ? 0.8 : 0.88);
         }
 
         /// <summary>Starts showing the card at the pointer (any thread); it pops in where Windows animations are on.</summary>
@@ -276,6 +346,7 @@ namespace NoCap.Library
             double s = _source.CompositionTarget?.TransformToDevice.M11 ?? 1;
             GetWindowRect(_handle, out var r);
             int w = r.Right - r.Left, h = r.Bottom - r.Top;
+            if (_item != null) { TickItem(pt, s); return; }
             int x = pt.X + (int)Math.Round((PointerOffset.X - Room.Left) * s);
             int y = pt.Y + (int)Math.Round((PointerOffset.Y - Room.Top) * s);
             var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(pt.X, pt.Y)).Bounds;
@@ -301,6 +372,37 @@ namespace NoCap.Library
                     scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
                     ((UIElement)_source.RootVisual).BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { EasingFunction = ease });
                 }
+                SetWindowPos(_handle, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                return;
+            }
+            if (x == _x && y == _y) return;
+            _x = x; _y = y;
+            SetWindowPos(_handle, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+            Moves++;
+        }
+
+        /// <summary>The dragged item keeps the spot it was grabbed under the pointer, so it moves exactly as if held.</summary>
+        private void TickItem(Native.POINT pt, double s)
+        {
+            int x = pt.X - (int)Math.Round((ItemRoom.Left + _item.Grab.X) * s);
+            int y = pt.Y - (int)Math.Round((ItemRoom.Top + _item.Grab.Y) * s);
+            // how far the grabbed spot is from the pointer (rounding only)
+            LastDistance = Math.Max(Math.Abs(x + (ItemRoom.Left + _item.Grab.X) * s - pt.X), Math.Abs(y + (ItemRoom.Top + _item.Grab.Y) * s - pt.Y));
+            if (!Shown)
+            {
+                Shown = true;
+                _x = x; _y = y;
+                var lift = new ScaleTransform(1, 1);
+                _card.RenderTransform = lift;
+                if (Animate ?? SystemParameters.ClientAreaAnimation)
+                {
+                    // it rises off the strip: grows a touch round the grabbed spot
+                    var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+                    var grow = new DoubleAnimation(1, 1.05, TimeSpan.FromMilliseconds(130)) { EasingFunction = ease };
+                    lift.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+                    lift.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+                }
+                else { lift.ScaleX = lift.ScaleY = 1.05; }
                 SetWindowPos(_handle, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 return;
             }

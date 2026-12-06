@@ -96,12 +96,13 @@ namespace NoCap.Capture
         private int _prevPos;
         private readonly List<(int Start, int End, int Pos)> _sources = new List<(int, int, int)>();
         private List<Box> _floatPrev = new List<Box>(), _float = new List<Box>();
-        private readonly SortedDictionary<int, (int X0, int X1)> _covered = new SortedDictionary<int, (int, int)>();
+        private readonly SortedDictionary<int, List<(int X0, int X1)>> _covered = new SortedDictionary<int, List<(int, int)>>();
 
         internal struct Box
         {
             public int X0, Y0, X1, Y1;   // screen place, ends exclusive
             public int Pixels;           // edge pixels that stayed put in it
+            public int[] Anchors;        // pixels that stayed on the control while the page moved
             public override string ToString() => X0 + "," + Y0 + " " + (X1 - X0) + "x" + (Y1 - Y0);
         }
         private readonly StitchResult _r = new StitchResult();
@@ -260,6 +261,11 @@ namespace NoCap.Capture
             int at = 0;
             foreach (var c in _chunks) { Array.Copy(c, 0, px, at, c.Length); at += c.Length; }
             if (_layoutKnown && _sideFill != null) ComposeSides(px, total);
+            // The last scroll can be shorter than a button. Its top half may be in the
+            // overlap, where the output still has pixels from an earlier frame.
+            foreach (var box in _float)
+                for (int y = Math.Max(box.Y0, -_prevPos); y < Math.Min(box.Y1, _length - _prevPos); y++)
+                    Array.Copy(_prev, y * _w + box.X0, px, (_prevPos + y) * _w + box.X0, box.X1 - box.X0);
             _r.Pixels = px;
             _r.Height = total;
             _r.FloatingRowsLeft = 0;   // the last view's own floating parts stay: that's where they are on screen
@@ -902,9 +908,15 @@ namespace NoCap.Capture
             foreach (var old in _floatPrev)
             {
                 if (old.Y0 < top || old.Y1 > bottom || !StillThere(a, b, old)) continue;
-                bool known = false;
-                foreach (var f in _float) if (old.X0 < f.X1 && f.X0 < old.X1 && old.Y0 < f.Y1 && f.Y0 < old.Y1) known = true;
-                if (!known) _float.Add(old);
+                int same = _float.FindIndex(f => old.X0 < f.X1 && f.X0 < old.X1 && old.Y0 < f.Y1 && f.Y0 < old.Y1);
+                if (same < 0) _float.Add(old);
+                else
+                {
+                    var f = _float[same];
+                    f.X0 = Math.Min(f.X0, old.X0); f.X1 = Math.Max(f.X1, old.X1);
+                    f.Y0 = Math.Min(f.Y0, old.Y0); f.Y1 = Math.Max(f.Y1, old.Y1);
+                    _float[same] = f;
+                }
             }
             if (_float.Count > _r.FloatingParts) _r.FloatingParts = _float.Count;
             foreach (var box in _float)
@@ -928,7 +940,9 @@ namespace NoCap.Capture
         {
             var found = new List<Box>();
             if (d <= 0 || bottom - top < 16) return found;
-            CompareRange(_bandL, _bandR, out int x0, out int x1);
+            // Ignore scrollbar margins when estimating movement, but inspect the full
+            // band we actually copy. Floating buttons often sit in that margin.
+            int x0 = _bandL, x1 = _bandR;
             const int C = 8;
             int cw = (x1 - x0 + C - 1) / C, ch = (bottom - top + C - 1) / C;
             var count = new int[cw * ch];
@@ -959,14 +973,14 @@ namespace NoCap.Capture
             long maxArea = (long)(x1 - x0) * (bottom - top) / 4;
             for (int c0 = 0; c0 < count.Length; c0++)
             {
-                if (seen[c0] || count[c0] < 6) continue;
+                if (seen[c0] || count[c0] < 2) continue;
                 var box = new Box { X0 = int.MaxValue, Y0 = int.MaxValue, X1 = int.MinValue, Y1 = int.MinValue };
-                int pixels = 0, cells = 0;
+                int pixels = 0;
                 stack.Push(c0); seen[c0] = true;
                 while (stack.Count > 0)
                 {
                     int c = stack.Pop();
-                    cells++; pixels += count[c];
+                    pixels += count[c];
                     box.X0 = Math.Min(box.X0, minX[c]); box.X1 = Math.Max(box.X1, maxX[c] + 1);
                     box.Y0 = Math.Min(box.Y0, minY[c]); box.Y1 = Math.Max(box.Y1, maxY[c] + 1);
                     int cx = c % cw, cy = c / cw;
@@ -975,11 +989,13 @@ namespace NoCap.Capture
                         {
                             if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
                             int n = ny * cw + nx;
-                            if (seen[n] || count[n] < 6) continue;
+                            if (seen[n] || count[n] < 2) continue;
                             seen[n] = true; stack.Push(n);
                         }
                 }
-                if (pixels < 60 || cells < 2 || box.X1 - box.X0 < 6 || box.Y1 - box.Y0 < 6) continue;
+                // Even a single-cell glyph can be fixed. Its edges must stay at the same
+                // screen pixels and disagree with the aligned page in both available views.
+                if (pixels < 12 || box.X1 - box.X0 < 3 || box.Y1 - box.Y0 < 3) continue;
                 if ((long)(box.X1 - box.X0) * (box.Y1 - box.Y0) > maxArea) continue;
                 box.Pixels = pixels;
                 found.Add(box);
@@ -997,17 +1013,32 @@ namespace NoCap.Capture
                 }
             var keep = new List<Box>();
             for (int i = 0; i < found.Count; i++)
-                if (!echo[i]) { var box = found[i]; GrowOverEdge(a, b, d, top, bottom, x0, x1, ref box); keep.Add(box); }
+            {
+                if (echo[i]) continue;
+                var box = found[i];
+                var anchors = new List<int>();
+                for (int y = box.Y0; y < box.Y1; y++)
+                    for (int x = box.X0; x < box.X1; x++)
+                    {
+                        int at = y * _w + x, color = b[at];
+                        if (a[at] == color && (y + d < bottom || y - d >= top) && (y + d >= bottom || a[at + d * _w] != color)
+                            && (y - d < top || b[at - d * _w] != color)) anchors.Add(at);
+                    }
+                int samples = Math.Min(48, anchors.Count);
+                box.Anchors = new int[samples];
+                for (int k = 0; k < samples; k++) box.Anchors[k] = anchors[(int)((long)k * anchors.Count / samples)];
+                GrowOverEdge(a, b, d, top, bottom, x0, x1, ref box);
+                keep.Add(box);
+            }
             return keep;
         }
 
-        /// <summary>True when at least 9 in 10 pixels of the place are the same in both views.</summary>
+        /// <summary>Track the control itself when a small scroll leaves too few newly exposed edges to detect it again.</summary>
         private bool StillThere(int[] a, int[] b, Box box)
         {
-            long same = 0, all = 0;
-            for (int y = box.Y0; y < box.Y1; y++)
-                for (int x = box.X0, i = y * _w + box.X0; x < box.X1; x++, i++) { all++; if (a[i] == b[i]) same++; }
-            return all > 0 && same * 10 >= all * 9;
+            int same = 0;
+            foreach (int at in box.Anchors) if (a[at] == b[at]) same++;
+            return box.Anchors.Length >= 4 && same * 4 >= box.Anchors.Length * 3;
         }
 
         private static double Density(Box b) => b.Pixels / (double)Math.Max(1, (b.X1 - b.X0) * (b.Y1 - b.Y0));
@@ -1048,7 +1079,16 @@ namespace NoCap.Capture
             {
                 int r = y + pos;
                 if (r < 0 || r >= _length || SourcePos(r) != pos) continue;
-                _covered[r] = _covered.TryGetValue(r, out var span) ? (Math.Min(span.X0, box.X0), Math.Max(span.X1, box.X1)) : (box.X0, box.X1);
+                if (!_covered.TryGetValue(r, out var spans)) _covered[r] = spans = new List<(int X0, int X1)>();
+                int left = box.X0, right = box.X1;
+                for (int i = spans.Count - 1; i >= 0; i--)
+                {
+                    var existing = spans[i];
+                    if (existing.X1 < left || existing.X0 > right) continue;
+                    left = Math.Min(left, existing.X0); right = Math.Max(right, existing.X1);
+                    spans.RemoveAt(i);
+                }
+                spans.Add((left, right));
             }
         }
 
@@ -1071,15 +1111,17 @@ namespace NoCap.Capture
             {
                 int r = kv.Key, y = r - pos;
                 if (y < top || y >= bottom || SourcePos(r) == pos) continue;
-                int xa = kv.Value.X0, xb = kv.Value.X1;
-                bool clear = true;
-                foreach (var list in new[] { _float, _floatPrev })
-                    foreach (var f in list)
-                        if (y >= f.Y0 && y < f.Y1 && xa < f.X1 && xb > f.X0) clear = false;
-                if (!clear) continue;
                 VirtualRow(r, starts, out int[] arr, out int offset);
-                Array.Copy(b, y * _w + xa, arr, offset + xa, xb - xa);
-                done.Add(r);
+                var spans = kv.Value;
+                for (int i = spans.Count - 1; i >= 0; i--)
+                {
+                    var span = spans[i];
+                    bool Covers(Box f) => y >= f.Y0 && y < f.Y1 && span.X0 < f.X1 && span.X1 > f.X0;
+                    if (_float.Exists(Covers) || _floatPrev.Exists(Covers)) continue;
+                    Array.Copy(b, y * _w + span.X0, arr, offset + span.X0, span.X1 - span.X0);
+                    spans.RemoveAt(i);
+                }
+                if (spans.Count == 0) done.Add(r);
             }
             foreach (var r in done) _covered.Remove(r);
             return done.Count;
