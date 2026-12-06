@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using NoCap.Themes;
 
@@ -136,32 +137,23 @@ namespace NoCap.Capture
             Hide();
         }
 
-        private void Wheel(Arrow arrow, bool horizontal, IntPtr wParam)
+        [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        private void Wheel(int message, IntPtr wParam, IntPtr lParam)
         {
             if (!Showing) return;
             WheelTurned = true;
             Hide();
 
-            int delta = unchecked((short)((long)wParam >> 16));
-            int notches = delta / 120;
-            if (notches == 0) notches = Math.Sign(delta);
-            if (notches == 0) return;
-
-            Native.GetCursorPos(out var pointer);
-            arrow.BeginInvoke((Action)(async () =>
-            {
-                if (arrow.IsDisposed || Cursor.Position != new Point(pointer.X, pointer.Y)) return;
-
-                // Refresh the mouse target underneath the now-hidden arrow before replaying
-                // the wheel. WPF can keep the old mouse target until the next pointer move.
-                int adjacentX = pointer.X == Screen.FromPoint(Cursor.Position).Bounds.Right - 1
-                    ? pointer.X - 1 : pointer.X + 1;
-                CaptureNative.SetCursorPos(adjacentX, pointer.Y);
-                CaptureNative.SetCursorPos(pointer.X, pointer.Y);
-                await System.Threading.Tasks.Task.Delay(30);
-                if (!arrow.IsDisposed && Cursor.Position == new Point(pointer.X, pointer.Y))
-                    CaptureNative.Wheel(notches, horizontal);
-            }));
+            // Forward the original delta and modifier keys to the window now under the arrow.
+            // Reinjecting a global wheel event can route it to a different window after the arrow closes.
+            long coordinate = lParam.ToInt64();
+            var point = new Native.POINT { X = unchecked((short)coordinate), Y = unchecked((short)(coordinate >> 16)) };
+            var target = CaptureNative.WindowFromPoint(point);
+            if (target != IntPtr.Zero && !PostMessage(target, message, wParam, lParam))
+                Log.Warn("Could not forward the scroll arrow's wheel event to the window underneath.");
         }
 
         /// <summary>One round button.</summary>
@@ -220,7 +212,7 @@ namespace NoCap.Capture
                 if (m.Msg == WM_MOUSEWHEEL || m.Msg == WM_MOUSEHWHEEL)
                 {
                     m.Result = IntPtr.Zero;
-                    _owner.Wheel(this, m.Msg == WM_MOUSEHWHEEL, m.WParam);
+                    _owner.Wheel(m.Msg, m.WParam, m.LParam);
                     return;
                 }
                 base.WndProc(ref m);
