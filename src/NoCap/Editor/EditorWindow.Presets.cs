@@ -22,9 +22,18 @@ namespace NoCap.Editor
         /// <summary>Loads a tool's remembered look into the working values used for new items.</summary>
         private void LoadToolStyle(Tool t)
         {
+            if (t == Tool.Stamp)
+            {
+                // stamps have no presets; their border is remembered on its own
+                var s = LookItem(t);
+                (_settings.EditorStampLook ?? new ToolPreset { Tool = "Stamp" }).ApplyTo(s);
+                LoadBorder(s);
+                return;
+            }
             if (!ToolPresets.Has(t)) return;
             var a = LookItem(t);
             ToolPresets.Current(_settings, t).ApplyTo(a);
+            LoadBorder(a);
             if (ToolPresets.UsesColour(t)) _colour = a.Colour;
             if (ToolPresets.UsesStroke(t)) _stroke = a.Stroke;
             if (ToolPresets.UsesFill(t)) _fill = a.Fill;
@@ -33,6 +42,19 @@ namespace NoCap.Editor
             if (t == Tool.Callout) _calloutShape = a.Shape; else if (ToolPresets.UsesShape(t)) _focusShape = a.Shape;
             if (t == Tool.Magnify) { _magnifyZoom = a.Zoom; _magnifyMode = a.Mode; }
             _amount = ToolPresets.UsesAmount(t) ? a.Amount : 0;
+        }
+
+        private void LoadBorder(Annotation a)
+        {
+            if (Annotation.TakesBorder(a.Kind)) { _border = a.BorderColour; _borderWidth = a.BorderWidth; }
+            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) _borderLine = a.BorderLine;
+        }
+
+        /// <summary>Gives a new item (or a look) the tool's working border.</summary>
+        private void GiveBorder(Annotation a)
+        {
+            if (Annotation.TakesBorder(a.Kind)) { a.BorderChoice = _border; a.BorderWidth = _borderWidth; }
+            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) a.BorderLine = _borderLine;
         }
 
         /// <summary>An item of this kind carrying the working values (the tool's look now).</summary>
@@ -44,6 +66,7 @@ namespace NoCap.Editor
                 Shape = t == Tool.Callout ? _calloutShape : _focusShape, Zoom = _magnifyZoom, Mode = t == Tool.Magnify ? _magnifyMode : MagnifyMode.Callout, Amount = ToolPresets.UsesAmount(t) ? _amount : 0,
             };
             a.Shadow = _shadow && a.SupportsShadow;
+            GiveBorder(a);
             return a;
         }
 
@@ -54,6 +77,7 @@ namespace NoCap.Editor
         private void SaveToolStyle()
         {
             if (ToolPresets.Has(_tool)) ToolPresets.SetCurrent(_settings, _tool, CurrentLook(_tool));
+            else if (_tool == Tool.Stamp) _settings.EditorStampLook = CurrentLook(Tool.Stamp);
         }
 
         /// <summary>The kind the presets panel is for: the selection's single kind, or the tool.</summary>

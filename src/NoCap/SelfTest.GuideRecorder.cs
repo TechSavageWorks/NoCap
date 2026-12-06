@@ -13,7 +13,7 @@ using NoCap.Themes;
 
 namespace NoCap
 {
-    // v0.1.34: the guide recorder (Guides/GuideRecorder.cs): record clicks, typing, shortcuts and apps, then write the steps.
+    // v0.1.42: the guide recorder (Guides/GuideRecorder.cs): record clicks, typing, shortcuts and apps, then write the steps.
     internal static partial class SelfTest
     {
         private static void TestGuideRecorder(AppSettings settings)

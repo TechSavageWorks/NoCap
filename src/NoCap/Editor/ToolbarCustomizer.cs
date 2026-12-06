@@ -29,7 +29,7 @@ namespace NoCap.Editor
         private readonly Dictionary<Zone, WrapPanel> _panels = new Dictionary<Zone, WrapPanel>();
         private readonly Dictionary<Zone, Border> _zones = new Dictionary<Zone, Border>();
         private readonly TextBlock _hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MinHeight = 18 };
-        private readonly Button _moveLeft, _moveRight, _addRemove, _addDivider, _reset;
+        private readonly Button _moveLeft, _moveRight, _addRemove, _pin, _addDivider, _reset;
         private readonly Rectangle _marker = new Rectangle { Width = 3, Height = 30, RadiusX = 1.5, RadiusY = 1.5, Margin = new Thickness(1, 3, 1, 3), IsHitTestVisible = false };
         private (Zone Zone, int Index)? _selected;
         private Point _downAt;
@@ -54,7 +54,7 @@ namespace NoCap.Editor
             var root = new DockPanel { Margin = new Thickness(20) };
             var head = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             head.Children.Add(new TextBlock { Text = "Customize the toolbar", Style = (Style)Application.Current.Resources["Nc.Heading"] });
-            head.Children.Add(Muted("Drag buttons to change their order or side. Drag one from Available onto the toolbar to add it, or drag it back to take it off. Use Add divider (or drag a Divider in) to start a new group. Changes show in the editor straight away."));
+            head.Children.Add(Muted("Drag buttons to change their order or side. Drag one from Available onto the toolbar to add it, or drag it back to take it off. Use Add divider (or drag a Divider in) to start a new group. Pin a button to keep it on the toolbar for good, even when the window is narrow. Changes show in the editor straight away."));
             DockPanel.SetDock(head, Dock.Top);
             root.Children.Add(head);
 
@@ -76,10 +76,12 @@ namespace NoCap.Editor
             _moveRight.Click += (s, e) => Nudge(1);
             _addRemove = new Button { Content = "Remove", Margin = new Thickness(0, 0, 6, 0) };
             _addRemove.Click += (s, e) => AddOrRemoveSelected();
+            _pin = new Button { Margin = new Thickness(0, 0, 6, 0), ToolTip = "A pinned button always stays on the toolbar: it can't be taken off by mistake and never moves to More when the window is narrow (P)" };
+            _pin.Click += (s, e) => TogglePinSelected();
             _addDivider = new Button { Content = Icons.WithText("M8,2 L8,14 M4.5,8 L2,8 M14,8 L11.5,8", "Add divider"), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Adds a divider after the selected button (or near the end of the left side). Then drag it where you want it." };
             _addDivider.Click += (s, e) => AddDivider();
             System.Windows.Automation.AutomationProperties.SetName(_addDivider, "Add divider");
-            actions.Children.Add(_moveLeft); actions.Children.Add(_moveRight); actions.Children.Add(_addRemove); actions.Children.Add(_addDivider);
+            actions.Children.Add(_moveLeft); actions.Children.Add(_moveRight); actions.Children.Add(_addRemove); actions.Children.Add(_pin); actions.Children.Add(_addDivider);
             var below = new StackPanel();
             below.Children.Add(actions);
             below.Children.Add(_hint);
@@ -88,7 +90,7 @@ namespace NoCap.Editor
 
             var body = new StackPanel();
             body.Children.Add(Section("Toolbar, left side", Zone.Left, "Drawing tools usually live here. Each group gets a line after it."));
-            body.Children.Add(Section("Toolbar, right side", Zone.Right, "Sits at the right end of the toolbar. Save always stays."));
+            body.Children.Add(Section("Toolbar, right side", Zone.Right, "Sits at the right end of the toolbar. Save and pinned buttons always stay."));
             body.Children.Add(Section("Available", Zone.Available, "Not on the toolbar. Their keyboard shortcuts still work."));
             root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
 
@@ -178,6 +180,15 @@ namespace NoCap.Editor
             var label = new TextBlock { Text = divider ? "Divider" : info.Label, VerticalAlignment = VerticalAlignment.Center };
             label.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
             sp.Children.Add(label);
+            bool userPinned = info != null && zone != Zone.Available && ToolbarLayout.IsUserPinned(_settings, id);
+            if (userPinned)
+            {
+                var pin = new ContentControl { Content = Icons.Make(EditorWindow.PinIcon, 13), Margin = new Thickness(6, 0, 0, 0), Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+                sp.Children.Add(pin);
+                var pinText = new TextBlock { Text = " pinned", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+                pinText.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
+                sp.Children.Add(pinText);
+            }
             if (info != null && info.Locked)
             {
                 var lockText = new TextBlock { Text = " (always shown)", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
@@ -190,11 +201,12 @@ namespace NoCap.Editor
                 Child = sp, Padding = new Thickness(8, 5, 10, 5), Margin = new Thickness(3), CornerRadius = new CornerRadius(6),
                 BorderThickness = new Thickness(selected ? 2 : 1), Cursor = Cursors.SizeAll, Focusable = true, Tag = (zone, index, id),
                 ToolTip = divider ? (zone == Zone.Available ? "Drag onto the toolbar to start a new group" : "Drag off the toolbar to remove") :
-                          zone == Zone.Available ? "Drag onto the toolbar, or double-click to add it" : info.Locked ? "Drag to move it" : "Drag to move it, or double-click to take it off",
+                          zone == Zone.Available ? "Drag onto the toolbar, or double-click to add it" : info.Locked ? "Drag to move it" :
+                          userPinned ? "Pinned: drag to move it. Unpin it to take it off" : "Drag to move it, or double-click to take it off",
             };
             chip.SetResourceReference(Border.BackgroundProperty, selected ? "Nc.AccentSoft" : "Nc.Raised");
             chip.SetResourceReference(Border.BorderBrushProperty, selected ? "Nc.Accent" : "Nc.Line");
-            System.Windows.Automation.AutomationProperties.SetName(chip, (divider ? "Divider" : info.Label) + (zone == Zone.Available ? ", available" : zone == Zone.Left ? ", toolbar left side" : ", toolbar right side"));
+            System.Windows.Automation.AutomationProperties.SetName(chip, (divider ? "Divider" : info.Label) + (userPinned ? ", pinned" : "") + (zone == Zone.Available ? ", available" : zone == Zone.Left ? ", toolbar left side" : ", toolbar right side"));
             chip.MouseEnter += (s, e) => { if (!IsSelected(chip)) chip.SetResourceReference(Border.BackgroundProperty, "Nc.Hover"); };
             chip.MouseLeave += (s, e) => { if (!IsSelected(chip)) chip.SetResourceReference(Border.BackgroundProperty, "Nc.Raised"); };
             chip.MouseLeftButtonDown += (s, e) =>
@@ -231,7 +243,7 @@ namespace NoCap.Editor
         {
             e.Handled = true;
             if (!(e.Data.GetData(DragFormat) is DragPayload p)) { e.Effects = DragDropEffects.None; return; }
-            string refusal = Refusal(p, zone);
+            string refusal = Refusal(p, zone, _settings);
             if (refusal != null) { e.Effects = DragDropEffects.None; HideMarker(); _hint.Text = refusal; return; }
             e.Effects = DragDropEffects.Move;
             _zones[zone].SetResourceReference(Border.BorderBrushProperty, "Nc.Accent");
@@ -251,10 +263,16 @@ namespace NoCap.Editor
         }
 
         /// <summary>Why a drop isn't allowed there, or null.</summary>
-        private static string Refusal(DragPayload p, Zone target)
+        private static string Refusal(DragPayload p, Zone target, AppSettings settings) =>
+            target == Zone.Available && p.Zone != Zone.Available ? KeepReason(p.Id, settings) : null;
+
+        /// <summary>Why a button can't be taken off the toolbar (Save, or one the user pinned), or null.</summary>
+        private static string KeepReason(string id, AppSettings settings)
         {
-            var info = ToolbarLayout.Find(p.Id);
-            if (target == Zone.Available && info != null && info.Locked) return info.Label + " always stays on the toolbar.";
+            var info = ToolbarLayout.Find(id);
+            if (info == null) return null;
+            if (info.Locked) return info.Label + " always stays on the toolbar.";
+            if (ToolbarLayout.IsUserPinned(settings, id)) return info.Label + " is pinned, so it always stays on the toolbar. Unpin it first to take it off.";
             return null;
         }
 
@@ -317,8 +335,8 @@ namespace NoCap.Editor
             string id = source[fromIndex];
             if (to == Zone.Available)
             {
-                var info = ToolbarLayout.Find(id);
-                if (info != null && info.Locked) { _hint.Text = info.Label + " always stays on the toolbar."; return false; }
+                string keep = KeepReason(id, _settings);
+                if (keep != null) { _hint.Text = keep; return false; }
                 source.RemoveAt(fromIndex);
                 int availIndex = AvailableIds().IndexOf(id);
                 Commit(Zone.Available, id == ToolbarLayout.Divider ? (int?)null : availIndex);
@@ -339,6 +357,7 @@ namespace NoCap.Editor
                 if (selectIndex.Value >= 0 && selectIndex.Value < ids.Count) selectedId = ids[selectIndex.Value];
             }
             (_left, _right) = ToolbarLayout.Normalize(_left, _right);
+            ToolbarLayout.CleanPins(_settings, _left, _right);
             bool isDefault = ToolbarLayout.IsDefault(_left, _right);
             _settings.EditorToolbarLeft = isDefault ? null : _left.ToList();
             _settings.EditorToolbarRight = isDefault ? null : _right.ToList();
@@ -386,6 +405,29 @@ namespace NoCap.Editor
             return true;
         }
 
+        /// <summary>Redraws after a change made elsewhere (a pin set from the toolbar's right-click menu).</summary>
+        internal void Refresh() => Render();
+
+        internal bool IsPinnedChip(string id) => ToolbarLayout.IsUserPinned(_settings, id);
+
+        /// <summary>
+        /// Pins the selected button, or unpins it. A button picked under Available is added to the end of the left
+        /// side first. Save is always pinned and dividers can't be. Returns false when nothing changed.
+        /// </summary>
+        internal bool TogglePinSelected()
+        {
+            string id = SelectedId();
+            var info = id == null ? null : ToolbarLayout.Find(id);
+            if (info == null || info.Locked || !_selected.HasValue) return false;
+            var (z, i) = _selected.Value;
+            bool pin = z == Zone.Available || !ToolbarLayout.IsUserPinned(_settings, id);
+            if (z == Zone.Available) { _left.Add(id); z = Zone.Left; i = _left.Count - 1; }
+            ToolbarLayout.SetPinned(_settings, id, pin);
+            Commit(z, i);
+            _hint.Text = pin ? info.Label + " is pinned: it stays on the toolbar and never moves to More." : info.Label + " is unpinned: it can be taken off again, and moves to More when space runs out.";
+            return true;
+        }
+
         internal void Reset()
         {
             EditorWindow.ResetToolbar(_settings, _save);
@@ -427,8 +469,12 @@ namespace NoCap.Editor
             _moveLeft.IsEnabled = any && z != Zone.Available && (_selected.Value.Index > 0 || z == Zone.Right);
             _moveRight.IsEnabled = any && z != Zone.Available && (_selected.Value.Index < List(z).Count - 1 || z == Zone.Left);
             _addRemove.Content = z == Zone.Available ? "Add to toolbar" : "Remove from toolbar";
-            _addRemove.IsEnabled = any && !(info != null && info.Locked);
-            _reset.IsEnabled = !ToolbarLayout.IsDefault(_left, _right);
+            bool userPinned = id != null && z != Zone.Available && ToolbarLayout.IsUserPinned(_settings, id);
+            _addRemove.IsEnabled = any && !(info != null && info.Locked) && !userPinned;
+            _pin.Content = Icons.WithText(EditorWindow.PinIcon, userPinned ? "Unpin" : z == Zone.Available && info != null ? "Add and pin" : "Pin");
+            System.Windows.Automation.AutomationProperties.SetName(_pin, userPinned ? "Unpin" : "Pin");
+            _pin.IsEnabled = info != null && !info.Locked;
+            _reset.IsEnabled = !ToolbarLayout.IsDefault(_left, _right) || _settings.EditorToolbarPinned != null;
         }
 
         private string SelectedId()
@@ -472,6 +518,7 @@ namespace NoCap.Editor
                 case Key.Right: if (i < count - 1) Select(z, i + 1, true); e.Handled = true; break;
                 case Key.Delete: if (z != Zone.Available) AddOrRemoveSelected(); e.Handled = true; break;
                 case Key.Enter when z == Zone.Available: AddOrRemoveSelected(); e.Handled = true; break;
+                case Key.P when Keyboard.Modifiers == ModifierKeys.None: TogglePinSelected(); e.Handled = true; break;
             }
         }
     }

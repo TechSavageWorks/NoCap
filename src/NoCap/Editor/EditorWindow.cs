@@ -46,6 +46,9 @@ namespace NoCap.Editor
         private string _font;
         private double _fontPx;
         private bool _shadow;
+        private Color? _border;              // the tool's border colour (null = the kind's usual: a white ring on steps, none elsewhere)
+        private double _borderWidth;         // 0 = the usual
+        private LineStyle _borderLine;       // border, or outline of a rectangle, ellipse, callout or magnifier
         private ShapeKind _calloutShape = ShapeKind.Rounded;
         private ShapeKind _focusShape = ShapeKind.Ellipse;
         private double _magnifyZoom = 2;
@@ -222,7 +225,7 @@ namespace NoCap.Editor
             items["cutout"] = AddTool(Tool.CutOut, EditorIcons.CutOut, "Cut out a strip (U)");
             Button imageMenu = null, effectsMenu = null;
             items["image"] = imageMenu = MenuButton(EditorIcons.ImageOps, "Image: resize, rotate, flip, trim", () => ShowImageMenu(MenuAnchor(imageMenu)));
-            items["effects"] = effectsMenu = MenuButton(EditorIcons.Effects, "Effects: border, shadow, torn edges", () => ShowEffectsMenu(MenuAnchor(effectsMenu)));
+            items["effects"] = effectsMenu = MenuButton(EditorIcons.Effects, "Effects: border, shadow, torn edges and templates", () => ShowEffectsMenu(MenuAnchor(effectsMenu)));
             items["eyedropper"] = AddTool(Tool.Eyedropper, EditorIcons.Eyedropper, "Pick a colour from the image (I)");
             _redactButton = IconButton(EditorIcons.Redact, "Smart redact: hide emails, addresses and serial numbers", null);
             _redactButton.Click += async (s, e) => await SmartRedactAsync();

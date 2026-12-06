@@ -139,10 +139,10 @@ namespace NoCap
             foreach (var k in new[] { Tool.Pixelate, Tool.Blur, Tool.Spotlight, Tool.Highlight })
             {
                 editor.SelectTool(k); Pump();
-                Check(editor.HasPanelCheck("Show border in the editor"), k + " settings have a border on/off");
+                Check(editor.HasPanelCheck(EditorWindow.GuideText), k + " settings have the editor guide on/off");
             }
             editor.SelectTool(Tool.Arrow); Pump();
-            Check(!editor.HasPanelCheck("Show border in the editor"), "arrow settings have no border on/off");
+            Check(!editor.HasPanelCheck(EditorWindow.GuideText), "arrow settings have no editor guide on/off");
             editor.SetEffectBorders(true);
             Check(settings.EditorEffectOutlines, "the tool panel turns the border on");
             settings.EditorEffectOutlines = true;
@@ -173,6 +173,94 @@ namespace NoCap
             settings.EditorEffectOutlines = true;
             for (int i = 0; i < items.Length; i++) editor.Undo();
             editor.SelectTool(Tool.Arrow);
+        }
+
+        /// <summary>Real borders: every tool that can have one gets colour, width and line style, kept per tool, in presets and in project files.</summary>
+        private static void EditorBorders(EditorWindow editor, AppSettings settings)
+        {
+            settings.EditorToolStyles = null; settings.EditorStampLook = null;
+            foreach (var k in new[] { Tool.Pixelate, Tool.Blur, Tool.Highlight, Tool.Spotlight, Tool.Text, Tool.Step, Tool.Stamp })
+            {
+                editor.SelectTool(k); Pump();
+                Check(editor.HasPanelSection("Border"), k + " settings have a Border section");
+            }
+            foreach (var k in new[] { Tool.Rectangle, Tool.Ellipse, Tool.Callout, Tool.Magnify })
+            {
+                editor.SelectTool(k); Pump();
+                Check(editor.HasPanelSection("Outline style") && !editor.HasPanelSection("Border"), k + " settings have an outline style (their line is their border)");
+            }
+            editor.SelectTool(Tool.Arrow); Pump();
+            Check(!editor.HasPanelSection("Border") && !editor.HasPanelSection("Outline style"), "arrow settings have no border");
+
+            Check(new Annotation { Kind = Tool.Step }.HasBorder && new Annotation { Kind = Tool.Step }.BorderColour == Colors.White, "a numbered step keeps its white ring by default");
+            Check(!new Annotation { Kind = Tool.Pixelate }.HasBorder && !new Annotation { Kind = Tool.Arrow, BorderColour = Colors.Red }.HasBorder, "other items have no border unless one is chosen, and arrows never do");
+
+            // the tool remembers its border; a new item gets it; another tool doesn't
+            editor.SelectTool(Tool.Pixelate); Pump();
+            editor.SetBorder(Colors.White); editor.SetBorderWidth(4); editor.SetBorderLine(LineStyle.Dashed); Pump();
+            Check(editor.HasPanelSection("Border width") && editor.HasPanelSection("Border style"), "width and style show once a border is on");
+            var look = editor.CurrentLook(Tool.Pixelate);
+            Check(look.Border == "#FFFFFF" && look.BorderWidth == 4 && look.Line == "Dashed", "pixelate remembers its border (" + look.Border + ", " + look.BorderWidth + ", " + look.Line + ")");
+            editor.SelectTool(Tool.Blur); Pump();
+            Check(string.IsNullOrEmpty(editor.CurrentLook(Tool.Blur).Border), "blur keeps its own border (none)");
+            editor.SelectTool(Tool.Step); Pump();
+            editor.SetBorder(Colors.Transparent); Pump();
+            Check(editor.CurrentLook(Tool.Step).Border == "none", "a step's ring can be turned off");
+            editor.SelectTool(Tool.Pixelate); Pump();
+            Check(editor.CurrentLook(Tool.Pixelate).Border == "#FFFFFF", "switching back brings the border back");
+            Check(settings.Clone().EditorToolStyles.Any(t => t.Tool == "Pixelate" && t.Border == "#FFFFFF" && t.BorderWidth == 4), "tool borders survive a settings round trip");
+            editor.SelectTool(Tool.Stamp); Pump();
+            editor.SetBorder(Hex("#E53935"));
+            Check(settings.EditorStampLook?.Border == "#E53935", "the stamp tool remembers its border");
+
+            // presets carry it, and it counts as part of the look
+            var plain = ToolPresets.BuiltIn(Tool.Pixelate)[0];
+            var framed = plain.Copy(); framed.Border = "#FFFFFF"; framed.BorderWidth = 4;
+            Check(plain.LookKey() != framed.LookKey(), "a border makes a different look");
+            var probe = new Annotation { Kind = Tool.Pixelate };
+            framed.ApplyTo(probe);
+            Check(probe.HasBorder && probe.BorderWidth == 4 && ToolPreset.From(probe).LookKey() == framed.LookKey(), "a preset with a border applies and reads back the same");
+            var oldStep = new Annotation { Kind = Tool.Step, BorderColour = Colors.Transparent };
+            new ToolPreset { Tool = "Step", Colour = "#E53935", Stroke = 4 }.ApplyTo(oldStep);
+            Check(oldStep.BorderColour == Colors.White, "a step look saved before borders existed still has the white ring");
+
+            // drawn into the picture
+            var box = new Annotation { Kind = Tool.Pixelate, A = new Point(300, 300), B = new Point(420, 380), Stroke = 6 };
+            var boxed = box.Clone(); boxed.BorderColour = Colors.White; boxed.BorderWidth = 4;
+            var hl = new Annotation { Kind = Tool.Highlight, A = new Point(500, 300), B = new Point(620, 340), Colour = Hex("#FFEB3B"), BorderColour = Hex("#1E88E5"), BorderWidth = 3 };
+            var spot = new Annotation { Kind = Tool.Spotlight, A = new Point(640, 40), B = new Point(820, 160), Shape = ShapeKind.Rectangle, BorderColour = Hex("#E53935"), BorderWidth = 4 };
+            var text = new Annotation { Kind = Tool.Text, A = new Point(40, 420), Text = "Framed", Colour = Hex("#212121"), Stroke = 3, FontPx = 20, BorderColour = Hex("#43A047"), BorderWidth = 3 };
+            var rect = new Annotation { Kind = Tool.Rectangle, A = new Point(40, 300), B = new Point(200, 380), Colour = Hex("#E53935"), Stroke = 4, BorderLine = LineStyle.Dotted };
+            var before = editor.RenderFinal();
+            editor.AddAnnotation(spot); // first, so it dims the picture and not the other items
+            editor.AddAnnotation(box);
+            var plainPx = ReadPixels(editor.RenderFinal());
+            editor.Undo();
+            foreach (var a in new[] { boxed, hl, text, rect }) editor.AddAnnotation(a);
+            editor.SetSelection(new Annotation[0]); Pump();
+            var final = editor.RenderFinal();
+            var px = ReadPixels(final); int w = final.PixelWidth;
+            Check(Near(Px(px, w, 301, 340), Colors.White, 12) && !Near(Px(plainPx, w, 301, 340), Colors.White, 12), "a pixelate border is drawn into the saved picture");
+            Check(Near(Px(px, w, 360, 340), Color.FromRgb(R(Px(plainPx, w, 360, 340)), G(Px(plainPx, w, 360, 340)), Bl(Px(plainPx, w, 360, 340))), 3), "the border doesn't change the inside");
+            Check(Near(Px(px, w, 501, 320), Hex("#1E88E5"), 20), "a highlight border is drawn");
+            Check(Near(Px(px, w, 640, 100), Hex("#E53935"), 30), "a spotlight border is drawn round the lit part");
+            var tb = text.Bounds;
+            Check(Near(Px(px, w, (int)tb.X + 1, (int)(tb.Y + tb.Height / 2)), Hex("#43A047"), 60), "text gets a box border");
+            Save(final, System.IO.Path.Combine(WorkDir("editor"), "editor-borders.png"));
+            Save(Render(editor), System.IO.Path.Combine(WorkDir("editor"), "editor-borders-window.png"));
+
+            // project files keep borders, a turned-off step ring and line styles
+            var path = System.IO.Path.Combine(WorkDir("editor"), "borders.nocap");
+            var noRing = new Annotation { Kind = Tool.Step, A = new Point(700, 400), Number = 1, Colour = Hex("#E53935"), Stroke = 4, BorderColour = Colors.Transparent };
+            ProjectFile.Save(path, before, new[] { boxed, hl, spot, text, rect, noRing, new Annotation { Kind = Tool.Step, A = new Point(760, 400), Number = 2, Colour = Hex("#E53935"), Stroke = 4 } }, null, "Borders");
+            var back = ProjectFile.Load(path).Items;
+            Check(back.Count == 7 && back[0].BorderColour == Colors.White && back[0].BorderWidth == 4 && back[1].BorderColour == Hex("#1E88E5")
+                  && back[3].BorderColour == Hex("#43A047") && back[4].BorderLine == LineStyle.Dotted, "project files keep borders and line styles");
+            Check(!back[5].HasBorder && back[6].BorderColour == Colors.White, "a step with its ring off stays off; one with the usual ring keeps it");
+
+            for (int i = 0; i < 5; i++) editor.Undo();
+            settings.EditorToolStyles = null; settings.EditorStampLook = null;
+            editor.SelectTool(Tool.Arrow); Pump();
         }
 
         private static void EditorFit(EditorWindow editor)

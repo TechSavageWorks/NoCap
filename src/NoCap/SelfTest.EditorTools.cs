@@ -37,6 +37,7 @@ namespace NoCap
                 EditorUi(editor, settings);
                 EditorPresets(editor, settings);
                 EditorOutlines(editor, settings);
+                EditorBorders(editor, settings);
                 EditorFit(editor);
                 EditorAutoCopy(editor, settings);
                 EditorResize(editor, settings);
@@ -44,6 +45,7 @@ namespace NoCap
                 EditorCutOutSeams(editor, settings);
                 EditorSelectArea(editor, settings);
                 EditorEffectOptions(editor, settings);
+                EditorTemplates(editor, settings);
             }
             finally { editor.DiscardAndClose(); }
             EditorArgs(dir);

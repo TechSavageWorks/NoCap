@@ -39,7 +39,7 @@ namespace NoCap
             }
             finally { GuideHost.Store = oldStore; }
             Line("  -- guide recorder");
-            TestGuideRecorder(settings); // v0.1.34, SelfTest.GuideRecorder.cs
+            TestGuideRecorder(settings); // v0.1.42, SelfTest.GuideRecorder.cs
         }
 
         private static void TestGuideSettingsAndHooks(AppSettings settings)
