@@ -265,7 +265,8 @@ namespace NoCap
             if (d == null) { Fail(where + ": no drag was recorded"); return; }
             Check(d.PreviewError == null, where + ": the card came up without an error (" + (d.PreviewError ?? "none") + ")");
             Check(d.PreviewShown && d.PreviewMoves >= 5, where + ": a card with the thumbnail follows the pointer during the drag (" + d.PreviewMoves + " moves)");
-            Check(d.PreviewOffPointer && d.PreviewDistance < 80, where + ": the card rides just off the pointer and never under its tip, so the drop lands where the pointer is (" + Math.Round(d.PreviewDistance) + " px)");
+            Check(d.PreviewIsItem, where + ": what moves is the dragged thumbnail itself, not a separate card");
+            Check(d.PreviewDistance < 3, where + ": it stays under the pointer at the spot it was grabbed (" + Math.Round(d.PreviewDistance, 1) + " px off)");
             Check(d.PreviewAccepted, where + ": over a window that takes the drop, the card says " + DragPreview.CopyText);
             Check(d.PreviewCount == count && string.Equals(d.PreviewTitle, title, StringComparison.OrdinalIgnoreCase), where + ": the card names what's dragged (\"" + d.PreviewTitle + "\", " + d.PreviewCount + ")");
             Check(d.PreviewClosed, where + ": the card is gone once the drop is done");
