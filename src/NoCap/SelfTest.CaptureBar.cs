@@ -177,8 +177,10 @@ namespace NoCap
                     menu.IsOpen = false;
                 }
 
-                // other edges: down the side, across the bottom
+                // other edges: down the side, across the bottom (a capture from the menu folded it, so open it first)
                 bar.SetEdge("Left"); Pump();
+                Check(bar.LastBounds.Left == screen.Left && bar.LastBounds.Height > bar.LastBounds.Width, "folded at the left, the tab stands upright against the side (" + bar.LastBounds + ")");
+                bar.Expand(); Pump();
                 var left = bar.LastBounds;
                 Check(left.Left == screen.Left && left.Height > left.Width * 3 && Math.Abs(left.Top + left.Height / 2 - (screen.Top + screen.Height / 2)) <= 2, "docked at the left, the buttons run down the side (" + left + ")");
                 bar.SetEdge("Right"); Pump();
