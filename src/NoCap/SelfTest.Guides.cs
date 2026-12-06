@@ -34,6 +34,7 @@ namespace NoCap
                 TestGuideRender();
                 TestGuideMarkup();
                 TestGuideBranding();
+                TestGuideBrandingDefaults(settings, work); // default branding, font, header strip, Markdown
                 TestGuideExports(store, g, work);
                 TestGuideTemplates(store, g);
                 TestGuideStarterTemplates(store, settings);

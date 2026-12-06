@@ -32,7 +32,7 @@ namespace NoCap.Guides
 
         public Guide Create(string title = "")
         {
-            var g = new Guide { Title = title ?? "" };
+            var g = new Guide { Title = title ?? "", Branding = GuideBranding.LoadDefault(this) }; // new guides get the default branding
             Save(g);
             return g;
         }
@@ -156,6 +156,7 @@ namespace NoCap.Guides
             copy.Created = copy.Modified = Guide.Now();
             copy.FromTemplate = source.IsTemplate && !asTemplate ? source.Id : (asTemplate ? null : source.FromTemplate);
             if (title != null) copy.Title = title;
+            if (!asTemplate && copy.Branding == null) copy.Branding = GuideBranding.LoadDefault(this); // a guide from an unbranded template gets the default
             string from = FolderFor(source);
             Directory.CreateDirectory(Path.Combine(FolderFor(copy), ImagesFolder));
             for (int i = 0; i < copy.Steps.Count; i++)

@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- v0.1.65 finishes guide branding (James: logos and branding on guides). `GuideBranding.Font` (Order 7; Word replaces Calibri in docDefaults, HTML sets `body{font-family}` with quotes and style breakers stripped; PDF stays Helvetica). Default branding: `GuideBranding.LoadDefault/SaveDefault(store)` in `GuideBranding.json` beside the Guides folder; `GuideStore.Create` uses it, and `Copy` uses it for an unbranded non-template copy. Dialog: Font, Use for every new guide, Use my default. Header brand strip (`GuideWindow.Branding.cs` `ShowBrand`, click edits). Markdown: `brand.png` in the images folder, company and header above the title, footer at the end. Self-test `TestGuideBrandingDefaults` in the Guide builder section.
 - v0.1.64 adds guide branding under More. The guide stores its logo pixels, company, header, footer and two colours so templates carry them to another computer.
 - Branding export commit d30f525 passed the Windows Release build and seven focused checks. The off-screen editor, template and existing export suite passed all 70 checks. The two-page PDF sample showed the logo, company, header and footer on both pages.
 - v0.1.63 adds draggable guide markers, per-marker appearance and opaque hidden-area fills. Guide defaults also apply to new recorder markers and OCR covers. The guide editor and exports share rendering. Older saved covers retain their original fill.
@@ -163,6 +164,7 @@ README screenshots: run Checks by hand (`workflow_dispatch`, full on, print_scre
 | v0.1.24 release: both EXEs signature Valid, SHA256SUMS matches downloaded assets (run 47670584759 on BUILDVM01-4) | a167ea0 | pass |
 | Scrolling capture floating parts (v0.1.24): stitcher self-test sections run on Linux (net8.0 harness, 58 checks) and Chromium chat recordings with and without a fixed arrow and chip | branch claude/project-thread-j5nc38 | pass |
 | README screenshots refreshed from a full self-test run on unchanged v0.1.24 code (PR #35). That run failed 4 of 1,700 checks that passed on main at a167ea0 30 minutes earlier: library two-tile drag ("no drop", and the card named one file) and the scrolling live preview taking focus (twice). All are focus/drag checks on windows-latest; watch for them nightly | 12d0ac9 (branch) | 1,696 of 1,700 |
+| v0.1.50 release: signed, 3 assets, SHA256SUMS matches downloaded assets (run 47684932983) | bcd8138 (PR #45) | pass |
 | Win11 File Explorer menu (PR #18): Windows build and installer on SERVER2025, self-test (all 1422 checks), root check | 5fab577 | pass |
 
 ## v0.1.56 notes (Esc backs out one step)
