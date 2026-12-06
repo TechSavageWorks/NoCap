@@ -176,11 +176,13 @@ namespace NoCap.Guides
     internal sealed class GuideBox : IExtensibleDataObject
     {
         public const string Surrounding = "auto";
+        /// <summary>Blur or pixelate the covered part instead of painting over it. Older versions read these as the dark cover.</summary>
+        public const string Blur = "blur", Pixelate = "pixelate";
         [DataMember(Order = 1)] public double X { get; set; }
         [DataMember(Order = 2)] public double Y { get; set; }
         [DataMember(Order = 3)] public double Width { get; set; }
         [DataMember(Order = 4)] public double Height { get; set; }
-        // Older guides used an opaque dark cover. New areas specify auto or an opaque RGB colour.
+        // Older guides used an opaque dark cover. New areas specify auto, blur, pixelate or an opaque RGB colour.
         [DataMember(Order = 5, EmitDefaultValue = false)] public string Fill { get; set; }
         public ExtensionDataObject ExtensionData { get; set; }
     }
