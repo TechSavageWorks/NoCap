@@ -53,6 +53,8 @@ namespace NoCap
         private string _page = "general";
         private ToggleButton _themeToggle;
         private ToggleButton _editorButton;
+        private ToggleButton _libraryButton;
+        private StackPanel _bottomRow; // Open Library, then the theme switch (icon only) beside it
         private UpdateCardView _updateCard;
         private TextBlock _updateInfo;
         private readonly Dictionary<CaptureAction, TextBlock> _hotkeyStatus = new Dictionary<CaptureAction, TextBlock>();
@@ -118,9 +120,8 @@ namespace NoCap
             DockPanel.SetDock(brand, Dock.Top);
             brand.Tag = "brand";
 
-            _themeToggle = new ToggleButton { Style = (Style)Application.Current.Resources["Nc.Tool"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+            _themeToggle = new ToggleButton { Style = (Style)Application.Current.Resources["Nc.Tool"], MinWidth = 34, MinHeight = 34, Margin = new Thickness(6, 0, 0, 0) };
             _themeToggle.Click += (s, e) => ToggleTheme();
-            DockPanel.SetDock(_themeToggle, Dock.Bottom);
 
             // the NoCap Editor, with its own icon, just above the theme switch
             var editorContent = new StackPanel { Orientation = Orientation.Horizontal };
@@ -136,6 +137,25 @@ namespace NoCap
             AutomationProperties.SetName(_editorButton, "Open NoCap Editor");
             DockPanel.SetDock(_editorButton, Dock.Bottom);
 
+            // the library, with its own icon, just under the editor
+            var libraryContent = new StackPanel { Orientation = Orientation.Horizontal };
+            libraryContent.Children.Add(new Image { Source = AppIcons.LibraryIcon, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            libraryContent.Children.Add(new TextBlock { Text = "Open Library", VerticalAlignment = VerticalAlignment.Center });
+            _libraryButton = new ToggleButton
+            {
+                Style = (Style)Application.Current.Resources["Nc.Tool"], Content = libraryContent, HorizontalAlignment = HorizontalAlignment.Left,
+                HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 34,
+                ToolTip = "Open the Library: every capture, with search, tags and favourites",
+            };
+            _libraryButton.Click += (s, e) => { _libraryButton.IsChecked = false; Library.LibraryWindow.ShowFor(_app); };
+            AutomationProperties.SetName(_libraryButton, "Open Library");
+            // the library shares its row with the theme switch, so the sidebar is no taller than before and still fits
+            // a 600 px window in one column
+            _bottomRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            _bottomRow.Children.Add(_libraryButton);
+            _bottomRow.Children.Add(_themeToggle);
+            DockPanel.SetDock(_bottomRow, Dock.Bottom);
+
             AddNav("general", Icons.Gear, "General");
             AddNav("capture", Icons.Camera, "Capture");
             AddNav("pickerlook", PickerLookIcon, "Capture look");
@@ -149,7 +169,7 @@ namespace NoCap
             AddNav("about", Icons.Check, "About");
 
             _nav.Children.Add(brand);
-            _nav.Children.Add(_themeToggle);
+            _nav.Children.Add(_bottomRow); // docked at the bottom: later children sit higher, so this row is under the editor
             _nav.Children.Add(_editorButton);
             _nav.Children.Add(_navItems);
             var navHost = new Border { Child = _nav, Padding = new Thickness(12, 16, 12, 12), BorderThickness = new Thickness(0, 0, 1, 0), Tag = "nav" };
@@ -163,6 +183,9 @@ namespace NoCap
 
         /// <summary>The sidebar's Open NoCap Editor button (test hook).</summary>
         internal ButtonBase EditorButton => _editorButton;
+
+        /// <summary>The sidebar's Open Library button, just under Open NoCap Editor (test hook).</summary>
+        internal ButtonBase LibraryButton => _libraryButton;
 
         private void AddNav(string key, string glyph, string text)
         {
@@ -192,9 +215,9 @@ namespace NoCap
                 navHost.Padding = new Thickness(8, 8, 8, 6);
                 _navItems.Orientation = Orientation.Horizontal;
                 brand.Visibility = Visibility.Collapsed;
-                DockPanel.SetDock(_themeToggle, Dock.Right);
-                _themeToggle.Margin = new Thickness(6, 0, 0, 4);
-                _themeToggle.VerticalAlignment = VerticalAlignment.Top;
+                DockPanel.SetDock(_bottomRow, Dock.Right);
+                _bottomRow.Margin = new Thickness(6, 0, 0, 4);
+                _bottomRow.VerticalAlignment = VerticalAlignment.Top;
                 DockPanel.SetDock(_editorButton, Dock.Right);
                 _editorButton.Margin = new Thickness(6, 0, 0, 4);
                 _editorButton.VerticalAlignment = VerticalAlignment.Top;
@@ -208,9 +231,9 @@ namespace NoCap
                 navHost.Padding = new Thickness(12, 16, 12, 12);
                 _navItems.Orientation = Orientation.Vertical;
                 brand.Visibility = Visibility.Visible;
-                DockPanel.SetDock(_themeToggle, Dock.Bottom);
-                _themeToggle.Margin = new Thickness(0, 8, 0, 0);
-                _themeToggle.VerticalAlignment = VerticalAlignment.Bottom;
+                DockPanel.SetDock(_bottomRow, Dock.Bottom);
+                _bottomRow.Margin = new Thickness(0, 4, 0, 0);
+                _bottomRow.VerticalAlignment = VerticalAlignment.Bottom;
                 DockPanel.SetDock(_editorButton, Dock.Bottom);
                 _editorButton.Margin = new Thickness(0, 8, 0, 0);
                 _editorButton.VerticalAlignment = VerticalAlignment.Bottom;
@@ -255,7 +278,7 @@ namespace NoCap
         private void UpdateThemeToggle()
         {
             bool dark = ThemeManager.IsDark;
-            _themeToggle.Content = Icons.WithText(dark ? Icons.Sun : Icons.Moon, dark ? "Light theme" : "Dark theme");
+            _themeToggle.Content = Icons.Make(dark ? Icons.Sun : Icons.Moon); // icon only: it shares the Open Library row
             _themeToggle.ToolTip = dark ? "Switch to the light theme" : "Switch to the dark theme";
             AutomationProperties.SetName(_themeToggle, (string)_themeToggle.ToolTip);
         }

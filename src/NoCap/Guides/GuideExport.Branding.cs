@@ -1,6 +1,7 @@
 using System;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace NoCap.Guides
 {
@@ -54,13 +55,21 @@ namespace NoCap.Guides
                 brand.SecondaryHex.Substring(1) + "\"/></w:pBdr></w:pPr>" + Run(brand.Footer) + "</w:p></w:ftr>");
         }
 
+        /// <summary>The branding's font for the body text (commands stay in Consolas).</summary>
+        private static string WordFont(string styles, GuideBranding b) =>
+            !b.HasFont ? styles : styles.Replace("w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"",
+                "w:ascii=\"" + X(b.Font.Trim()) + "\" w:hAnsi=\"" + X(b.Font.Trim()) + "\" w:eastAsia=\"" + X(b.Font.Trim()) + "\" w:cs=\"" + X(b.Font.Trim()) + "\"");
+
+        private static string CssFont(string font) => "\"" + Regex.Replace(font.Trim(), "[\"\\\\<>;{}]", "") + "\"";
+
         private static string BrandCss(GuideBranding b)
         {
             var c = GuideRender.Opaque(b.PrimaryHex, GuideRender.Accent);
             string badgeText = (c.R * 299 + c.G * 587 + c.B * 114 > 150000) ? "#111" : "#fff";
             return ":root{--accent:" + b.PrimaryHex + "}.num{color:" + badgeText + "}.top{border-color:" + b.SecondaryHex +
                 "}.brand{display:flex;align-items:center;gap:1rem;margin:.25rem 0 .75rem}.brand img{max-width:9rem;max-height:2.75rem;object-fit:contain}" +
-                ".brand p{margin:0}.brand strong{font-size:1.1rem}footer{border-top:2px solid " + b.SecondaryHex + ";padding-top:1rem}";
+                ".brand p{margin:0}.brand strong{font-size:1.1rem}footer{border-top:2px solid " + b.SecondaryHex + ";padding-top:1rem}" +
+                (b.HasFont ? "body{font-family:" + CssFont(b.Font) + ",\"Segoe UI\",system-ui,-apple-system,sans-serif}" : "");
         }
 
         private static void HtmlBrandHeader(StringBuilder b, GuideBranding brand)

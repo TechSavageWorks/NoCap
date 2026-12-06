@@ -237,7 +237,12 @@ namespace NoCap.Library
             if (item == null) return;
             lock (_gate) { if (item.Favourite == favourite) return; item.Favourite = favourite; _dirty = true; }
             RaiseChanged(); SaveSoon();
+            try { FavouriteChanged?.Invoke(this, item.Path, favourite); }
+            catch (Exception ex) { Log.Warn("Favourite change listener failed: " + ex.Message); }
         }
+
+        /// <summary>Any index's favourite changed (the editor's recent strip redraws its stars from it).</summary>
+        public static event Action<LibraryIndex, string, bool> FavouriteChanged;
 
         public void SetText(LibraryItem item, string text)
         {

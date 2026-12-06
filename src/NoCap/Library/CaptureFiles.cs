@@ -461,9 +461,11 @@ namespace NoCap.Library
             public Action ShowInFolder;
             public Action Rename;      // null: greyed (several selected)
             public Action Delete;
+            public bool Favourite;                // every capture in Paths is a favourite: the item offers to take them off
+            public Action<bool> SetFavourite;      // null: no favourite item
         }
 
-        /// <summary>Open in editor, Copy, Send to, Show in folder, Rename, Add to guide, Delete.</summary>
+        /// <summary>Open in editor, Copy, Send to, Show in folder, Rename, Add to / Remove from favourites, Add to guide, Delete.</summary>
         public static ContextMenu BuildMenu(MenuTarget t)
         {
             var m = NcMenu.Create("Capture menu");
@@ -492,6 +494,11 @@ namespace NoCap.Library
             NcMenu.Item(m, "folder", "Show in _folder", t.ShowInFolder, null, Icons.Folder, one && t.ShowInFolder != null);
             NcMenu.Separator(m);
             NcMenu.Item(m, "rename", "_Rename…", t.Rename, "F2", null, one && t.Rename != null);
+            if (t.SetFavourite != null)
+            {
+                bool fav = t.Favourite;
+                NcMenu.Item(m, "favourite", fav ? "Remove from fa_vourites" : "Add to fa_vourites", () => t.SetFavourite(!fav), null, Icons.Star, any);
+            }
             var guide = NcMenu.Item(m, "guide", "Add to _guide", () => AddToGuide(paths, t.Owner), null, Icons.Step, pictures);
             if (GuideAction == null) guide.Visibility = Visibility.Collapsed;
             NcMenu.Separator(m);
