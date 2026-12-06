@@ -66,6 +66,8 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 In a guide step, drag a click marker to reposition it. Choose **Marker style** to set its shape, colour, size or number badge. **Hide an area** blends into the surrounding background by default. Select a cover and choose **Hide fill** for a solid colour. Both dialogs can save a default for new marks in the guide.
 
+Choose **More > Guide branding** to add your logo, company name, colours, header and footer to PDF, Word and HTML exports. Save the guide as a template to reuse its branding. [Guide branding dialog](docs/images/guide-branding.png)
+
 ## Screenshots
 
 <table>
