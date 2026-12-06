@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -46,6 +47,45 @@ namespace NoCap
                 editor.SetArea(PixelArea.Rectangle(square));
                 var copy = editor.AreaPicture();
                 Check(copy != null && copy.PixelWidth == 60 && copy.PixelHeight == 40 && Near(At(copy, 0, 0), red, 2) && Near(At(copy, 59, 39), red, 2), "copying an area gives just that part of the picture");
+
+                // Exercise the same pixel input the OCR service receives without depending on the runner's installed languages.
+                var originalGrab = EditorExtensions.GrabText;
+                try
+                {
+                    BitmapSource received = null;
+                    EditorExtensions.GrabText = image =>
+                    {
+                        received = image;
+                        return Task.FromResult("");
+                    };
+                    editor.SetArea(PixelArea.Rectangle(square));
+                    Pump();
+                    Check(NamedButtons(editor, "").Contains("Grab text from the selected area") &&
+                        NcMenu.Ids(editor.BuildAreaMenu()).Contains("areagrabtext"), "both selection menus expose Grab text");
+                    editor.GrabCurrentTextAsync(false).GetAwaiter().GetResult();
+                    Check(received != null && received.PixelWidth == 60 && received.PixelHeight == 40 &&
+                        Near(At(received, 59, 39), red, 2), "toolbar Grab text sends only the selected rectangle");
+                    editor.SetArea(PixelArea.Ellipse(square));
+                    editor.GrabAreaTextAsync(false).GetAwaiter().GetResult();
+                    Check(received != null && received.PixelWidth == 60 && received.PixelHeight == 40 &&
+                        A(At(received, 0, 0)) == 0 && Near(At(received, 30, 20), red, 2),
+                        "Grab text preserves the shape mask instead of reading outside an ellipse");
+                    editor.SetArea(null);
+                    received = null;
+                    editor.GrabAreaTextAsync(false).GetAwaiter().GetResult();
+                    Check(received == null, "selected-area Grab text never reads the entire image if the area is gone");
+                    editor.GrabCurrentTextAsync(false).GetAwaiter().GetResult();
+                    Check(received != null && received.PixelWidth == 240 && received.PixelHeight == 160,
+                        "toolbar Grab text still reads the whole image when no area is selected");
+                    EditorExtensions.GrabText = null;
+                    Check(!NcMenu.Ids(editor.BuildAreaMenu()).Contains("areagrabtext"),
+                        "the area menu omits Grab text when Windows text recognition is unavailable");
+                }
+                finally
+                {
+                    EditorExtensions.GrabText = originalGrab;
+                    editor.SetArea(PixelArea.Rectangle(square));
+                }
 
                 // clear: filled with the colour around it, in one undo step
                 int undo = doc.UndoStack.Count;

@@ -260,7 +260,6 @@ namespace NoCap
             return px;
         }
 
-        /// <summary>v0.1.17: scrolling yourself, the item under the still pointer is highlighted in both views; one wheel notch used to be "jumped too far".</summary>
         private static void TestScrollWarningLifetime()
         {
             var gap = new ScrollGapNotice();
@@ -315,6 +314,7 @@ namespace NoCap
                 "scrolling side content: the live preview also shows recovered right-side pixels");
         }
 
+        /// <summary>v0.1.17: scrolling yourself, the item under the still pointer is highlighted in both views; one wheel notch used to be "jumped too far".</summary>
         private static void TestScrollHoverUnderPointer()
         {
             StitchOptions O() => new StitchOptions { IgnoreRight = 24, AppendWithoutOverlap = false };

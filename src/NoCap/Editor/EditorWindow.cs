@@ -235,8 +235,8 @@ namespace NoCap.Editor
             _redactButton = IconButton(EditorIcons.Redact, "Smart redact: hide emails, addresses and serial numbers", null);
             _redactButton.Click += async (s, e) => await SmartRedactAsync();
             items["redact"] = _redactButton;
-            _grabButton = IconButton(EditorIcons.GrabText, "Grab text: copy the text in this image", null);
-            _grabButton.Click += async (s, e) => await GrabTextAsync();
+            _grabButton = IconButton(EditorIcons.GrabText, "Grab text from the selected area, or the whole image if nothing is selected", null);
+            _grabButton.Click += async (s, e) => await GrabCurrentTextAsync();
             items["grabtext"] = _grabButton;
 
             items["undo"] = _undoButton = IconButton(Icons.Undo, "Undo (Ctrl+Z)", Undo);
@@ -1237,12 +1237,25 @@ namespace NoCap.Editor
         }
 
         /// <summary>Recognises the text in the finished image, copies it and (unless confirm is false) shows what was copied.</summary>
-        public async Task<string> GrabTextAsync(bool confirm = true, Rect? area = null)
+        public Task<string> GrabTextAsync(bool confirm = true, Rect? area = null) =>
+            ReadTextAsync(() => area == null ? RenderFinal() : CropPicture(RenderFinal(), area.Value), confirm);
+
+        /// <summary>Toolbar action: prefer a marked area, otherwise keep the existing whole-image behavior.</summary>
+        internal Task<string> GrabCurrentTextAsync(bool confirm = true) =>
+            HasArea ? GrabAreaTextAsync(confirm) : GrabTextAsync(confirm);
+
+        private async Task<string> ReadTextAsync(Func<BitmapSource> picture, bool confirm)
         {
             var grab = EditorExtensions.GrabText;
             if (grab == null) return null;
             string text;
-            try { Flash("Reading text…"); text = await grab(area == null ? RenderFinal() : CropPicture(RenderFinal(), area.Value)); }
+            try
+            {
+                var image = picture();
+                if (image == null) return null;
+                Flash("Reading text…");
+                text = await grab(image);
+            }
             catch (Exception ex) { Log.Error("Grab text failed", ex); if (confirm) NcDialog.Error(this, "Couldn't read the text", "NoCap couldn't recognise text in this image.", ex); return null; }
             if (_closing) return text;
             if (string.IsNullOrWhiteSpace(text))

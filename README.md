@@ -153,6 +153,8 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Ctrl+A | Select the whole picture |
 | Apps key or Shift+F10 | Open the right-click menu |
 
+- **Grab text from an area:** In the editor, use **Select area**, drag over the text, then choose **Grab text** in the Selected area panel or right-click menu. The Grab text toolbar button also uses the selection when present. This copies text without changing the picture; it uses NoCap's existing Windows text recognition.
+
 <details>
 <summary><b>Select area tool</b></summary>
 
