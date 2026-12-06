@@ -52,7 +52,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Mark it up:** arrows, lines, shapes, pen, highlighter, text, callouts, step numbers, stamps, spotlight, magnifier, blur and pixelate, crop and cut out (joined cleanly, or with a torn, wavy or lined seam), borders, drop shadows and torn edges, each with a live preview you can zoom into and pan. Every tool has presets, and you can save your own. **Picture templates** put a finished frame, shadow, backdrop or torn edge on the whole picture in one click, and **tool style sets** switch every drawing tool to one look (Ocean blue, Fine ink, Bold contrast and more). Save your own of both.
 - **Select part of the picture:** mark a rectangle, an ellipse or a freehand outline, then move, copy, cut, clear, duplicate, blur or crop to it.
 - **Hide private details:** Smart redact finds email addresses, IP and MAC addresses, phone and card numbers, keys and tokens and covers them for you to check.
-- **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers.
+- **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers. Right-click a button and pick **Pin** to keep it on the toolbar for good, like Save: a pinned button can't be taken off by mistake and never moves to More when the window is narrow.
 
 ### Record, organize and share
 
