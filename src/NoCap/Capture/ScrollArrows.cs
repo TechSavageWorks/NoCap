@@ -136,24 +136,21 @@ namespace NoCap.Capture
             Hide();
         }
 
-        private void Wheel(int msg, IntPtr wParam, IntPtr lParam)
+        private void Wheel(Arrow arrow, bool horizontal, IntPtr wParam)
         {
+            if (!Showing) return;
             WheelTurned = true;
             Hide();
-            // the turn was meant for the page under the arrow: hand it to the window there now that the arrow is gone
-            // (sending a new turn with SendInput can reach Windows before it has moved on from the arrow, and then
-            // goes nowhere)
+
             int delta = unchecked((short)((long)wParam >> 16));
-            long lp = (long)lParam;
-            var pt = new Native.POINT { X = unchecked((short)(lp & 0xFFFF)), Y = unchecked((short)((lp >> 16) & 0xFFFF)) };
-            IntPtr target = CaptureNative.WindowFromPoint(pt);
-            if (target != IntPtr.Zero && !_arrows.Values.Any(a => a.IsHandleCreated && a.Handle == target) && PostMessage(target, msg, wParam, lParam)) return;
             int notches = delta / 120;
             if (notches == 0) notches = Math.Sign(delta);
-            if (notches != 0) CaptureNative.Wheel(notches, msg == 0x20E);
-        }
+            if (notches == 0) return;
 
-        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+            // Let Windows finish handling the original input and the hide before routing
+            // another wheel event. A posted window message does not update input hit testing.
+            arrow.BeginInvoke((Action)(() => CaptureNative.Wheel(notches, horizontal)));
+        }
 
         /// <summary>One round button.</summary>
         private sealed class Arrow : Form
@@ -211,7 +208,7 @@ namespace NoCap.Capture
                 if (m.Msg == WM_MOUSEWHEEL || m.Msg == WM_MOUSEHWHEEL)
                 {
                     m.Result = IntPtr.Zero;
-                    _owner.Wheel(m.Msg, m.WParam, m.LParam);
+                    _owner.Wheel(this, m.Msg == WM_MOUSEHWHEEL, m.WParam);
                     return;
                 }
                 base.WndProc(ref m);
