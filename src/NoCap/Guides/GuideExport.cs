@@ -20,7 +20,7 @@ namespace NoCap.Guides
     }
 
     /// <summary>
-    /// Writes a guide as a Word document (OOXML written directly, Calibri, Consolas command blocks), a self-contained
+    /// Writes a guide as a PDF (<see cref="GuidePdf"/>), a Word document (OOXML written directly, Calibri, Consolas command blocks), a self-contained
     /// interactive HTML checklist (Slate look, images as data URIs, no outside resources) or Markdown with an images folder.
     /// </summary>
     internal static class GuideExport

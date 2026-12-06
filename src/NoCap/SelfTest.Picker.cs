@@ -80,7 +80,7 @@ namespace NoCap
             catch (Exception ex) { Fail("picking several items: " + ex); }
         }
 
-        // ---------- v0.1.51: the first Esc drops a selection, the next cancels; Esc counts even out of the foreground ----------
+        // ---------- v0.1.54: the first Esc drops a selection, the next cancels; Esc counts even out of the foreground ----------
 
         private static void TestPickerEscape()
         {

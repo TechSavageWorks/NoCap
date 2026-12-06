@@ -502,7 +502,7 @@ namespace NoCap
             bar.Left = -20000; Pump();
             var shot = Render(bar);
             Check(bar.IsVisible && shot.PixelWidth > 150 && bar.SystemAudioOn && !bar.MicrophoneOn, "recorder control bar opens off-screen (" + shot.PixelWidth + " x " + shot.PixelHeight + ")");
-            // Esc on the bar throws the take away and picks the area again (v0.1.51); Cancel still cancels outright
+            // Esc on the bar throws the take away and picks the area again (v0.1.54); Cancel still cancels outright
             int again = 0, cancels = 0;
             bar.PickAgainRequested += () => again++;
             bar.CancelRequested += () => cancels++;

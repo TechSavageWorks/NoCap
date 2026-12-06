@@ -118,6 +118,40 @@ namespace NoCap
             return g;
         }
 
+        /// <summary>Checks a guide PDF without a PDF library: header, cross-reference offsets, pages, pictures and the text it shows.</summary>
+        private static void CheckPdf(string path, string name, Guide g, GuideVariant variant, int pictures)
+        {
+            var bytes = File.ReadAllBytes(path);
+            string raw = Encoding.GetEncoding(28591).GetString(bytes);
+            Check(raw.StartsWith("%PDF-1.4") && raw.TrimEnd().EndsWith("%%EOF"), name + " .pdf starts with a PDF header and ends with %%EOF (" + bytes.Length / 1024 + " KB)");
+            var startxref = Regex.Match(raw, @"startxref\s+(\d+)\s+%%EOF\s*$");
+            bool xrefOk = false;
+            int objects = 0;
+            if (startxref.Success)
+            {
+                int at = int.Parse(startxref.Groups[1].Value);
+                var head = Regex.Match(raw.Substring(at), @"^xref\s+0 (\d+)\s+");
+                if (head.Success)
+                {
+                    objects = int.Parse(head.Groups[1].Value) - 1;
+                    var entries = Regex.Matches(raw.Substring(at + head.Length), @"(\d{10}) (\d{5}) ([nf]) ?\r?\n").Cast<Match>().Take(objects + 1).ToList();
+                    xrefOk = entries.Count == objects + 1 && entries.Skip(1).Select((m, i) => (Offset: int.Parse(m.Groups[1].Value), Number: i + 1))
+                        .All(e => raw.Substring(e.Offset, Math.Min(20, raw.Length - e.Offset)).StartsWith(e.Number + " 0 obj", StringComparison.Ordinal));
+                }
+            }
+            Check(xrefOk && objects > 6, name + " .pdf cross-reference table points at every object (" + objects + ")");
+            int pages = Regex.Matches(raw, @"/Type /Page\b").Count;
+            Check(pages >= 1 && raw.Contains("/Count " + pages + " "), name + " .pdf has " + pages + " pages");
+            Check(Regex.Matches(raw, @"/Subtype /Image").Count == pictures && Regex.Matches(raw, @"/Filter /FlateDecode").Count == pictures, name + " .pdf embeds each picture once, compressed (" + pictures + ")");
+            Check(raw.Contains("/BaseFont /Helvetica ") && raw.Contains("/BaseFont /Courier ") && raw.Contains("/Title (" + g.Title + ")"), name + " .pdf uses the standard fonts and carries the guide's title");
+            string text = string.Concat(Regex.Matches(raw, @"\(((?:\\.|[^\\)])*)\) Tj").Cast<Match>().Select(m => Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1") + "\n"));
+            Check(text.Contains(g.Title) && text.Contains("Step 1. Open System Properties") && text.Contains("sysdm.cpl") && text.Contains("Restart-Computer -Force") && text.Contains("Page 1 of " + pages),
+                name + " .pdf shows the title, numbered steps, commands and page numbers");
+            bool engineer = text.Contains("Get-DnsClientServerAddress") && text.Contains("DHCP option 6") && text.Contains("Move the computer object");
+            Check(variant == GuideVariant.Engineering ? engineer : !text.Contains("Get-DnsClientServerAddress") && !text.Contains("DHCP option 6") && !text.Contains("Move the computer object") && !text.Contains("engineer only"),
+                variant == GuideVariant.Engineering ? "engineering .pdf has engineer-only commands, notes and steps" : "client-facing .pdf leaves out engineer-only commands, notes and steps");
+        }
+
         private static void TestGuideClickPoints()
         {
             var region = new System.Drawing.Rectangle(100, 200, 400, 300);
@@ -186,6 +220,16 @@ namespace NoCap
                 }
                 catch (InvalidDataException ex) { Fail(name + " .docx is a valid zip: " + ex.Message); }
             }
+
+            // ---- PDF (v0.1.50) ----
+            foreach (var (variant, steps, name) in new[] { (GuideVariant.Engineering, eng, "engineering"), (GuideVariant.ClientFacing, cli, "client") })
+            {
+                string path = Path.Combine(work, "guide-" + name + ".pdf");
+                GuidePdf.Write(g, variant, steps, path);
+                CheckPdf(path, name, g, variant, steps.Count(e => e.Png != null));
+            }
+            Check(GuidePdf.PdfString("a (b) \\ é") == "(a \\(b\\) \\\\ \\351)" && GuidePdf.PdfString("日") == "(?)", "PDF text escapes brackets and backslashes, writes accents in WinAnsi and shows other scripts as ?");
+            Check(Math.Abs(GuidePdf.Measure("Hello", "F1", 10) - 22.78) < 0.01 && Math.Abs(GuidePdf.Measure("abc", "F3", 10) - 18) < 0.01, "PDF text is measured with Helvetica and Courier widths");
 
             // ---- HTML checklist ----
             string html = GuideExport.Html(g, GuideVariant.Engineering, eng);
@@ -429,6 +473,9 @@ namespace NoCap
                     string out1 = Path.Combine(WorkDir("guides"), "from-window.docx");
                     w.Export(GuideWindow.ExportFormat.Word, GuideVariant.ClientFacing, out1);
                     Check(new FileInfo(out1).Length > 1000, "exporting from the builder writes the file");
+                    string out2 = Path.Combine(WorkDir("guides"), "from-window.pdf");
+                    w.Export(GuideWindow.ExportFormat.Pdf, GuideVariant.Engineering, out2);
+                    Check(File.Exists(out2) && File.ReadAllText(out2).StartsWith("%PDF-", StringComparison.Ordinal), "exporting a PDF from the builder writes the file");
 
                     GuideSession.SetCollector(w, false);
                     Check(!w.Collecting && GuideSession.Collector == null && !GuideSession.TryTake(r, false), "turning collecting off sends captures the usual way again");
