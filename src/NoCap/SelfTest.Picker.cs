@@ -557,8 +557,7 @@ $f.Add_Shown({
             try
             {
                 // the build machine's own PrtScn opens Windows' Screen Snipping over everything; close it so real clicks reach the overlay
-                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
-                    foreach (var p in Process.GetProcessesByName("ScreenClippingHost")) { try { p.Kill(); Line("  info closed Windows' Screen Snipping, which the build machine's PrtScn opened"); } catch (Exception ex) { Line("  info Screen Snipping not closed: " + ex.Message); } }
+                CloseScreenSnipping();
 
                 // 0.1.10: a right-click flashed the menu and it vanished: WinForms released the mouse after the click, taking it from the menu
                 {
