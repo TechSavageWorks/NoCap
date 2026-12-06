@@ -31,6 +31,9 @@ namespace NoCap.Capture
             public int Columns = 1;
             /// <summary>Esc or the preview's Cancel: nothing is kept (Image and Stitch are null).</summary>
             public bool Cancelled;
+            /// <summary>Cancelled with Esc rather than the preview's Cancel: the caller goes back to picking the area
+            /// (a second Esc there cancels the capture).</summary>
+            public bool PickAgain;
         }
 
         /// <summary>Test hook: called with the live preview once it is on screen.</summary>
@@ -49,7 +52,7 @@ namespace NoCap.Capture
         {
             public ScrollPreview Preview;
             public CaptureToast Toast;
-            public bool Stop, Cancel;
+            public bool Stop, Cancel, ByEsc;
             private bool _escArmed, _enterArmed;
             private readonly System.Windows.Threading.DispatcherTimer _keys;
 
@@ -66,7 +69,7 @@ namespace NoCap.Capture
             public bool Poll()
             {
                 bool esc = CaptureNative.EscapePressed(), enter = CaptureNative.EnterPressed();
-                if (esc && _escArmed) Cancel = true;
+                if (esc && _escArmed && !Cancel) { Cancel = true; ByEsc = true; }
                 if (enter && _enterArmed) Stop = true;
                 if (!esc) _escArmed = true;
                 if (!enter) _enterArmed = true;
@@ -187,8 +190,9 @@ namespace NoCap.Capture
             if (control.Cancel || outcome.Stitch == null)
             {
                 outcome.Cancelled = true;
+                outcome.PickAgain = control.Cancel && control.ByEsc;
                 outcome.Stitch = null;
-                outcome.StopReason = "cancelled";
+                outcome.StopReason = outcome.PickAgain ? "cancelled with Esc" : "cancelled";
                 Log.Info("Scrolling capture (" + (manual ? "manual, " : "") + direction + ") cancelled");
                 return outcome;
             }

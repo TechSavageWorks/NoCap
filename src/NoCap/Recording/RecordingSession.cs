@@ -48,8 +48,15 @@ namespace NoCap.Recording
                     return;
                 }
             }
-            _session = new RecordingSession(_app, kind);
-            _session.Ended += () => { _session = null; StateChanged?.Invoke(); };
+            var session = new RecordingSession(_app, kind);
+            _session = session;
+            _session.Ended += () =>
+            {
+                _session = null;
+                StateChanged?.Invoke();
+                // Esc before or during the recording drops the area and opens the picker again; Esc there cancels
+                if (session.PickAgain) _app.Dispatcher.BeginInvoke(new Action(() => { if (_session == null) Toggle(kind); }));
+            };
             StateChanged?.Invoke();
             _session.Run();
         }
@@ -96,6 +103,17 @@ namespace NoCap.Recording
         public void RequestStop() => _stop.TrySetResult(!_started); // before recording starts, stopping means cancelling
         public void RequestCancel() => _stop.TrySetResult(true);
 
+        /// <summary>Ended with Esc: nothing is kept and the area picker opens again (a second Esc there cancels).</summary>
+        public bool PickAgain { get; private set; }
+
+        private void RequestPickAgain()
+        {
+            if (_finished || _stop.Task.IsCompleted) return;
+            Log.Info("Recording: Esc " + (_started ? "threw the take away" : "stopped the countdown") + "; picking the area again");
+            PickAgain = true;
+            RequestCancel();
+        }
+
         public async void Run()
         {
             var s = _app.Settings;
@@ -127,6 +145,7 @@ namespace NoCap.Recording
                 _bar = new RecorderControlBar(_kind, s.RecordMicrophone, s.RecordSystemAudio, audioPossible);
                 _bar.StopRequested += RequestStop;
                 _bar.CancelRequested += RequestCancel;
+                _bar.PickAgainRequested += RequestPickAgain;
                 _bar.PauseToggled += p => { if (p) _recorder?.Pause(); else _recorder?.Resume(); _border?.SetPaused(p); };
                 _bar.AudioToggled += (mic, on) => { var r = _recorder; if (r != null) Task.Run(() => r.SetAudio(mic, on)); };
                 _bar.Closed += (o, e) => RequestStop();
@@ -135,10 +154,18 @@ namespace NoCap.Recording
 
                 if (s.RecordCountdown)
                 {
+                    // Esc counts wherever the keyboard is (the bar doesn't take the focus): nothing is recorded yet, so it
+                    // can't spoil a take. Once recording, only the bar's own Esc counts: Esc in the app being recorded is
+                    // part of the recording.
+                    var esc = new EscapeWatch();
                     for (int i = 3; i >= 1 && !_stop.Task.IsCompleted; i--)
                     {
                         _bar.ShowCountdown(i);
-                        await Task.WhenAny(Task.Delay(1000), _stop.Task);
+                        for (int t = 0; t < 20 && !_stop.Task.IsCompleted; t++)
+                        {
+                            await Task.WhenAny(Task.Delay(50), _stop.Task);
+                            if (esc.Pressed()) RequestPickAgain();
+                        }
                     }
                 }
                 if (_stop.Task.IsCompleted) return; // cancelled during the countdown
