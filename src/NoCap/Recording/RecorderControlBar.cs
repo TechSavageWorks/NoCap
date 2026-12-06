@@ -33,6 +33,8 @@ namespace NoCap.Recording
         public event Action<bool> PauseToggled;          // true = paused
         public event Action StopRequested;
         public event Action CancelRequested;
+        /// <summary>Esc while the bar has the keyboard: throw this take away and pick the area again.</summary>
+        public event Action PickAgainRequested;
         public event Action<bool, bool> AudioToggled;    // (microphone?, on)
 
         public bool MicrophoneOn => _mic.IsChecked == true;
@@ -95,7 +97,12 @@ namespace NoCap.Recording
             frame.SetResourceReference(Border.BorderBrushProperty, "Nc.Line");
             Content = frame;
 
-            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { CancelRequested?.Invoke(); e.Handled = true; } };
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Escape || e.IsRepeat) return;
+                if (PickAgainRequested != null) PickAgainRequested(); else CancelRequested?.Invoke();
+                e.Handled = true;
+            };
             SourceInitialized += (s, e) =>
             {
                 ThemeManager.ApplyTitleBar(this);

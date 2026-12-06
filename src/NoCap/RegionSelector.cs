@@ -17,7 +17,8 @@ namespace NoCap
     /// element (UI Automation: buttons, panes, a browser's page; desktop icons, files and taskbar buttons on their own;
     /// a shape found in the picture where nothing else answers) or window. The mouse wheel or Tab walks up to the
     /// parent element, Shift+Tab or wheel down back toward the child; Space or W switches to whole windows only. Arrow
-    /// keys nudge the pointer by a pixel (Shift: 10), Enter starts or ends a selection, Esc cancels, right-click (or
+    /// keys nudge the pointer by a pixel (Shift: 10), Enter starts or ends a selection, Esc drops a selection under way (a
+    /// drag, or the areas picked with Ctrl or Shift) and otherwise cancels, right-click (or
     /// the menu key) opens a menu of other captures.
     /// Ctrl or Shift with a click or drag (or <see cref="PickerMode.Multi"/>) collects several items and areas: a second
     /// Ctrl/Shift+click on a picked item drops it again, a plain click or drag adds one more and finishes, Enter finishes,
@@ -71,6 +72,9 @@ namespace NoCap
         private System.Windows.Controls.ContextMenu _menu;
         private Point _menuPoint;                                 // screen point the menu was opened for
         private MouseButtons _menuDismissedBy = MouseButtons.None;
+        private readonly EscapeWatch _esc = new EscapeWatch();   // Esc even when Windows kept the picker out of the foreground
+        private Timer _escTimer;
+        private int _menuSeenAt = Environment.TickCount - 10000;  // the last time the right-click menu was open
 
         private static readonly Color Accent = Color.FromArgb(0x08, 0xB9, 0xF2);
         private static readonly Color LabelBack = Color.FromArgb(235, 0x0d, 0x11, 0x19);
@@ -177,6 +181,9 @@ namespace NoCap
             Activate();
             Native.SetForegroundWindow(Handle);
             if (UseAutomation && Mode != PickerMode.Fixed) _probe = new ElementProbeWorker(OnProbeDone);
+            _escTimer = new Timer { Interval = 30 };
+            _escTimer.Tick += (s, ev) => WatchEscape();
+            _escTimer.Start();
             var p = PointToClient(Cursor.Position);
             UpdateCursor(p, force: true);
             Invalidate();
@@ -257,7 +264,7 @@ namespace NoCap
             }
             switch (e.KeyCode)
             {
-                case Keys.Escape: Cancel(); break;
+                case Keys.Escape: break;   // WatchEscape acts on it: the same press must not count twice
                 case Keys.Apps:
                     if (!_dragging) ShowMenu(_cursor);
                     break;
@@ -383,8 +390,49 @@ namespace NoCap
             Close();
         }
 
+        /// <summary>Esc, read from the keyboard itself: the picker's key events never come when another window kept the
+        /// foreground. The menu handles its own Esc (it only closes the menu), so a press while it's open, or just after
+        /// it closed, is left alone.</summary>
+        private void WatchEscape()
+        {
+            if (IsDisposed || !Visible) return;
+            bool menu = MenuOpen;
+            if (menu) _menuSeenAt = Environment.TickCount;
+            if (!_esc.Pressed()) return;
+            if (menu || unchecked(Environment.TickCount - _menuSeenAt) < 300) return;
+            Escape();
+        }
+
+        /// <summary>The first Esc drops a selection under way (a drag, or areas added with Ctrl or Shift) and keeps picking;
+        /// with nothing selected, Esc cancels the capture.</summary>
+        internal void Escape()
+        {
+            if (IsDisposed) return;
+            if (_dragging)
+            {
+                _dragging = false;
+                Log.Info("Picker: Esc dropped the selection");
+                UpdateCursor(_cursor, force: true);
+                Invalidate();
+                return;
+            }
+            if (_multi.Count > 0)
+            {
+                Log.Info("Picker: Esc dropped " + _multi.Count + " picked area(s)");
+                _multi.Clear();
+                UpdateCursor(_cursor, force: true);
+                Invalidate();
+                return;
+            }
+            Cancel();
+        }
+
+        /// <summary>A selection is under way (Esc would drop it rather than cancel).</summary>
+        internal bool HasSelection => _dragging || _multi.Count > 0;
+
         private void Cancel()
         {
+            _escTimer?.Stop();
             CloseMenu();
             DialogResult = DialogResult.Cancel;
             Close();
@@ -1040,6 +1088,7 @@ namespace NoCap
         internal void TestMove(Point client) => UpdateCursor(client);
         internal void TestWheel(int delta) => WalkChain(delta > 0 ? -1 : 1);
         internal void TestClick(Point client) { BeginDrag(client); EndDrag(client); }
+        internal void TestBeginDrag(Point client) => BeginDrag(client, keepAdd: true);
         /// <summary>A click with Ctrl or Shift held (add: true) or without (add: false), whatever the keyboard says.</summary>
         internal void TestClick(Point client, bool add) { _dragAdd = add; BeginDrag(client, keepAdd: true); EndDrag(client); }
         internal IReadOnlyList<Rectangle> Picked => _multi;
@@ -1069,6 +1118,7 @@ namespace NoCap
             if (disposing)
             {
                 try { CloseMenu(); } catch (InvalidOperationException) { }
+                _escTimer?.Stop(); _escTimer?.Dispose(); _escTimer = null;
                 _probe?.Dispose(); _probe = null;
                 _frozenSurface.Dispose(); _dimSurface.Dispose(); _back.Dispose();
                 _labelFont.Dispose(); _badgeFont.Dispose(); _monoFont.Dispose();

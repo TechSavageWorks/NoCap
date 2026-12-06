@@ -120,7 +120,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 By default you scroll the page yourself with the mouse wheel and NoCap joins the pieces as you go; press Enter when done. To have NoCap scroll for you instead, pick **NoCap scrolls automatically** in **Settings > Capture > Scrolling capture**; it scrolls down, right, or both, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
 
-Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured, Esc or **Cancel** throws it away.
+Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured; **Cancel** throws it away, and Esc throws it away and lets you pick the area again (Esc once more cancels).
 </details>
 
 ### In the editor
@@ -134,7 +134,7 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Keys | What they do |
 | --- | --- |
 | Arrow keys / Shift+arrows | Nudge the region or selection by 1 / 10 pixels |
-| Esc | Cancel a capture, or let go of a selection |
+| Esc | Drop the selection you're making (a drag, Ctrl/Shift-picked areas, a scrolling capture or the recording countdown) and pick again; press Esc again to cancel the capture |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+0 | Fit the picture to the window |
 | Space+drag (or middle button) | Pan around a zoomed picture |
