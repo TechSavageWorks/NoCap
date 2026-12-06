@@ -85,7 +85,7 @@ namespace NoCap
                 customRow,
                 Row("Delayed capture", "Time to open a menu or show a tooltip before the screen is captured. Esc cancels the countdown.", delay),
                 Check("Leave the gaps transparent in multi-area captures", "Only PNG keeps transparency; other formats get white gaps.", S.MultiRegionTransparent, v => S.MultiRegionTransparent = v),
-                Row("Scrolling capture", "By default you scroll the window yourself with the mouse wheel and NoCap joins the pieces as you go. Or NoCap scrolls it for you. Enter finishes and keeps what's captured; Esc cancels. The tray and editor menus also offer the other way, and each way can have its own shortcut.", mode),
+                Row("Scrolling capture", "By default you scroll the window yourself with the mouse wheel and NoCap joins the pieces as you go. Or NoCap scrolls it for you. Enter finishes and keeps what's captured; Esc goes back to picking the area, and Esc again cancels. The tray and editor menus also offer the other way, and each way can have its own shortcut.", mode),
                 Row("Scrolling capture direction", "Down and right (wide pages) needs NoCap to scroll; when you scroll yourself it goes down.", direction),
                 Row("Longest scrolling capture", null, maxLength),
                 Row("Wait after each scroll", "When NoCap scrolls: give slow pages time to draw before each piece is taken.", stepWait),
