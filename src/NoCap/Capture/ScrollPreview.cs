@@ -26,7 +26,7 @@ namespace NoCap.Capture
         private Bitmap _image;
         private int _imageLength, _imageShown;   // scaled rows (or columns) in all, and how many of them are shown
         private bool _horizontal;
-        private string _title = "Scrolling capture", _counter = "Starting…", _hint = "Enter stops · Esc cancels";
+        private string _title = "Scrolling capture", _counter = "Starting…", _hint = "Enter stops · Esc picks again";
         private int _hot;   // 1 = Stop under the pointer, 2 = Cancel
         private int _pressed;
 

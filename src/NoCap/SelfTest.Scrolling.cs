@@ -35,6 +35,7 @@ namespace NoCap
             ScrollPreviewWindow();
             ScrollSettingsHotkeysPage(settings);
             ScrollKeysAndButtons(settings);
+            ScrollArrowsPlacement();
         }
 
         // ---------------- helpers ----------------
@@ -459,6 +460,40 @@ namespace NoCap
             }
         }
 
+        // ---------------- direction arrows ----------------
+
+        private static void ScrollArrowsPlacement()
+        {
+            var screen = new DRect(0, 0, 1920, 1080);
+            var area = new DRect(400, 200, 800, 600);
+            var d = ScrollArrows.Place(area, screen, "Down", 44, 14, true);
+            var r = ScrollArrows.Place(area, screen, "Right", 44, 14, true);
+            var b = ScrollArrows.Place(area, screen, "Both", 44, 14, true);
+            Check(area.Contains(d) && area.Contains(r) && area.Contains(b) && d.Bottom == area.Bottom - 14 && r.Right == area.Right - 14 && Math.Abs(d.X + 22 - 800) <= 1 && Math.Abs(r.Y + 22 - 500) <= 1,
+                "scroll arrows placement: left out of captures, they sit inside the area: down at the bottom centre, right at the right middle (" + d + ", " + r + ", " + b + ")");
+            var od = ScrollArrows.Place(area, screen, "Down", 44, 14, false);
+            var or = ScrollArrows.Place(area, screen, "Right", 44, 14, false);
+            Check(!od.IntersectsWith(area) && !or.IntersectsWith(area) && od.Top == area.Bottom + 14 && or.Left == area.Right + 14,
+                "scroll arrows placement: otherwise just outside the area (" + od + ", " + or + ")");
+            var full = ScrollArrows.Place(screen, screen, "Down", 44, 14, false);
+            Check(screen.Contains(full), "scroll arrows placement: a full-screen area keeps them on the screen (" + full + ")");
+            Check(new AppSettings().ScrollArrows && AppSettings.FromJson("{\"Theme\":\"Dark\"}").ScrollArrows, "scroll arrows: on by default, also for settings from an older version");
+            var wa = new DRect(0, 0, 1920, 1080);
+            var wIn = ScrollWarning.Place(new DRect(400, 200, 800, 600), wa, new System.Drawing.Size(420, 92), 12, true);
+            var wOut = ScrollWarning.Place(new DRect(400, 200, 800, 600), wa, new System.Drawing.Size(420, 92), 12, false);
+            var wTop = ScrollWarning.Place(new DRect(400, 0, 800, 600), wa, new System.Drawing.Size(420, 92), 12, false);
+            var wSmall = ScrollWarning.Place(new DRect(400, 200, 300, 150), wa, new System.Drawing.Size(420, 92), 12, true);
+            Check(new DRect(400, 200, 800, 600).Contains(wIn) && Math.Abs(wIn.X + wIn.Width / 2 - 800) <= 1 && wIn.Top < 200 + 300,
+                "scrolled too far placement: inside the area, centred, in its upper part (" + wIn + ")");
+            Check(wOut.Bottom == 200 - 12 && wTop.Top == 600 + 12, "scrolled too far placement: otherwise just above the area, or below it at the top of the screen (" + wOut + ", " + wTop + ")");
+            Check(new DRect(400, 200, 300, 150).Contains(wSmall), "scrolled too far placement: narrowed to fit a small area (" + wSmall + ")");
+            var s = new AppSettings();
+            Check(s.OffersScrollArrows(CaptureAction.Scrolling) && s.OffersScrollArrows(CaptureAction.ScrollingAuto) && !s.OffersScrollArrows(CaptureAction.ScrollingManual),
+                "scroll arrows: the scrolling capture shortcut and NoCap scrolls offer them; scroll it yourself doesn't");
+            s.ScrollArrows = false;
+            Check(!s.OffersScrollArrows(CaptureAction.Scrolling) && !s.Clone().ScrollArrows, "scroll arrows: turning them off is kept");
+        }
+
         // ---------------- Enter, Esc, Stop and Cancel in a real run ----------------
 
         private static void ScrollKeysAndButtons(AppSettings settings)
@@ -467,7 +502,8 @@ namespace NoCap
             var stack = new StackPanel();
             for (int i = 0; i < 90; i++)
                 stack.Children.Add(new TextBlock { Text = "Row " + i + ": " + new string((char)('a' + i % 26), 4 + i % 30), Margin = new Thickness(12, 4, 12, 4), FontSize = 14 });
-            var sv = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+            // Give the viewport a hit-test surface between labels as well as over the text.
+            var sv = new ScrollViewer { Content = stack, Background = Brushes.White, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -487,24 +523,27 @@ namespace NoCap
                 var area = Native.VisibleBounds(hwnd);
                 CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
 
-                ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what)
+                ScrollArrows arrowsSeen = null;
+                ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000)
                 {
                     sv.ScrollToTop(); ScPumpFor(200);
                     ScUncover(hwnd, area);
                     ScrollPreview seen = null;
+                    arrowsSeen = null;
                     ScrollingCapture.PreviewShown = p => seen = p;
+                    ScrollingCapture.ArrowsShown = a => arrowsSeen = a;
                     try
                     {
-                        var run = ScrollingCapture.RunAsync(area, hwnd, ScSettings(settings, preview), manual);
-                        if (preview) ScPumpUntil(() => run.IsCompleted || (seen != null && seen.ShownFrames >= (manual ? 1 : 2)), 20000);
+                        var run = ScrollingCapture.RunAsync(area, hwnd, ScSettings(settings, preview), manual, arrows);
+                        if (preview) ScPumpUntil(() => run.IsCompleted || (seen != null && seen.ShownFrames >= (manual || waitOne ? 1 : 2)), 20000);
                         else ScPumpFor(3000);
                         if (!run.IsCompleted) during(seen);
-                        if (!ScPumpUntil(() => run.IsCompleted, 30000)) { Check(false, what + ": the capture ended"); ScPress(0x1B); ScPumpUntil(() => run.IsCompleted, 10000); return null; }
+                        if (!ScPumpUntil(() => run.IsCompleted, endMs)) { Check(false, what + ": the capture ended"); ScPress(0x1B); ScPumpUntil(() => run.IsCompleted, 10000); return null; }
                         if (preview) Check(seen != null && seen.IsDisposed, what + ": the preview opened and is closed afterwards");
                         else Check(seen == null, what + ": with the setting off, no preview opens");
                         return run.Result;
                     }
-                    finally { ScrollingCapture.PreviewShown = null; }
+                    finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; }
                 }
 
                 var esc = Run(false, true, p => ScPress(0x1B), "Esc");
@@ -518,6 +557,98 @@ namespace NoCap
                 Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames)");
                 var off = Run(false, false, p => ScPress(0x1B), "no preview");
                 Check(off != null && off.Cancelled, "Esc still cancels with the preview turned off (" + off?.StopReason + ")");
+
+                // v0.1.52: the capture starts with direction arrows; a click scrolls that way to the end by itself
+                DRect downAt = DRect.Empty, rightAt = DRect.Empty; bool excluded = false, goneAfterClick = false;
+                var clicked = Run(false, true, p =>
+                {
+                    if (arrowsSeen == null) return;
+                    downAt = arrowsSeen.BoundsOf("Down"); rightAt = arrowsSeen.BoundsOf("Right"); excluded = arrowsSeen.Excluded;
+                    if (downAt.IsEmpty) return;
+                    ScClick(ScCentre(downAt));
+                    ScPumpUntil(() => !arrowsSeen.Showing, 3000);
+                    goneAfterClick = !arrowsSeen.Showing && arrowsSeen.Chosen == "Down";
+                }, "arrow click", arrows: true, waitOne: true, endMs: 150000);   // NoCap scrolls this test window ~50 px a step, like the settings captures
+                Check(!downAt.IsEmpty && !rightAt.IsEmpty, "scroll arrows: a down and a right arrow show when the capture starts (" + downAt + ", " + rightAt + ")");
+                if (!downAt.IsEmpty)
+                    Check(excluded ? area.Contains(downAt) : !downAt.IntersectsWith(area),
+                        "scroll arrows: inside the area where Windows leaves them out of captures, otherwise outside it (" + (excluded ? "left out" : "not left out") + ", " + downAt + " vs " + area + ")");
+                Check(goneAfterClick, "scroll arrows: clicking the down arrow picks down and the arrows go");
+                Check(clicked != null && !clicked.Cancelled && !clicked.Manual && clicked.Direction == "Down" && clicked.Stitch != null && clicked.Stitch.Height > area.Height * 3 && sv.VerticalOffset >= sv.ScrollableHeight - 1,
+                    "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0") + ")");
+
+                // scrolling with the wheel instead: the arrows go and it's scroll-it-yourself, Enter finishes
+                bool goneAfterWheel = false;
+                var wheeled = Run(false, true, p =>
+                {
+                    var c = ScCentre(new DRect(area.X + 150, area.Y + 40, area.Width - 200, area.Height - 120));
+                    for (int k = 0; k < 4; k++)
+                    {
+                        CaptureNative.SetCursorPos(c.X, c.Y); ScPumpFor(40);
+                        CaptureNative.Wheel(-2, false); ScPumpFor(700);
+                    }
+                    goneAfterWheel = arrowsSeen != null && !arrowsSeen.Showing && arrowsSeen.Chosen == null;
+                    CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
+                    ScPress(0x0D);
+                }, "arrows then wheel", arrows: true, waitOne: true);
+                Check(goneAfterWheel, "scroll arrows: turning the wheel over the page hides them");
+                Check(wheeled != null && !wheeled.Cancelled && wheeled.Manual && wheeled.Stitch != null && wheeled.Stitch.Frames >= 2,
+                    "scroll arrows: and the capture carries on as scroll-it-yourself (" + (wheeled?.Stitch?.Frames ?? 0) + " frames, " + wheeled?.StopReason + ")");
+
+                // the wheel turned over an arrow goes to the page under it
+                bool passedOn = false; string passDetail = "";
+                // Windows sends the wheel to the window under the pointer only with "Scroll inactive windows when I hover
+                // over them" on (the Windows 10 and 11 default); with it off the turn goes to the focused window, and
+                // WPF drops it while the pointer is over another window (the arrow). Then nothing can pass it on.
+                object routing = null;
+                try { routing = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "MouseWheelRouting", null); } catch { }
+                bool underPointer = routing == null || Convert.ToInt32(routing) == 2;
+                var overArrow = Run(false, true, p =>
+                {
+                    if (arrowsSeen == null) return;
+                    var at = arrowsSeen.BoundsOf("Down");
+                    if (at.IsEmpty || !area.Contains(at)) { passedOn = true; Skip("arrows sit outside the area here (Windows can't leave them out of captures)"); ScPress(0x1B); return; }
+                    var c = ScCentre(at);
+                    CaptureNative.SetCursorPos(c.X, c.Y); ScPumpFor(60);
+                    CaptureNative.Wheel(-2, false);
+                    // Windows sends the turn to the arrow, which hides the arrows and passes it on to the page
+                    passedOn = ScPumpUntil(() => sv.VerticalOffset > 0 && !arrowsSeen.Showing, 3000);
+                    passDetail = "page at " + sv.VerticalOffset.ToString("0") + ", arrows " + (arrowsSeen.Showing ? "still up" : "gone") + ", the arrow " + (arrowsSeen.WheelTurned ? "got" : "never got") + " the wheel; target " + Native.ClassName(arrowsSeen.WheelTarget) + " (" + Native.WindowText(arrowsSeen.WheelTarget) + "), posted " + arrowsSeen.WheelPosted;
+                    CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
+                    ScPress(0x1B);
+                }, "wheel over an arrow", arrows: true, waitOne: true);
+                if (underPointer || passedOn) Check(passedOn, "scroll arrows: the wheel turned over an arrow scrolls the page under it and hides the arrows (" + passDetail + ")");
+                else Skip("the wheel over an arrow: this machine sends the wheel to the focused window, not the one under the pointer (MouseWheelRouting " + routing + "; " + passDetail + ")");
+                Check(arrowsSeen == null || !arrowsSeen.Showing, "scroll arrows: gone once the capture ends");
+
+                // scrolling yourself past the end of the last view: a bold banner in the area says to go back, and goes
+                // once a view joins again
+                ScrollWarning warning = null; DRect warnAt = DRect.Empty; bool warnUp = false, warnGone = false;
+                ScrollingCapture.WarningShown = wv => { warning = wv; warnAt = wv.Bounds; };
+                try
+                {
+                    var tooFar = Run(true, true, p =>
+                    {
+                        // a jump well past the view (a flick, a drag of the scrollbar; queued wheel turns can arrive as one
+                        // 48 px step in a WPF page), then back to a place that overlaps what's joined
+                        double view = sv.ViewportHeight;
+                        sv.ScrollToVerticalOffset(view * 1.8);
+                        warnUp = ScPumpUntil(() => warning != null && warning.Visible, 5000);
+                        sv.ScrollToVerticalOffset(view * 0.5);
+                        warnGone = warnUp && ScPumpUntil(() => !warning.Visible, 5000);
+                        CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
+                        ScPress(0x0D);
+                    }, "scrolled too far");
+                    Check(warnUp, "scrolled too far: a warning banner goes up when the view can't join (page at " + sv.VerticalOffset.ToString("0") + ")");
+                    if (warning != null)
+                        Check(warning.Excluded ? area.Contains(warnAt) : !warnAt.IntersectsWith(area),
+                            "scrolled too far: the banner sits in the area where Windows leaves it out of captures, otherwise just outside (" + (warning.Excluded ? "left out" : "not left out") + ", " + warnAt + " vs " + area + ")");
+                    Check(warning != null && warning.Detail.Contains("up"), "scrolled too far: it says to scroll back up");
+                    Check(warnGone, "scrolled too far: scrolling back up until a view joins takes it away");
+                    Check(tooFar != null && !tooFar.Cancelled && tooFar.Stitch != null && tooFar.Stitch.Frames >= 2 && (warning == null || warning.IsDisposed),
+                        "scrolled too far: the capture carries on and finishes, and the banner is closed (" + (tooFar?.Stitch?.Frames ?? 0) + " frames, " + tooFar?.StopReason + ")");
+                }
+                finally { ScrollingCapture.WarningShown = null; }
             }
             finally { ScrollingCapture.PreviewShown = null; w.Close(); }
         }

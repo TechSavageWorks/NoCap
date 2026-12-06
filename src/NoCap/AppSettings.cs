@@ -117,6 +117,7 @@ namespace NoCap
         [DataMember(Order = 124)] public string CaptureBarScreen { get; set; }      // the screen's device name; empty = the main screen
         [DataMember(Order = 125)] public bool CaptureBarKeepOpen { get; set; }      // stays open instead of folding into a tab
         [DataMember(Order = 126)] public int CaptureBarDelay { get; set; }          // seconds before a capture from the bar (0, 3, 5 or 10)
+        [DataMember(Order = 127)] public bool ScrollArrows { get; set; }            // scrolling capture starts with direction arrows (click: NoCap scrolls; wheel: you do)
         // the capture selector's look (Capture/PickerLook.cs, Settings > Capture look)
         [DataMember(Order = 128)] public NoCap.Capture.PickerLook PickerLook { get; set; }          // null: the usual NoCap blue look
         [DataMember(Order = 129)] public List<NoCap.Capture.PickerTheme> PickerThemes { get; set; } // looks the user saved by name
@@ -264,6 +265,7 @@ namespace NoCap
             DimOutsideCaptureArea = true;
             ShowScrollPreview = true;
             ScrollMode = "Mouse";
+            ScrollArrows = true;
             RemoteApps = new List<string>(NoCap.Capture.RemoteKeyHook.DefaultApps);
             EditorPanelWidth = 236;
             EditorRecentHeight = 70;
@@ -313,6 +315,12 @@ namespace NoCap
         /// when you scroll with the mouse wheel and NoCap joins the pieces as you go.
         /// </summary>
         public bool ScrollsItself => string.Equals(ScrollMode, "Auto", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Whether a scrolling capture starts with direction arrows: "Scrolling capture" and "NoCap scrolls" do while
+        /// the setting is on; "scroll it yourself" never does.
+        /// </summary>
+        public bool OffersScrollArrows(CaptureAction a) => ScrollArrows && (a == CaptureAction.Scrolling || a == CaptureAction.ScrollingAuto);
 
         /// <summary>Whether a scrolling capture action is the manual (mouse wheel) kind: the two explicit actions, or the setting.</summary>
         public bool IsManualScroll(CaptureAction a) =>
