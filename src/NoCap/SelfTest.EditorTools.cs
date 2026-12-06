@@ -467,7 +467,7 @@ namespace NoCap
             var target = editor.Tabs[editor.ActiveTab];
             editor.AddTab(Solid(40, 30, Colors.White), null, "Right tab", null);
             var tabMenu = editor.BuildTabMenu(target);
-            Check(NcMenu.Ids(tabMenu).SequenceEqual(new[] { "closetab", "closeother", "closeall", "closeleft", "closeright" }),
+            Check(NcMenu.Ids(tabMenu).SequenceEqual(new[] { "closetab", "closeother", "closeall", "-", "closeleft", "closeright" }),
                 "the editor tab menu offers single, group, and directional close actions");
             Check(!MenusEnabled(editor.BuildTabMenu(editor.Tabs[0]), "closeleft") &&
                   !MenusEnabled(editor.BuildTabMenu(editor.Tabs[editor.Tabs.Count - 1]), "closeright"),
