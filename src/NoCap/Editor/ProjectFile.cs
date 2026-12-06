@@ -30,31 +30,55 @@ namespace NoCap.Editor
             public CaptureInfo Info;
             public string Title;
             public int Version;
+            public string ImageHash;
+            public EditorDocument.State[] Undo = Array.Empty<EditorDocument.State>();
+            public EditorDocument.State[] Redo = Array.Empty<EditorDocument.State>();
         }
 
         public static bool IsProject(string path) => path != null && path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
-        public static void Save(string path, BitmapSource image, IEnumerable<Annotation> items, CaptureInfo info, string title)
+        public static void Save(string path, BitmapSource image, IEnumerable<Annotation> items, CaptureInfo info, string title,
+            IEnumerable<EditorDocument.State> undo = null, IEnumerable<EditorDocument.State> redo = null, string imageHash = null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-            string temp = path + ".partial";
-            using (var fs = File.Create(temp))
-            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".partial";
+            try
             {
-                var enc = new PngBitmapEncoder();
-                enc.Frames.Add(BitmapFrame.Create(image));
-                // BitmapEncoder needs a seekable stream; zip entry streams aren't, so encode in memory first
-                using (var png = new MemoryStream())
+                using (var fs = File.Create(temp))
+                using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
                 {
-                    enc.Save(png);
-                    png.Position = 0;
-                    using (var s = zip.CreateEntry("base.png", CompressionLevel.NoCompression).Open()) png.CopyTo(s);
+                    WriteImage(zip, "base.png", image);
+                    WriteItems(zip, "items.json", items);
+                    WriteJson(zip, "info.json", ToDto(info, title));
+                    if (undo != null || redo != null || imageHash != null)
+                    {
+                        var images = new Dictionary<BitmapSource, string> { [image] = "base.png" };
+                        string[] WriteHistory(string stack, IEnumerable<EditorDocument.State> states)
+                        {
+                            if (states == null) return Array.Empty<string>();
+                            return states.Select((state, i) =>
+                            {
+                                string prefix = stack + "/" + i;
+                                if (!images.TryGetValue(state.Image, out string name))
+                                {
+                                    name = prefix + ".png";
+                                    WriteImage(zip, name, state.Image);
+                                    images.Add(state.Image, name);
+                                }
+                                WriteItems(zip, prefix + ".json", state.Items);
+                                return name;
+                            }).ToArray();
+                        }
+                        WriteJson(zip, "history.json", new HistoryDto
+                        {
+                            ImageHash = imageHash, Undo = WriteHistory("undo", undo), Redo = WriteHistory("redo", redo),
+                        });
+                    }
                 }
-                WriteJson(zip, "items.json", new ItemsDto { Version = Version, Items = items.Select(ToDto).ToList() });
-                WriteJson(zip, "info.json", ToDto(info, title));
+                if (File.Exists(path)) File.Replace(temp, path, null, true);
+                else File.Move(temp, path);
             }
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(temp, path);
+            finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
         public static Data Load(string path)
@@ -62,26 +86,70 @@ namespace NoCap.Editor
             using (var fs = File.OpenRead(path))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
-                var baseEntry = zip.GetEntry("base.png") ?? throw new InvalidDataException("This isn't a NoCap project: base.png is missing.");
-                var itemsDto = ReadJson<ItemsDto>(zip, "items.json") ?? new ItemsDto { Version = Version, Items = new List<ItemDto>() };
-                if (itemsDto.Version > Version) throw new InvalidDataException("This project was made by a newer NoCap (format " + itemsDto.Version + "). Update NoCap to open it.");
-                var infoDto = ReadJson<InfoDto>(zip, "info.json");
-                var data = new Data { Version = itemsDto.Version, Title = infoDto?.Title, Info = FromDto(infoDto) };
-                using (var s = baseEntry.Open())
-                using (var ms = new MemoryStream())
+                var items = ReadJson<ItemsDto>(zip, "items.json");
+                if (items?.Version > Version) throw new InvalidDataException("Update NoCap to open this newer project.");
+                var info = ReadJson<InfoDto>(zip, "info.json");
+                var image = ReadImage(zip, "base.png");
+                var cached = new Dictionary<string, BitmapSource> { ["base.png"] = image };
+                var history = ReadJson<HistoryDto>(zip, "history.json");
+                EditorDocument.State[] ReadHistory(string stack, string[] names)
                 {
-                    s.CopyTo(ms);
-                    ms.Position = 0;
-                    var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                    data.Image = ImageOps.Normalize(dec.Frames[0]);
+                    return (names ?? Array.Empty<string>()).Select((name, i) =>
+                    {
+                        if (!cached.TryGetValue(name, out var bitmap))
+                        {
+                            bitmap = ReadImage(zip, name);
+                            cached.Add(name, bitmap);
+                        }
+                        return new EditorDocument.State { Image = bitmap, Items = ReadItems(ReadJson<ItemsDto>(zip, stack + "/" + i + ".json")) };
+                    }).ToArray();
                 }
-                foreach (var d in itemsDto.Items ?? new List<ItemDto>())
+                return new Data
                 {
-                    var a = FromDto(d);
-                    if (a != null) data.Items.Add(a);
-                }
-                return data;
+                    Image = image, Items = ReadItems(items), Version = items?.Version ?? Version,
+                    Title = info?.Title, Info = FromDto(info), ImageHash = history?.ImageHash,
+                    Undo = ReadHistory("undo", history?.Undo), Redo = ReadHistory("redo", history?.Redo),
+                };
             }
+        }
+
+        private static void WriteImage(ZipArchive zip, string name, BitmapSource image)
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using (var buffer = new MemoryStream())
+            {
+                encoder.Save(buffer);
+                buffer.Position = 0;
+                using (var entry = zip.CreateEntry(name, CompressionLevel.NoCompression).Open()) buffer.CopyTo(entry);
+            }
+        }
+
+        private static BitmapSource ReadImage(ZipArchive zip, string name)
+        {
+            var entry = zip.GetEntry(name) ?? throw new InvalidDataException("Project image is missing: " + name);
+            using (var input = entry.Open())
+            using (var buffer = new MemoryStream())
+            {
+                input.CopyTo(buffer);
+                buffer.Position = 0;
+                var decoder = BitmapDecoder.Create(buffer, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                return ImageOps.Normalize(decoder.Frames[0]);
+            }
+        }
+
+        private static void WriteItems(ZipArchive zip, string name, IEnumerable<Annotation> items) =>
+            WriteJson(zip, name, new ItemsDto { Version = Version, Items = items.Select(ToDto).ToList() });
+
+        private static List<Annotation> ReadItems(ItemsDto items) =>
+            (items?.Items ?? new List<ItemDto>()).Select(FromDto).Where(a => a != null).ToList();
+
+        [DataContract]
+        private sealed class HistoryDto
+        {
+            [DataMember] public string ImageHash;
+            [DataMember] public string[] Undo;
+            [DataMember] public string[] Redo;
         }
 
         /// <summary>Thumbnail of a project's base image for the recent strip (decoded small).</summary>

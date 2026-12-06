@@ -481,6 +481,39 @@ namespace NoCap
             Check(editor.Tabs.Count == 2 && !editor.Tabs.Contains(target), "Close tab closes the menu's target");
             editor.CloseTab(1, ask: false);
 
+            var captures = Path.Combine(WorkDir("editor"), "autosave-captures");
+            Directory.CreateDirectory(captures);
+            var older = Path.Combine(captures, "older.png");
+            var newer = Path.Combine(captures, "newer.png");
+            ImageFiles.Write(Solid(100, 80, Colors.White), older, 90);
+            ImageFiles.Write(Solid(100, 80, Colors.White), newer, 90);
+            File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-2));
+            File.SetLastWriteTimeUtc(newer, DateTime.UtcNow.AddDays(-1));
+            string oldFolder = settings.CaptureFolder;
+            settings.CaptureFolder = captures;
+            try
+            {
+                editor.OpenFile(older);
+                editor.AddAnnotation(new Annotation { Kind = Tool.Line, A = new Point(8, 8), B = new Point(70, 8), Colour = Colors.Red, Stroke = 4 });
+                editor.AddAnnotation(new Annotation { Kind = Tool.Line, A = new Point(8, 20), B = new Point(70, 20), Colour = Colors.Blue, Stroke = 4 });
+                editor.Undo();
+                var expected = ReadPixels(editor.RenderFinal());
+                Check(editor.CloseTab(editor.ActiveTab), "closing an edited capture flushes autosave");
+                Check(expected.SequenceEqual(ReadPixels(EditorWindow.LoadImageFile(older))),
+                    "the existing capture file contains the flattened editor changes");
+                Check(EditorWindow.FindRecent(captures).FirstOrDefault().Path == older, "the edited older capture becomes most recent");
+                var reopened = editor.OpenFile(older);
+                Check(reopened.Items.Count == 1 && reopened.UndoStack.Count == 1 && reopened.RedoStack.Count == 1,
+                    "reopening a capture restores both undo and redo history");
+                editor.Redo();
+                Check(editor.Items.Count == 2, "redo remains usable after reopening");
+                editor.Undo();
+                editor.Undo();
+                Check(editor.Items.Count == 0, "undo can restore the original capture after reopening");
+                editor.CloseTab(editor.ActiveTab, ask: false);
+            }
+            finally { settings.CaptureFolder = oldFolder; }
+
             editor.Show(); Pump();
             bool wasTabs = settings.EditorOpenInTabs;
             try

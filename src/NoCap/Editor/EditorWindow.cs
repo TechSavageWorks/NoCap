@@ -161,6 +161,8 @@ namespace NoCap.Editor
             _scroller.SizeChanged += (s, e) => RefitIfFollowing();
 
             _doc = new EditorDocument { Image = ImageOps.Normalize(image), SavedPath = savedPath, Title = title, Info = info };
+            RestoreCaptureHistory(_doc);
+            Info = _doc.Info;
             _docs.Add(_doc);
             LoadImage();
             SelectTool(Tool.Select); // his rule: Select, move and resize is the tool at open
@@ -571,6 +573,7 @@ namespace NoCap.Editor
             _doc.Dirty = true;
             if (!was) RefreshTabs();
             QueueAutoCopy();
+            QueueCaptureAutoSave();
         }
 
         // ---------- copy after every change ----------
@@ -764,6 +767,7 @@ namespace NoCap.Editor
         public EditorDocument AddTab(BitmapSource image, string savedPath, string title, CaptureInfo info)
         {
             var d = new EditorDocument { Image = ImageOps.Normalize(image), SavedPath = savedPath, Title = title, Info = info };
+            RestoreCaptureHistory(d);
             _docs.Add(d);
             DropUntouchedBlank(d);
             SwitchTo(d);
@@ -808,6 +812,8 @@ namespace NoCap.Editor
             if (index < 0 || index >= _docs.Count) return false;
             var d = _docs[index];
             if (ask && d == _doc) CommitText();
+            if (ask) AutoSaveCapture(d);
+            else _pendingAutoSave.Remove(d);
             if (ask && d.Dirty)
             {
                 if (d != _doc) SwitchTo(d);
@@ -887,14 +893,16 @@ namespace NoCap.Editor
         {
             try
             {
-                var target = settings.EditorOpenInTabs ? FindOpenEditor(null) : null;
+                var existing = Application.Current?.Windows.OfType<EditorWindow>()
+                    .FirstOrDefault(w => !w._closing && w._docs.Any(d => d.IsAt(path)));
+                var target = existing ?? (settings.EditorOpenInTabs ? FindOpenEditor(null) : null);
                 if (target != null) { target.OpenFile(path); target.BringWindowToFront(); return; }
                 EditorWindow w;
                 if (ProjectFile.IsProject(path))
                 {
                     var data = ProjectFile.Load(path);
                     w = new EditorWindow(data.Image, null, data.Title, settings, saveSettings, data.Info);
-                    w._doc.Items = data.Items;
+                    w._doc.RestoreHistory(data);
                     w._doc.ProjectPath = path;
                     if (string.IsNullOrWhiteSpace(w._doc.Title)) w._doc.Title = Path.GetFileNameWithoutExtension(path);
                     w.LoadImage(); w.UpdateTitleAndPath();
@@ -919,6 +927,7 @@ namespace NoCap.Editor
             {
                 var data = ProjectFile.Load(path);
                 var d = new EditorDocument { Image = data.Image, Items = data.Items, ProjectPath = path, Title = string.IsNullOrWhiteSpace(data.Title) ? Path.GetFileNameWithoutExtension(path) : data.Title, Info = data.Info };
+                d.RestoreHistory(data);
                 _docs.Add(d);
                 DropUntouchedBlank(d);
                 SwitchTo(d);
@@ -959,7 +968,7 @@ namespace NoCap.Editor
         // ---------- recent captures ----------
 
         private const int RecentLimit = 24;
-        private static readonly string[] RecentExtensions = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".nocap" };
+        private static readonly string[] RecentExtensions = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".nocap" };
 
         /// <summary>Thumbnails of the newest files in the capture folder, loaded off the UI thread (at most 24, decoded small).</summary>
         private void RefreshRecent(bool force)
@@ -994,7 +1003,6 @@ namespace NoCap.Editor
         internal static List<(string Path, BitmapSource Thumb)> FindRecent(string folder, int decodeHeight = 56)
         {
             var result = new List<(string, BitmapSource)>();
-            if (!Directory.Exists(folder)) return result;
             var files = new List<FileInfo>();
             try
             {
@@ -1013,7 +1021,12 @@ namespace NoCap.Editor
                 }
             }
             catch (Exception ex) { Log.Warn("Recent captures not listed: " + ex.Message); }
-            foreach (var f in files.OrderByDescending(f => f.LastWriteTimeUtc).Take(RecentLimit))
+            var editedExternal = NoCap.Library.LibraryService.Index.Items
+                .Where(i => RecentExtensions.Contains(Path.GetExtension(i.Path).ToLowerInvariant()) &&
+                    File.Exists(CaptureEditHistory.PathFor(i.Path)) && File.Exists(i.Path))
+                .Select(i => new FileInfo(i.Path));
+            foreach (var f in files.Concat(editedExternal).GroupBy(i => i.FullName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First()).OrderByDescending(f => f.LastWriteTimeUtc).Take(RecentLimit))
             {
                 try
                 {
@@ -1119,12 +1132,8 @@ namespace NoCap.Editor
             if (string.IsNullOrEmpty(d.SavedPath) && string.IsNullOrEmpty(d.ProjectPath)) { if (d != _doc) SwitchTo(d); return SaveAs(); }
             try
             {
-                if (!string.IsNullOrEmpty(d.ProjectPath)) ProjectFile.Save(d.ProjectPath, d.Image, d.Items, d.Info, d.Title);
-                if (!string.IsNullOrEmpty(d.SavedPath))
-                {
-                    ImageFiles.Write(RenderDocument(d), d.SavedPath, _settings.JpegQuality);
-                    NotifySaved(d.SavedPath, d.Info);
-                }
+                WriteDocument(d);
+                _pendingAutoSave.Remove(d);
             }
             catch (Exception ex)
             {
@@ -1148,7 +1157,7 @@ namespace NoCap.Editor
         public void SaveProject(string path)
         {
             CommitText();
-            ProjectFile.Save(path, _doc.Image, _doc.Items, _doc.Info, _doc.Title);
+            ProjectFile.Save(path, _doc.Image, _doc.Items, _doc.Info, _doc.Title, _doc.UndoStack, _doc.RedoStack);
             _doc.ProjectPath = path;
             _doc.Dirty = false;
             UpdateTitleAndPath();
@@ -1160,6 +1169,13 @@ namespace NoCap.Editor
         {
             ImageFiles.Write(RenderFinal(), path, _settings.JpegQuality);
             _doc.SavedPath = path;
+            _doc.SavedHash = null;
+            if (CaptureEditHistory.Supports(path))
+            {
+                _doc.SavedHash = CaptureEditHistory.Fingerprint(path);
+                ProjectFile.Save(CaptureEditHistory.PathFor(path), _doc.Image, _doc.Items, _doc.Info, _doc.Title,
+                    _doc.UndoStack, _doc.RedoStack, _doc.SavedHash);
+            }
             _doc.Dirty = false;
             NotifySaved(path, _doc.Info);
             UpdateTitleAndPath();
@@ -1291,6 +1307,7 @@ namespace NoCap.Editor
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             CommitText();
+            FlushCaptureAutoSaves();
             var dirty = _docs.Where(d => d.Dirty).ToList();
             if (dirty.Count > 0)
             {
