@@ -10,8 +10,8 @@ using NoCap.Themes;
 namespace NoCap.Capture
 {
     /// <summary>
-    /// The direction arrows a scrolling capture offers when it starts: round buttons in the picked area (a down arrow at
-    /// the bottom, a right arrow at the right edge, and one pointing down and right when both ways scroll). Clicking one
+    /// The direction arrows a scrolling capture offers when it starts: round buttons in the picked area (up at the top,
+    /// down at the bottom, right at the right edge, and down-right when both axes scroll). Clicking one
     /// asks NoCap to scroll that way by itself to the end; turning the mouse wheel instead (over the page or over an
     /// arrow) hides them, and the capture carries on as scroll-it-yourself. The buttons never take focus, so the page keeps
     /// it, and they are left out of screen captures on Windows 10 2004+; where Windows can't leave them out they sit just
@@ -80,18 +80,18 @@ namespace NoCap.Capture
         }
 
         /// <summary>Shows the arrows for the ways that can scroll.</summary>
-        public void Show(bool down, bool right, bool both)
+        public void Show(bool vertical, bool right, bool both)
         {
             if (Chosen != null || WheelTurned) return;
-            Set("Up", down); Set("Down", down); Set("Right", right); Set("Both", both);
-            Showing = down || right || both;
+            Set("Up", vertical); Set("Down", vertical); Set("Right", right); Set("Both", both);
+            Showing = vertical || right || both;
         }
 
         /// <summary>Changes which arrows show while they're up (once it's known what really scrolls).</summary>
-        public void Offer(bool down, bool right, bool both)
+        public void Offer(bool vertical, bool right, bool both)
         {
             if (!Showing) return;
-            Show(down, right, both);
+            Show(vertical, right, both);
         }
 
         private void Set(string dir, bool on)

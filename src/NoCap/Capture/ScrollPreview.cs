@@ -257,7 +257,7 @@ namespace NoCap.Capture
                                 var t = new Rectangle(box.Right - Px(3), box.Top, Px(3), box.Height);
                                 g.FillRectangle(track, t);
                                 int th = Math.Max(Px(12), t.Height * _imageShown / _imageLength);
-                                g.FillRectangle(thumb, new Rectangle(t.Left, t.Bottom - th, t.Width, th));
+                                g.FillRectangle(thumb, new Rectangle(t.Left, _up ? t.Top : t.Bottom - th, t.Width, th));
                             }
                         }
                     }

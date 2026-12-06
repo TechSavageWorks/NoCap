@@ -523,8 +523,8 @@ namespace NoCap.Capture
         /// (a view part way through a smooth scroll lines up like any other). Enter (or Stop) finishes, Esc (or Cancel) cancels.
         /// "Jumped too far" shows only when views have kept failing to line up for a moment after a real scroll.
         /// </summary>
-        private static string ManualHint(bool horizontal, bool up) =>
-            (horizontal ? "Scroll right yourself" : up ? "Scroll up yourself" : "Scroll up or down yourself") + " · Enter finishes · Esc picks again";
+        private static string ManualHint(bool horizontal, bool up, bool joined = false) =>
+            (horizontal ? "Scroll right yourself" : up ? "Scroll up yourself" : joined ? "Scroll down yourself" : "Scroll up or down yourself") + " · Enter finishes · Esc picks again";
 
         private static async Task<StitchResult> ManualAsync(Rectangle area, string direction, int maxLength, RunControl c, Outcome outcome)
         {
@@ -536,6 +536,7 @@ namespace NoCap.Capture
             int ReversePointer(int row) => row < 0 ? -1 : area.Height - 1 - row;
             stitcher.Add(up ? ReverseRows(initial, area.Width, area.Height) : initial,
                 up ? ReversePointer(initialPointer) : initialPointer);
+            // Use the same overlap rules for both directions until the first vertical join establishes which way the page went.
             ScrollStitcher upward = null;
             if (!up && !horizontal)
             {
@@ -590,7 +591,6 @@ namespace NoCap.Capture
                         up = true;
                         c.Warning?.Dispose();
                         c.Warning = null;
-                        hint = ManualHint(false, true);
                         step = reverseStep;
                     }
                 }
@@ -598,7 +598,11 @@ namespace NoCap.Capture
                 if (!step.Rejected)
                 {
                     // you scrolled: the arrows go, it's scroll-it-yourself from here
-                    if (!joinedAny) c.Arrows?.Hide();
+                    if (!joinedAny)
+                    {
+                        c.Arrows?.Hide();
+                        hint = ManualHint(horizontal, up, joined: true);
+                    }
                     joinedAny = true;
                     upward = null;
                     lastTried = px;
