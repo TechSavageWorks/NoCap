@@ -186,6 +186,34 @@ namespace NoCap
             Check(ReadPixels(source)[0] == secret, "applying a cover leaves the source picture intact");
             cover.Fill = "#30112233";
             Check(ReadPixels(GuideRender.Render(source, step, 1))[0] == unchecked((int)0xFF112233), "custom hidden-area colour is always opaque");
+            // Blur and pixelate: text-like stripes come out opaque, flattened and different from the source.
+            var striped = (int[])pixels.Clone();
+            for (int y = 40; y < 70; y++)
+                for (int x = 40; x < 100; x++) striped[y * width + x] = (x / 2 + y / 3) % 2 == 0 ? unchecked((int)0xFF000000) : unchecked((int)0xFFFFFFFF);
+            var stripes = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, striped, width * 4);
+            foreach (string mode in new[] { GuideBox.Blur, GuideBox.Pixelate })
+            {
+                step.Hidden.Clear();
+                var obscured = g.NewHiddenArea(new Rect(40, 40, 60, 30));
+                obscured.Fill = mode;
+                step.Hidden.Add(obscured);
+                var o = ReadPixels(GuideRender.Render(stripes, step, 1));
+                int Grey(int p) => p & 0xFF;
+                var inside = new List<int>();
+                for (int y = 40; y < 70; y++) for (int x = 40; x < 100; x++) inside.Add(o[y * width + x]);
+                int spread = inside.Max(Grey) - inside.Min(Grey);
+                Check(inside.All(p => (p >> 24 & 0xFF) == 0xFF) && spread < 90 && o[0] == striped[0] && o[39 * width + 40] == background && o[70 * width + 40] == background,
+                    mode + " hides text-like stripes inside the area only (brightness spread " + spread + " of 255)");
+            }
+            // A blur over a solid cover must not bring back the red block the cover hides.
+            step.Hidden.Clear();
+            var solid = g.NewHiddenArea(new Rect(0, 0, 36, 26)); solid.Fill = "#112233";
+            var over = g.NewHiddenArea(new Rect(0, 0, 60, 40)); over.Fill = GuideBox.Blur;
+            step.Hidden.Add(solid); step.Hidden.Add(over);
+            var layered = ReadPixels(GuideRender.Render(source, step, 1));
+            bool leaked = false;
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 60; x++) { int p = layered[y * width + x]; leaked |= (p >> 16 & 0xFF) > (p >> 8 & 0xFF); }
+            Check(!leaked && layered[0] == unchecked((int)0xFF112233), "a blur overlapping a solid cover never shows what the cover hides");
             step.Hidden.Clear();
             step.Hidden.Add(g.NewHiddenArea(new Rect(0, 0, width, height)));
             Check(ReadPixels(GuideRender.Render(source, step, 1)).All(p => p == unchecked((int)0xFF192334)), "covering the entire picture uses an opaque fallback");
