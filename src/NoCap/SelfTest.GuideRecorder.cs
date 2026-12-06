@@ -107,6 +107,11 @@ namespace NoCap
             Check(GuideStepWriter.TitleFor(new List<RecordedAction> { Act(RecordedKind.Click, 0), Act(RecordedKind.Click, 1), Act(RecordedKind.Click, 2, app: "Excel") }) == "Recorded steps in Notepad and Excel"
                 && GuideStepWriter.TitleFor(new List<RecordedAction>()) == "Recorded steps", "a recorded guide is titled from the apps used most");
             Check(GuideStepWriter.KeyName(0x0D) == "Enter" && GuideStepWriter.KeyName(0x74) == "F5" && GuideStepWriter.KeyName(0x22) == "Page Down" && GuideStepWriter.KeyName(0x53) == "S", "key names as people say them");
+            Check(GuideStepWriter.Unnamed(0xFF) && GuideStepWriter.Unnamed(0xAD) && !GuideStepWriter.Unnamed(0x0D) && !GuideStepWriter.Unnamed(0x6B),
+                "vendor and media keys (0xFF) are left out instead of \"Press Key FF\"");
+            steps = GuideStepWriter.Build(new List<RecordedAction> { Act(RecordedKind.Click, 0, "0", ""), Act(RecordedKind.Click, 5, "7", "button") });
+            Check(steps[0].Step.Title == "Click the marked spot" && steps[1].Step.Title == "Click 7",
+                "a bare number from an unnamed part reads \"the marked spot\", a named button keeps it (" + string.Join(" | ", steps.Select(x => x.Step.Title)) + ")");
             Check(GuideRecorder.FriendlyApp("explorer", "Windows Explorer") == "File Explorer" && GuideRecorder.FriendlyApp("notepad", "Notepad") == "Notepad" && GuideRecorder.FriendlyApp("tool", "") == "tool",
                 "apps go by the name people know");
         }
@@ -141,6 +146,7 @@ namespace NoCap
             GuideWindow result = null;
             try
             {
+                CloseScreenSnipping(); win.Activate(); Pump();
                 if (DragCovered(ScreenCentre(save), win, "the test form's Save button")) return;
                 GuideRecordingSession.IncludeOwnWindows = true;
                 GuideRecordingSession.Quiet = true;

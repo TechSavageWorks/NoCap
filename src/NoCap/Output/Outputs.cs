@@ -36,17 +36,65 @@ namespace NoCap.Output
 
             foreach (var a in Registered) EditorExtensions.SendTo.Remove(a);
             Registered.Clear();
-            Add(new SendToAction { Label = PrintLabel, Group = GroupShare, Run = ctx => Safe(ctx, "Couldn't print", "Windows couldn't print the picture. Check the printer is on and try again.", () => Printing.Print(ctx.Image, ctx.Title)) });
-            Add(new SendToAction { Label = EmailLabel, Group = GroupShare, Run = Email });
-            Add(new SendToAction { Label = WordLabel, Group = GroupOffice, IsAvailable = () => LateCom.IsRegistered(Office.WordProgId), Run = Word });
-            Add(new SendToAction { Label = PowerPointLabel, Group = GroupOffice, IsAvailable = () => LateCom.IsRegistered(Office.PowerPointProgId), Run = PowerPoint });
-            Add(new SendToAction { Label = OneNoteLabel, Group = GroupOffice, IsAvailable = () => LateCom.IsRegistered(Office.OneNoteProgId), Run = OneNote });
-            Add(new SendToAction { Label = CopyPathLabel, Group = GroupFile, Run = CopyPath });
-            Add(new SendToAction { Label = OpenFolderLabel, Group = GroupFile, Run = OpenFolder });
-            Add(new SendToAction { Label = CopyFileLabel, Group = GroupFile, Run = CopyAsFile });
+            Add(new SendToAction { Label = PrintLabel, Group = GroupShare, Glyph = nameof(Icons.Printer), Run = ctx => Safe(ctx, "Couldn't print", "Windows couldn't print the picture. Check the printer is on and try again.", () => Printing.Print(ctx.Image, ctx.Title)) });
+            Add(new SendToAction { Label = EmailLabel, Group = GroupShare, Glyph = nameof(Icons.Mail), Image = MailIcon, Run = Email });
+            Add(OfficeAction(WordLabel, Office.WordProgId, Word));
+            Add(OfficeAction(PowerPointLabel, Office.PowerPointProgId, PowerPoint));
+            Add(OfficeAction(OneNoteLabel, Office.OneNoteProgId, OneNote));
+            Add(new SendToAction { Label = CopyPathLabel, Group = GroupFile, Glyph = nameof(Icons.Link), Run = CopyPath });
+            Add(new SendToAction { Label = OpenFolderLabel, Group = GroupFile, Glyph = nameof(Icons.Folder), Run = OpenFolder });
+            Add(new SendToAction { Label = CopyFileLabel, Group = GroupFile, Glyph = nameof(Icons.Copy), Run = CopyAsFile });
             RefreshOpenWith();
 
             ThreadPool.QueueUserWorkItem(_ => CleanTemp(TimeSpan.FromDays(2)));
+        }
+
+        private static SendToAction OfficeAction(string label, string progId, Action<EditorContext> run) => new SendToAction
+        {
+            Label = label, Group = GroupOffice, Glyph = nameof(Icons.Document),
+            IsAvailable = () => LateCom.IsRegistered(progId),
+            Image = () => AppCatalog.Icon(Office.ExePath(progId), 32),
+            Run = run,
+        };
+
+        /// <summary>Outlook's icon when Outlook will send it, else the default mail program's; null falls back to the envelope glyph.</summary>
+        private static System.Windows.Media.ImageSource MailIcon()
+        {
+            string exe = LateCom.IsRegistered(Office.OutlookProgId) ? Office.ExePath(Office.OutlookProgId) : null;
+            return AppCatalog.Icon(exe ?? Office.DefaultMailExe(), 32);
+        }
+
+        private static readonly string[] OfficeProgIds = { Office.WordProgId, Office.PowerPointProgId, Office.OneNoteProgId };
+
+        /// <summary>
+        /// True when an Open with program is an Office app the Office section already lists (same program file, or the
+        /// same name such as "Word" for "Microsoft Word"), so the menu shows it once.
+        /// </summary>
+        internal static bool CoveredByOffice(OpenWithProgram p)
+        {
+            if (p == null) return false;
+            string file = null;
+            try { if (!AppCatalog.IsStoreTarget(p.Path)) file = Path.GetFileName(Environment.ExpandEnvironmentVariables((p.Path ?? "").Trim().Trim('"'))); }
+            catch (ArgumentException) { }
+            string name = Plain(p.Name);
+            var labels = new Dictionary<string, string> { { Office.WordProgId, WordLabel }, { Office.PowerPointProgId, PowerPointLabel }, { Office.OneNoteProgId, OneNoteLabel } };
+            foreach (var progId in OfficeProgIds)
+            {
+                if (!LateCom.IsRegistered(progId)) continue;
+                string exe = Office.ExePath(progId);
+                bool sameFile = !string.IsNullOrEmpty(file) && (string.Equals(file, Office.ExeNames[progId], StringComparison.OrdinalIgnoreCase)
+                    || (exe != null && string.Equals(file, Path.GetFileName(exe), StringComparison.OrdinalIgnoreCase)));
+                if (sameFile || (name.Length > 0 && name == Plain(labels[progId]))) return true;
+            }
+            return false;
+        }
+
+        private static string Plain(string name)
+        {
+            string n = (name ?? "").Trim().ToLowerInvariant();
+            if (n.StartsWith("microsoft ")) n = n.Substring(10).Trim();
+            if (n.StartsWith("office ")) n = n.Substring(7).Trim();
+            return n;
         }
 
         private static void Add(SendToAction a)
@@ -69,7 +117,7 @@ namespace NoCap.Output
                 {
                     Label = program.Name,
                     Group = GroupOpenWith,
-                    IsAvailable = () => AppCatalog.Exists(program.Path),
+                    IsAvailable = () => AppCatalog.Exists(program.Path) && !CoveredByOffice(program), // listed once, under Office
                     Image = () => AppCatalog.Icon(program.Path, 32),
                     Run = ctx => Safe(ctx, "Couldn't open " + program.Name, "NoCap couldn't start " + program.Path + ". Check the program is still installed, or change it in Settings > Send to.",
                         () => OpenWith.Run(program, SavedOrTempFile(ctx))),
