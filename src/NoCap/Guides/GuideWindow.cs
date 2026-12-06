@@ -179,6 +179,10 @@ namespace NoCap.Guides
             captureBtn.Click += (s, e) => CaptureStep();
             captureBtn.IsEnabled = _capture != null;
             actions.Children.Add(captureBtn);
+            var recordBtn = new Button { Content = "Record steps", Margin = new Thickness(8, 0, 0, 0), ToolTip = "Hide this window and record what you do: each click, typing, shortcut and app you open becomes the next step here" };
+            AutomationProperties.SetName(recordBtn, "Record steps into this guide");
+            recordBtn.Click += (s, e) => GuideRecordingSession.Start(this);
+            actions.Children.Add(recordBtn);
             _variant.Items.Add("Engineering version");
             _variant.Items.Add("Client-facing version");
             _variant.Margin = new Thickness(16, 0, 0, 0);
@@ -625,6 +629,18 @@ namespace NoCap.Guides
             int number = Guide.Steps.IndexOf(step) + 1;
             ShowStatus(filled ? "Picture added to step " + number + ", " + StepName(step) : "Step " + number + " added" + (Collecting ? ". New captures are added as steps" : ""));
             return step;
+        }
+
+        /// <summary>Adds steps the guide recorder wrote (pictures copied in, markers in picture pixels) after the last step.</summary>
+        public void AddRecordedSteps(IList<RecordedStep> steps)
+        {
+            if (steps == null || steps.Count == 0) return;
+            int first = Guide.Steps.Count;
+            foreach (var rs in steps) GuideRecordingSession.Attach(Store, Guide, rs);
+            RebuildRows();
+            Select(Guide.Steps[first]);
+            SaveNow();
+            ShowStatus(steps.Count == 1 ? "1 recorded step added as step " + (first + 1) : steps.Count + " recorded steps added as steps " + (first + 1) + " to " + Guide.Steps.Count);
         }
 
         /// <summary>The template step the next capture fills: the first one without a picture after the last one with a picture. Null outside templates.</summary>

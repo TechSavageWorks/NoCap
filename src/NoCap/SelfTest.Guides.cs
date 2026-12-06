@@ -38,6 +38,8 @@ namespace NoCap
                 TestGuideWindows(store, settings);
             }
             finally { GuideHost.Store = oldStore; }
+            Line("  -- guide recorder");
+            TestGuideRecorder(settings); // v0.1.48, SelfTest.GuideRecorder.cs
         }
 
         private static void TestGuideSettingsAndHooks(AppSettings settings)
@@ -219,7 +221,7 @@ namespace NoCap
                 catch (InvalidDataException ex) { Fail(name + " .docx is a valid zip: " + ex.Message); }
             }
 
-            // ---- PDF (v0.1.47) ----
+            // ---- PDF (v0.1.49) ----
             foreach (var (variant, steps, name) in new[] { (GuideVariant.Engineering, eng, "engineering"), (GuideVariant.ClientFacing, cli, "client") })
             {
                 string path = Path.Combine(work, "guide-" + name + ".pdf");

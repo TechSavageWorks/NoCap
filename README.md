@@ -34,7 +34,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
   </tr>
   <tr>
     <td valign="top"><h3>🗂️ Library</h3>Every capture in one searchable place, with the app, page or remote computer it came from.</td>
-    <td valign="top"><h3>📘 Guides</h3>Turn captures into numbered steps and export PDF, Word, HTML or Markdown runbooks.</td>
+    <td valign="top"><h3>📘 Guides</h3>Turn captures into numbered steps, or record a task and let NoCap write the steps. Export PDF, Word, HTML or Markdown runbooks.</td>
     <td valign="top"><h3>🔒 Private and safe</h3>Smart redact hides emails, IPs and keys. Signed builds, and updates only when you say so.</td>
   </tr>
 </table>
@@ -59,7 +59,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 - **Record the screen:** MP4 video with microphone and system sound, or an animated GIF with quality presets (Small, Balanced, Smooth, Best). Trim it, loop it to check the timing, and save a frame as a picture.
 - **Library:** every capture and recording, searchable, with the app, window, web address or remote computer it came from. Captures are named after the remote computer or app, or a pattern you choose.
-- **Guides for runbooks and tutorials:** start a guide from the tray and capture as usual. Each capture becomes the next numbered step with a marker where you clicked. In the editor, the **Guide** button adds the picture you are marking up as the open guide's next step, or starts a new guide with it. Start from one of NoCap's own templates (how-to, IT runbook, software install, bug report, new starter setup, troubleshooting) or one you saved, and each capture fills the next step. Add instructions, command blocks and engineer-only notes, then export a PDF, a Word document, an interactive HTML checklist or Markdown, in an engineering or a client-facing version.
+- **Guides for runbooks and tutorials:** start a guide from the tray and capture as usual. Each capture becomes the next numbered step with a marker where you clicked. In the editor, the **Guide** button adds the picture you are marking up as the open guide's next step, or starts a new guide with it. Start from one of NoCap's own templates (how-to, IT runbook, software install, bug report, new starter setup, troubleshooting) or one you saved, and each capture fills the next step. Or press **Record a guide** and just do the task: every click (with a picture and a marker), what you type (never in password boxes), shortcuts and apps you open or close become written steps. Add instructions, command blocks and engineer-only notes, then export a PDF, a Word document, an interactive HTML checklist or Markdown, in an engineering or a client-facing version.
 - **Save and share your way:** PNG, JPG, BMP, TIFF, GIF, WebP or PDF, or send to print, Outlook, Word, PowerPoint, OneNote or any program you choose. Save a `.nocap` project to keep markup editable.
 - **Always on the clipboard:** every capture is saved under `Pictures\NoCap\yyyy-MM` and copied to the clipboard (you can turn either off). Edits are copied again after every change, so the clipboard always holds the finished picture.
 - **Light, dark or system theme** with a sun and moon toggle.
@@ -111,7 +111,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
 - **Capture bar:** point at the small tab at the top of the screen and the bar opens. Click a capture, or the clock first to wait 3, 5 or 10 seconds. **Recent** shows your latest captures (click one to edit it), and **More** has the other captures, **Dock at**, **Keep it open** and **Hide the capture bar**. Drag it by its dots to another edge or screen. It never takes the focus from the window you're working in, so **Window** captures that window, and it stays out of your captures.
-- **Tray menu:** right-click the NoCap icon for every capture type, Guides, settings and **Exit NoCap**.
+- **Tray menu:** right-click the NoCap icon for every capture type, Guides, Record a guide, settings and **Exit NoCap**.
 
 <details>
 <summary><b>Scrolling capture in detail</b></summary>

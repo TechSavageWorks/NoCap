@@ -36,9 +36,17 @@ namespace NoCap
                 else GuideHost.ShowHome();
             };
             Tray.AddFileItem(item); // library and files group
+            var record = new System.Windows.Forms.ToolStripMenuItem("Record a guide");
+            record.Click += (s, e) =>
+            {
+                if (GuideRecordingSession.Active) { var _ = GuideRecordingSession.FinishAsync(); }
+                else GuideHost.Record();
+            };
+            Tray.AddFileItem(record);
             menu.Opening += (s, e) =>
             {
                 var c = GuideSession.Collector;
+                record.Text = GuideRecordingSession.Active ? "Finish recording the guide" : "Record a guide";
                 item.Text = c != null ? "Guide: " + Trim(c.Guide.DisplayTitle) + " (" + c.Guide.Steps.Count + (c.Guide.Steps.Count == 1 ? " step)" : " steps)") : "Guides";
             };
         }
