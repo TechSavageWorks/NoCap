@@ -23,6 +23,9 @@ namespace NoCap.Editor
         [DataMember(Order = 10)] public double Zoom { get; set; }
         [DataMember(Order = 11)] public double Amount { get; set; }   // spotlight dim / highlight strength in %, 0 = the usual
         [DataMember(Order = 12)] public string Mode { get; set; }     // magnifier: "InPlace"; "" or missing = Callout (v0.1.10 and earlier)
+        [DataMember(Order = 13)] public string Border { get; set; }   // "#RRGGBB", "none", or ""/missing = the kind's usual (white ring on steps, none elsewhere)
+        [DataMember(Order = 14)] public double BorderWidth { get; set; } // 0 = the usual
+        [DataMember(Order = 15)] public string Line { get; set; }     // border or outline: "Dashed", "Dotted"; ""/missing = solid
         public ExtensionDataObject ExtensionData { get; set; }
 
         public ToolPreset Copy() => (ToolPreset)MemberwiseClone();
@@ -46,7 +49,11 @@ namespace NoCap.Editor
             if (k == Editor.Tool.Magnify && Zoom > 0) a.Zoom = Zoom;
             if (k == Editor.Tool.Magnify) a.Mode = ModeValue;
             if (ToolPresets.UsesAmount(k)) a.Amount = Math.Max(0, Amount);
+            if (Annotation.TakesBorder(k)) { a.BorderColour = Annotation.ParseBorder(k, Border); a.BorderWidth = Math.Max(0, BorderWidth); }
+            if (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) a.BorderLine = LineValue;
         }
+
+        internal LineStyle LineValue => !string.IsNullOrEmpty(Line) && Enum.TryParse(Line, out LineStyle l) ? l : LineStyle.Solid;
 
         /// <summary>The look of an item (or of the tool's current settings) as a preset.</summary>
         internal static ToolPreset From(Annotation a, string name = "")
@@ -65,6 +72,9 @@ namespace NoCap.Editor
                 Zoom = k == Editor.Tool.Magnify ? a.Zoom : 0,
                 Amount = ToolPresets.UsesAmount(k) ? a.Amount : 0,
                 Mode = k == Editor.Tool.Magnify && a.Mode != MagnifyMode.Callout ? a.Mode.ToString() : "",
+                Border = Annotation.TakesBorder(k) ? Annotation.BorderText(k, a.BorderColour) ?? "" : "",
+                BorderWidth = Annotation.TakesBorder(k) && a.HasBorder ? a.BorderWidth : 0,
+                Line = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : "",
             };
         }
 
@@ -76,7 +86,8 @@ namespace NoCap.Editor
             var p = From(probe);
             return string.Join("|", p.Tool, (p.Colour ?? "").ToUpperInvariant(), p.Stroke.ToString("0.##", CultureInfo.InvariantCulture), (p.Fill ?? "").ToUpperInvariant(),
                 (p.Font ?? "").ToUpperInvariant(), p.FontSize.ToString("0.##", CultureInfo.InvariantCulture), p.Shadow, p.Shape, p.Zoom.ToString("0.##", CultureInfo.InvariantCulture),
-                p.Amount.ToString("0.##", CultureInfo.InvariantCulture), p.Mode ?? "");
+                p.Amount.ToString("0.##", CultureInfo.InvariantCulture), p.Mode ?? "", (p.Border ?? "").ToUpperInvariant(),
+                p.BorderWidth.ToString("0.##", CultureInfo.InvariantCulture), p.Line ?? "");
         }
     }
 

@@ -156,7 +156,8 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 <summary><b>Effects, borders and the editor layout</b></summary>
 
 - Borders can go on any side, inside or outside, with rounded corners and a gap. Drop shadows can point any way or glow, with colour, softness and a fill behind. Torn edges can be torn, wave, zigzag or fade, with depth and tooth size.
-- Blur, pixelate, spotlight and highlight areas can show an editor-only dashed border so you can see where they are. It's off by default; turn it on in the tool's settings or **Settings > Editor**.
+- Blur, pixelate, highlight, spotlight, text, stamps and step numbers each have their own **Border** in the tool panel: no border or any colour, a width, and solid, dashed or dotted. It is drawn into the saved picture and kept in presets and projects. Rectangles, ellipses, callouts and the magnifier already have an outline, and can make it dashed or dotted.
+- Blur, pixelate, spotlight and highlight areas can also show an editor-only dashed guide so you can see where they are. It's off by default; turn it on in the tool's settings or **Settings > Editor**.
 - The editor follows the window as you resize it, and you can drag the tool sidebar and the recent captures strip to the size you like. **Customize toolbar > Reset to default** puts the toolbar back.
 - Drag pictures in, paste, or use **Open from clipboard**; save back or as another format, or take a new capture from the editor.
 </details>
