@@ -125,6 +125,8 @@ Sidebars, headers and footers that stay put are kept once, and small buttons flo
 
 Pick a tool on the left, choose a preset on the right, draw on the image, then **Save** or **Copy**. Right-click a preset to rename, move or remove it.
 
+Whatever you just drew stays selected, so you can drag it into place, resize it from its handles, change its colour or press Delete straight away, without switching to Select. Drag anywhere else to draw the next one. Turn this off with **Select each item right after you draw it** in **Settings > Editor**.
+
 For a finished look in one click, open **Effects > Picture templates** (or **Templates** in the tool panel) and pick one such as Soft card, Photo print or Torn bottom; it previews on your picture first. **Effects > Tool style sets** gives every drawing tool one matching look at once, and can restyle what is already drawn. Set up a border, shadow or torn edge the way you like and choose **Save these effects as a template** to keep it.
 
 | Keys | What they do |
