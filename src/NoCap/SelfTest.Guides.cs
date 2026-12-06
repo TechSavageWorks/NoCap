@@ -201,7 +201,7 @@ namespace NoCap
                 var inside = new List<int>();
                 for (int y = 40; y < 70; y++) for (int x = 40; x < 100; x++) inside.Add(o[y * width + x]);
                 int spread = inside.Max(Grey) - inside.Min(Grey);
-                Check(inside.All(p => (p >> 24 & 0xFF) == 0xFF) && spread < 90 && o[0] == background && o[39 * width + 40] == background,
+                Check(inside.All(p => (p >> 24 & 0xFF) == 0xFF) && spread < 90 && o[0] == striped[0] && o[39 * width + 40] == background && o[70 * width + 40] == background,
                     mode + " hides text-like stripes inside the area only (brightness spread " + spread + " of 255)");
             }
             step.Hidden.Clear();
