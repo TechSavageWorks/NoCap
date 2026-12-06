@@ -184,6 +184,11 @@ namespace NoCap
                 };
                 library.Show(); library.Activate();
                 Wait(library.Ready);
+                {
+                    // really in front, as when the user works in it: a real click on its title bar
+                    var lb = Native.VisibleBounds(new WindowInteropHelper(library).Handle);
+                    ScClick(new System.Drawing.Point(lb.Left + lb.Width / 2, lb.Top + 10));
+                }
                 Pump(); library.UpdateLayout(); Pump();
                 target.Topmost = false; target.Topmost = true;
                 target.Left = library.Left + library.Width - 400; target.Top = library.Top + 380; target.Height = 240;

@@ -132,6 +132,21 @@ namespace NoCap
             return h == IntPtr.Zero ? "no window" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
         }
 
+        /// <summary>A plain NoCap window at <paramref name="r"/>, brought in front with a real click on it.</summary>
+        private static (Window Window, IntPtr Handle) ScFrontWindow(DRect r)
+        {
+            double dpi = Dpi.Scale;
+            var w = new Window { Title = "NoCap self-test window in front", WindowStyle = WindowStyle.ToolWindow, ShowInTaskbar = false, Topmost = true,
+                                 WindowStartupLocation = WindowStartupLocation.Manual, Left = r.Left / dpi, Top = r.Top / dpi, Width = r.Width / dpi, Height = r.Height / dpi };
+            w.Show();
+            ScPumpFor(150);
+            var h = new WindowInteropHelper(w).Handle;
+            var b = Native.VisibleBounds(h);
+            ScClick(new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+            ScPumpUntil(() => Native.GetForegroundWindow() == h, 1000);
+            return (w, h);
+        }
+
         private static string ScWindowName(IntPtr h) => h == IntPtr.Zero ? "none" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
 
         private static System.Drawing.Point ScCentre(DRect r) => new System.Drawing.Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
@@ -239,10 +254,14 @@ namespace NoCap
         {
             var wa = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea;
             var area = new DRect(wa.Left + 20, wa.Top + 20, Math.Min(400, wa.Width / 3), Math.Min(300, wa.Height / 2));
+            // the hard case first: one of NoCap's own windows is in front, as when the user started the capture from it.
+            // A real click gives NoCap the right to bring windows forward, which is when a preview could steal focus.
+            var front = ScFrontWindow(new DRect(wa.Right - 260, wa.Bottom - 160, 240, 140));
             using (var pv = new ScrollPreview())
             {
                 bool shown = pv.PlaceBeside(area);
                 var before = Native.GetForegroundWindow();
+                Check(before == front.Handle, "live preview: set-up, a NoCap window is in front (" + ScWindowName(before) + ")");
                 pv.Show();
                 ScPumpFor(150);
                 Check(shown && pv.Beside && !pv.Bounds.IntersectsWith(DRect.Inflate(area, 4, 4)), "live preview: opens beside the area, not over it (" + pv.Bounds + " vs " + area + ")");
@@ -278,6 +297,7 @@ namespace NoCap
                 Check(ScPumpUntil(() => pv.CancelRequested, 3000), "live preview: a real click on Cancel asks to cancel");
                 Check(Native.GetForegroundWindow() != pv.Handle, "live preview: clicking it doesn't take focus either");
             }
+            front.Window.Close();
         }
 
         private static System.Windows.Media.Imaging.BitmapSource ScRenderForm(System.Windows.Forms.Form f)
@@ -324,7 +344,13 @@ namespace NoCap
             sw.Height = height;
             sw.Navigate("hotkeys");
             sw.Activate();
-            ScPumpFor(400);
+            ScPumpFor(200);
+            {
+                // really in front, as when the user is working in it: a real click on its title bar
+                var tb = Native.VisibleBounds(new WindowInteropHelper(sw).Handle);
+                ScClick(new System.Drawing.Point(tb.Left + tb.Width / 2, tb.Top + 10));
+            }
+            ScPumpFor(300);
             sw.UpdateLayout();
             IntPtr hwnd = new WindowInteropHelper(sw).Handle;
             var scroller = sw.PageScroller;
