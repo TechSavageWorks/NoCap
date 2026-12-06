@@ -112,7 +112,11 @@ namespace NoCap.Editor
             else if (kinds.Contains(Tool.Spotlight) || kinds.Contains(Tool.Magnify)) ShapeSection(first, kinds.Contains(Tool.Magnify) ? Tool.Magnify : Tool.Spotlight);
             if (kinds.Contains(Tool.Magnify)) { ModeSection(first); ZoomSection(first); }
             if (presetKind != null) AmountSection(first, presetKind.Value);
-            if (kinds.Any(IsEffectArea)) BorderSection();
+            if (kinds.Any(Annotation.TakesBorder)) BorderSection(first, kinds.First(Annotation.TakesBorder));
+            else if (kinds.Any(Annotation.TakesOutlineStyle)) LineStyleSection("Outline style", first);
+            if (kinds.Any(Annotation.TakesGlow)) GlowSection(first);
+            if (kinds.Any(Annotation.TakesFeather)) FeatherSection(first);
+            if (kinds.Any(IsEffectArea)) GuideSection();
             if (kinds.Contains(Tool.Stamp) && !(_selection.Count > 0 && _selection.All(a => a.IsPiece))) StampSection(first);
             if (_tool == Tool.Area && _selection.Count == 0) AreaSection();
             if (_tool == Tool.CutOut) CutOutSection();
@@ -120,6 +124,7 @@ namespace NoCap.Editor
             if (_selection.Count > 0) ArrangeSection();
             // quick styles restyle a mix of kinds at once; a single kind uses its presets above
             if (kinds.Count > 1 && !kinds.All(k => k == Tool.Crop || k == Tool.CutOut || k == Tool.Eyedropper || k == Tool.Area)) StylesSection();
+            TemplatesSection();
             InsertSection();
         }
 
@@ -329,18 +334,183 @@ namespace NoCap.Editor
             ApplyToSelection(a => HasFont(a.Kind), a => { if (family != null) a.Font = family; if (size != null) a.FontPx = size.Value; });
         }
 
-        /// <summary>The editor-only dashed border round effect areas (one setting for all of them, off by default).</summary>
-        private void BorderSection()
+        private static readonly (string Name, string Hex)[] BorderPalette =
         {
-            var c = new CheckBox { Content = "Show border in the editor", IsChecked = _settings.EditorEffectOutlines, Margin = new Thickness(0, 12, 0, 0),
-                ToolTip = "A dashed line round blur, pixelate, spotlight and highlight areas so you can see them. Never saved or copied." };
-            AutomationName(c, "Show border in the editor");
+            ("White", "#FFFFFF"), ("Black", "#212121"), ("Red", "#E53935"), ("Yellow", "#FDD835"), ("Blue", "#1E88E5"), ("Green", "#43A047"), ("Grey", "#90A4AE"),
+        };
+        private static readonly double[] BorderWidths = { 1, 2, 3, 4, 6, 8, 12 };
+
+        /// <summary>A real border drawn into the picture: colour (or none), width and line style. Each tool keeps its own.</summary>
+        private void BorderSection(Annotation first, Tool kind)
+        {
+            var item = first != null && Annotation.TakesBorder(first.Kind) ? first : LookItem(kind);
+            var current = item.BorderColour;
+            var p = Section("Border");
+            p.Children.Add(Swatch(Colors.Transparent, "No border", current.A == 0, () => SetBorder(Colors.Transparent), none: true));
+            foreach (var (name, hex) in BorderPalette)
+            {
+                var c = ImageOps.ParseColour(hex, Colors.White);
+                p.Children.Add(Swatch(c, name + " border", c == current, () => SetBorder(c)));
+            }
+            if (current.A > 0 && !BorderPalette.Any(b => ImageOps.ParseColour(b.Hex, Colors.White) == current))
+                p.Children.Add(Swatch(current, "Current border colour", true, () => SetBorder(current)));
+            if (_colour.A > 0 && _colour != current && !BorderPalette.Any(b => ImageOps.ParseColour(b.Hex, Colors.White) == _colour))
+                p.Children.Add(Swatch(_colour, "Line colour as border", false, () => SetBorder(_colour)));
+            Button more = null;
+            more = new Button { Content = Icons.Make(EditorIcons.Plus), ToolTip = "Any border colour", Padding = new Thickness(3), MinWidth = 28, MinHeight = 28, Margin = new Thickness(0, 0, 2, 2) };
+            AutomationName(more, "More border colours");
+            more.Click += (s, e) =>
+            {
+                if (_settings.EditorSavedColours == null) _settings.EditorSavedColours = new List<string>();
+                ColourPickerPopup.Show(more, current.A > 0 ? current : Colors.White, _settings.EditorSavedColours, () => _saveSettings?.Invoke(), c => { }, c => SetBorder(c));
+            };
+            p.Children.Add(more);
+            if (current.A == 0) return;
+
+            var w = Section("Border width");
+            var combo = new ComboBox { Width = 120 };
+            combo.Items.Add(new ComboBoxItem { Content = "Auto", Tag = 0.0, ToolTip = kind == Tool.Step ? "Grows with the step's size" : "2 px" });
+            foreach (var bw in BorderWidths) combo.Items.Add(new ComboBoxItem { Content = bw + " px", Tag = bw });
+            combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().OrderBy(i => Math.Abs((double)i.Tag - item.BorderWidth)).First();
+            AutomationName(combo, "Border width");
+            combo.SelectionChanged += (s, e) => SetBorderWidth((double)((ComboBoxItem)combo.SelectedItem).Tag);
+            w.Children.Add(combo);
+            LineStyleSection("Border style", first);
+        }
+
+        /// <summary>Solid, dashed or dotted: a border, or the outline a rectangle, ellipse, callout or magnifier draws.</summary>
+        private void LineStyleSection(string title, Annotation first)
+        {
+            var kind = PanelKinds.First(k => Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k));
+            var current = first != null && (Annotation.TakesBorder(first.Kind) || Annotation.TakesOutlineStyle(first.Kind)) ? first.BorderLine : LookItem(kind).BorderLine;
+            var p = Section(title);
+            foreach (LineStyle o in Enum.GetValues(typeof(LineStyle)))
+            {
+                var sample = new System.Windows.Shapes.Line { X1 = 1, Y1 = 7, X2 = 25, Y2 = 7, StrokeThickness = 2.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                sample.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Nc.Text");
+                if (o == LineStyle.Dashed) sample.StrokeDashArray = new DoubleCollection { 3, 2 };
+                else if (o == LineStyle.Dotted) { sample.StrokeDashArray = new DoubleCollection { 0, 2 }; sample.StrokeDashCap = PenLineCap.Round; }
+                var label = new TextBlock { Text = o.ToString(), VerticalAlignment = VerticalAlignment.Center };
+                var content = new StackPanel { Orientation = Orientation.Horizontal };
+                content.Children.Add(sample); content.Children.Add(label);
+                var b = new ToggleButton { Style = (Style)Application.Current.Resources["Nc.Tool"], Content = content, IsChecked = o == current, Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 3, 8, 3) };
+                AutomationName(b, o + " line");
+                var style = o;
+                b.Click += (s, e) => SetBorderLine(style);
+                p.Children.Add(b);
+            }
+        }
+
+        public void SetBorder(Color c)
+        {
+            _border = c;
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesBorder(a.Kind), a => a.BorderColour = c);
+            RefreshPresetHighlight();
+            RefreshProperties();
+        }
+
+        public void SetBorderWidth(double w)
+        {
+            _borderWidth = Math.Max(0, w);
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesBorder(a.Kind), a => a.BorderWidth = _borderWidth);
+            RefreshPresetHighlight();
+        }
+
+        public void SetBorderLine(LineStyle style)
+        {
+            _borderLine = style;
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind), a => a.BorderLine = style);
+            RefreshPresetHighlight();
+            RefreshProperties();
+        }
+
+        internal static readonly double[] FeatherSizes = { 2, 4, 8, 12, 16, 24, 32 };
+
+        /// <summary>Soft edges: lines, arrows, pen, boxes and circles soften into the picture; blur, pixelate and spotlight fade at their edge.</summary>
+        private void FeatherSection(Annotation first)
+        {
+            var current = first != null && Annotation.TakesFeather(first.Kind) ? first.Feather : _feather;
+            var p = Section("Feather edges");
+            var combo = new ComboBox { Width = 120, ToolTip = "Softens the edge into the picture. Off keeps it sharp." };
+            combo.Items.Add(new ComboBoxItem { Content = "Off", Tag = 0.0 });
+            foreach (var f in FeatherSizes) combo.Items.Add(new ComboBoxItem { Content = f + " px", Tag = f });
+            combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().OrderBy(i => Math.Abs((double)i.Tag - current)).First();
+            AutomationName(combo, "Feather edges");
+            combo.SelectionChanged += (s, e) => SetFeather((double)((ComboBoxItem)combo.SelectedItem).Tag);
+            p.Children.Add(combo);
+        }
+
+        public void SetFeather(double px)
+        {
+            _feather = Math.Max(0, px);
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesFeather(a.Kind), a => a.Feather = _feather);
+            RefreshPresetHighlight();
+        }
+
+        internal static readonly (string Name, double Px)[] GlowSizes = { ("Off", 0), ("Small", 8), ("Medium", 16), ("Large", 28) };
+        internal static readonly (string Name, double Percent)[] GlowStrengths = { ("Soft", 45), ("Normal", 75), ("Bright", 100) };
+
+        /// <summary>Neon: the line colour glows round a white-hot core, like a laser or a lightsaber.</summary>
+        private void GlowSection(Annotation first)
+        {
+            var item = first != null && Annotation.TakesGlow(first.Kind) ? first : null;
+            double size = item?.Glow ?? _glow, strength = item?.GlowStrength ?? _glowStrength;
+            var p = Section("Neon glow");
+            foreach (var (name, px) in GlowSizes)
+            {
+                var v = px;
+                p.Children.Add(Choice(name, "Neon glow " + name.ToLowerInvariant(), px == 0 ? size <= 0 : size > 0 && GlowSizes.Where(g => g.Px > 0).OrderBy(g => Math.Abs(g.Px - size)).First().Px == px, () => SetGlow(v)));
+            }
+            if (size <= 0) return;
+            Hint("The line colour is the glow; the middle burns almost white.");
+            var q = Section("Glow strength");
+            if (strength <= 0) strength = 75;
+            foreach (var (name, pc) in GlowStrengths)
+            {
+                var v = pc;
+                q.Children.Add(Choice(name, "Glow strength " + name.ToLowerInvariant(), GlowStrengths.OrderBy(g => Math.Abs(g.Percent - strength)).First().Percent == pc, () => SetGlowStrength(v)));
+            }
+        }
+
+        public void SetGlow(double px)
+        {
+            _glow = Math.Max(0, px);
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesGlow(a.Kind), a => a.Glow = _glow);
+            RefreshPresetHighlight();
+            RefreshProperties();
+        }
+
+        public void SetGlowStrength(double percent)
+        {
+            _glowStrength = Math.Max(0, Math.Min(100, percent));
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesGlow(a.Kind), a => a.GlowStrength = _glowStrength);
+            RefreshPresetHighlight();
+            RefreshProperties();
+        }
+
+        internal const string GuideText = "Show a dashed guide while editing";
+
+        /// <summary>The editor-only dashed guide round effect areas (one setting for all of them, off by default). Never saved or copied.</summary>
+        private void GuideSection()
+        {
+            var c = new CheckBox { Content = new TextBlock { Text = GuideText, TextWrapping = TextWrapping.Wrap }, IsChecked = _settings.EditorEffectOutlines, Margin = new Thickness(0, 12, 0, 0),
+                ToolTip = "A dashed line round blur, pixelate, spotlight and highlight areas so you can see them while you work. Never saved or copied; use Border for a line in the picture." };
+            AutomationName(c, GuideText);
             c.Click += (s, e) => SetEffectBorders(c.IsChecked == true);
             _props.Children.Add(c);
         }
 
         /// <summary>True when the tool panel shows a check box with this text (for tests).</summary>
-        internal bool HasPanelCheck(string text) => _props != null && _props.Children.OfType<CheckBox>().Any(c => c.Content as string == text);
+        internal bool HasPanelCheck(string text) => _props != null && _props.Children.OfType<CheckBox>().Any(c => (c.Content as string ?? (c.Content as TextBlock)?.Text) == text);
+
+        /// <summary>True when the tool panel has a section with this title (for tests).</summary>
+        internal bool HasPanelSection(string title) => _props != null && _props.Children.OfType<TextBlock>().Any(t => t.Text == title);
 
         public void SetEffectBorders(bool on)
         {
@@ -697,9 +867,14 @@ namespace NoCap.Editor
         private void ShowEffectsMenu(UIElement anchor)
         {
             var m = new PopupMenu(anchor);
+            m.Item("Picture templates…", PromptPictureTemplates, EditorIcons.Effects);
+            m.Item("Tool style sets…", PromptStyleSets, EditorIcons.Styles);
+            m.Separator();
             m.Item("Border…", PromptBorder);
             m.Item("Drop shadow…", PromptShadow);
             m.Item("Torn edges…", PromptTorn);
+            m.Separator();
+            m.Item("Save these effects as a template…", () => PromptSavePictureTemplate(null));
             m.Show();
         }
 
@@ -765,9 +940,8 @@ namespace NoCap.Editor
         private void SaveSettings() => _saveSettings?.Invoke();
 
         /// <summary>The finished picture (markup included) scaled to fit the effect dialogs' preview, and the scale used.</summary>
-        private BitmapSource EffectPreviewSource(out double scale)
+        private BitmapSource EffectPreviewSource(BitmapSource full, out double scale)
         {
-            var full = RenderFinal();
             scale = Math.Min(1.0, Math.Min(340.0 / full.PixelWidth, 150.0 / full.PixelHeight));
             if (scale >= 1) return full;
             var small = new TransformedBitmap(full, new ScaleTransform(scale, scale));
@@ -836,14 +1010,16 @@ namespace NoCap.Editor
                 Padding = Num(padding, 0, BorderOptions.MaxPadding, last.Padding),
                 PaddingColour = gapColour.Hex,
             };
-            var small = EffectPreviewSource(out double f);
+            preview.SetPicture(RenderFinal(), (src, f) =>
+            {
+                var o = Read().Copy();
+                o.Width = AtScale(o.Width, f); o.Radius = AtScale(o.Radius, f); o.Padding = AtScale(o.Padding, f);
+                return ImageOps.Border(src, o, _colour);
+            });
             d.Changed += () =>
             {
                 bool outside = place.SelectedIndex != 1;
                 OptionsDialog.ShowRow(padding, outside); OptionsDialog.ShowRow(gapColour, outside);
-                var o = Read().Copy();
-                o.Width = AtScale(o.Width, f); o.Radius = AtScale(o.Radius, f); o.Padding = AtScale(o.Padding, f);
-                preview.Source = ImageOps.Border(small, o, _colour);
             };
             BorderOptions chosen = null;
             d.Validate = () =>
@@ -894,14 +1070,13 @@ namespace NoCap.Editor
                 Radius = Num(radius, 0, ShadowOptions.MaxRadius, last.Radius),
                 Background = back.Hex,
             };
-            var small = EffectPreviewSource(out double f);
-            d.Changed += () =>
+            preview.SetPicture(RenderFinal(), (src, f) =>
             {
-                OptionsDialog.ShowRow(distance, direction.SelectedIndex != (int)ShadowDirection.Glow);
                 var o = Read().Copy();
                 o.Distance = AtScale(o.Distance, f); o.Blur = AtScale(o.Blur, f); o.Radius = AtScale(o.Radius, f);
-                preview.Source = ImageOps.DropShadow(small, o);
-            };
+                return ImageOps.DropShadow(src, o);
+            });
+            d.Changed += () => OptionsDialog.ShowRow(distance, direction.SelectedIndex != (int)ShadowDirection.Glow);
             ShadowOptions chosen = null;
             d.Validate = () =>
             {
@@ -952,15 +1127,17 @@ namespace NoCap.Editor
                 Shadow = shadow.IsChecked == true,
                 Seed = seed,
             };
-            var small = EffectPreviewSource(out double f);
+            preview.SetPicture(RenderFinal(), (src, f) =>
+            {
+                var o = Read().Copy();
+                o.Depth = Math.Max(TornOptions.MinDepth, AtScale(o.Depth, f)); o.Size = Math.Max(TornOptions.MinSize, AtScale(o.Size, f));
+                return o.SideSet == Sides.None && !o.Shadow ? src : ImageOps.TornEdges(src, o);
+            });
             d.Changed += () =>
             {
                 var st = (TearStyle)Math.Max(0, style.SelectedIndex);
                 OptionsDialog.ShowRow(size, st != TearStyle.Fade);
                 shade.Visibility = st == TearStyle.Fade ? Visibility.Collapsed : Visibility.Visible;
-                var o = Read().Copy();
-                o.Depth = Math.Max(TornOptions.MinDepth, AtScale(o.Depth, f)); o.Size = Math.Max(TornOptions.MinSize, AtScale(o.Size, f));
-                preview.Source = o.SideSet == Sides.None && !o.Shadow ? small : ImageOps.TornEdges(small, o);
             };
             TornOptions chosen = null;
             d.Validate = () =>

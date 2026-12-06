@@ -219,7 +219,7 @@ namespace NoCap
                 catch (InvalidDataException ex) { Fail(name + " .docx is a valid zip: " + ex.Message); }
             }
 
-            // ---- PDF (v0.1.33) ----
+            // ---- PDF (v0.1.43) ----
             foreach (var (variant, steps, name) in new[] { (GuideVariant.Engineering, eng, "engineering"), (GuideVariant.ClientFacing, cli, "client") })
             {
                 string path = Path.Combine(work, "guide-" + name + ".pdf");

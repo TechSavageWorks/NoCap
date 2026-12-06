@@ -71,6 +71,7 @@ namespace NoCap.Editor
                 StampId = _stampId, StampData = _stampData, Tail = p, Source = p,
             };
             a.Shadow = _shadow && a.SupportsShadow;
+            GiveBorder(a);
             if (kind == Tool.Pen) a.Points = new List<Point> { p };
             return a;
         }

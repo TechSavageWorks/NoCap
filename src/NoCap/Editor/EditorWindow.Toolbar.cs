@@ -48,6 +48,7 @@ namespace NoCap.Editor
             if (_toolbarPanel == null) return;
             if (ToolbarLayout.AddNewButtons(_settings)) _saveSettings?.Invoke(); // a layout from an older version gets the buttons added since
             var (left, right) = ToolbarLayout.Normalize(_settings.EditorToolbarLeft, _settings.EditorToolbarRight);
+            if (ToolbarLayout.CleanPins(_settings, left, right)) _saveSettings?.Invoke();
             foreach (var e in _toolbarItems.Values) if (e.Parent is Panel owner) owner.Children.Remove(e);
             foreach (var old in _toolbarPanel.Children.Cast<UIElement>().Where(c => c != _moreButton).ToList()) _toolbarPanel.Children.Remove(old);
 
@@ -56,7 +57,7 @@ namespace NoCap.Editor
                 var elements = group.Where(_toolbarItems.ContainsKey).Select(id => (UIElement)_toolbarItems[id]).ToArray();
                 if (elements.Length == 0) continue;
                 var g = Group(elements);
-                OverflowPanel.SetPriority(g, group.Max(id => ToolbarLayout.Find(id).Priority));
+                OverflowPanel.SetPriority(g, group.Max(id => ToolbarLayout.PriorityOf(_settings, id)));
                 _toolbarPanel.Children.Add(g);
             }
             for (int i = 0; i < right.Count; i++)
@@ -70,13 +71,13 @@ namespace NoCap.Editor
                     sep.SetResourceReference(Shape.FillProperty, "Nc.Line");
                     e = sep;
                     string next = right.Skip(i + 1).FirstOrDefault(x => x != ToolbarLayout.Divider);
-                    priority = next != null ? Math.Min(ToolbarLayout.Find(next).Priority, int.MaxValue - 1) : 10;
+                    priority = next != null ? Math.Min(ToolbarLayout.PriorityOf(_settings, next), int.MaxValue - 1) : 10;
                 }
                 else
                 {
                     if (!_toolbarItems.TryGetValue(id, out var fe)) continue;
                     e = fe;
-                    priority = ToolbarLayout.Find(id).Priority;
+                    priority = ToolbarLayout.PriorityOf(_settings, id);
                 }
                 OverflowPanel.SetPriority(e, priority);
                 OverflowPanel.SetAlignRight(e, true);
@@ -101,8 +102,16 @@ namespace NoCap.Editor
                 var m = new PopupMenu(anchor);
                 m.Item("Customize toolbar...", OpenToolbarCustomizerVoid, Icons.Gear);
                 string clicked = ToolbarItemAt(e.OriginalSource as DependencyObject);
+                var clickedInfo = clicked == null ? null : ToolbarLayout.Find(clicked);
+                if (clickedInfo != null && clickedInfo.Locked)
+                    m.Item(clickedInfo.Label + " is always on the toolbar", () => { }, PinIcon, enabled: false);
+                else if (clickedInfo != null)
+                {
+                    bool pinned = ToolbarLayout.IsUserPinned(_settings, clicked);
+                    m.Item((pinned ? "Unpin " : "Pin ") + clickedInfo.Label + (pinned ? "" : " to the toolbar"), () => SetToolbarPin(clicked, !pinned), PinIcon);
+                }
                 m.Item("Add divider" + (clicked != null ? " here" : ""), () => OpenToolbarCustomizer().AddDivider(clicked), "M8,2 L8,14 M4.5,8 L2,8 M14,8 L11.5,8");
-                bool custom = _settings.EditorToolbarLeft != null || _settings.EditorToolbarRight != null;
+                bool custom = _settings.EditorToolbarLeft != null || _settings.EditorToolbarRight != null || _settings.EditorToolbarPinned != null;
                 m.Item("Reset toolbar to default", () => ResetToolbar(_settings, _saveSettings), enabled: custom);
                 m.Show();
             };
@@ -121,8 +130,24 @@ namespace NoCap.Editor
             return null;
         }
 
+        /// <summary>A push pin, for Pin to the toolbar.</summary>
+        internal const string PinIcon = "M5.5,2 L10.5,2 M6.5,2 L6.5,6.5 L4,9.5 L12,9.5 L9.5,6.5 L9.5,2 M8,9.5 L8,14.5";
+
+        /// <summary>
+        /// Pins a toolbar button (it can't be taken off and never moves to More) or unpins it, saves, and updates every
+        /// editor and an open customise window. Save is always pinned.
+        /// </summary>
+        internal void SetToolbarPin(string id, bool pinned)
+        {
+            if (!ToolbarLayout.SetPinned(_settings, id, pinned)) return;
+            _saveSettings?.Invoke();
+            ApplyToolbarLayoutEverywhere();
+            foreach (var c in Application.Current.Windows.OfType<ToolbarCustomizer>()) c.Refresh();
+        }
+
         internal static void ResetToolbar(AppSettings settings, Action save)
         {
+            settings.EditorToolbarPinned = null;
             settings.EditorToolbarLeft = null;
             settings.EditorToolbarRight = null;
             settings.EditorToolbarKnown = null;
