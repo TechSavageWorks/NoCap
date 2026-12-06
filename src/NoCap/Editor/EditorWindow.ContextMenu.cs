@@ -425,10 +425,16 @@ namespace NoCap.Editor
 
         private void ShowRecentSelection()
         {
+            // The open tab is the visible selection when there is no explicit batch selection.
+            // Keep it out of _recentSelected so it is never copied, moved or deleted with a batch.
+            var activePath = _doc?.SavedPath ?? _doc?.ProjectPath;
             foreach (var b in RecentButtons)
             {
                 if (!(b.Content is Border ring)) continue;
-                bool on = _recentSelected.Contains(RecentPathOf(b) ?? "");
+                var path = RecentPathOf(b);
+                bool picked = path != null && _recentSelected.Contains(path);
+                bool active = path != null && _recentSelected.Count == 0 && string.Equals(path, activePath, StringComparison.OrdinalIgnoreCase);
+                bool on = picked || active;
                 if (on) { ring.SetResourceReference(Border.BorderBrushProperty, "Nc.AccentText"); ring.SetResourceReference(Border.BackgroundProperty, "Nc.AccentSoft"); }
                 else { ring.BorderBrush = Brushes.Transparent; ring.Background = null; }
                 // a thicker ring and a tick, so a picked thumbnail reads as picked on any picture and with the pointer on it
@@ -436,7 +442,7 @@ namespace NoCap.Editor
                 ring.Padding = new Thickness(on ? 0 : 1);
                 var check = RecentCheckOf(b);
                 if (check != null) check.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-                System.Windows.Automation.AutomationProperties.SetItemStatus(b, on ? "Selected" : "");
+                System.Windows.Automation.AutomationProperties.SetItemStatus(b, picked ? "Selected" : active ? "Open in editor" : "");
             }
         }
 

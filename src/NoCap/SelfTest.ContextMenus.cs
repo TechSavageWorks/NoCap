@@ -402,6 +402,7 @@ namespace NoCap
             Check(send.IsEnabled && send.Items.OfType<MenuItem>().Any(i => (string)i.Tag == "send:" + NoCapApp.GuideSendToLabel), "its Send to submenu lists the editor's Send to destinations");
             Check(new[] { "open", "copy", "folder", "rename", "delete" }.All(id => MenusEnabled(m, id)) && NcMenu.Find(m, "delete").InputGestureText == "Del" && NcMenu.Find(m, "rename").InputGestureText == "F2", "every item is on, with Del and F2 shown");
             MenusRecentFavourites(editor, files);
+            MenusRecentSingleSelection(editor, files);
 
             // mouse wheel: down scrolls right (toward older), up scrolls left, about one thumbnail a notch, never zooms
             double zoom = editor.Zoom, step = editor.RecentStep;
@@ -436,6 +437,43 @@ namespace NoCap
             MenusSendMessage(hwnd, 0x020E, (IntPtr)(120 << 16), MenusLParam(elsewhere));
             MenusSettle(editor);
             Check(Math.Abs(scroller.HorizontalOffset - now) < 0.5 && Math.Abs(editor.Zoom - zoom) < 1e-9, "a tilt elsewhere in the editor leaves the strip and the zoom alone");
+        }
+
+        private static void MenusRecentSingleSelection(EditorWindow editor, List<string> files)
+        {
+            int initialTab = editor.ActiveTab, initialCount = editor.TabCount;
+            string first = files.Last(), second = files[files.Count - 2];
+            Button At(string path) => editor.RecentButtons.FirstOrDefault(b =>
+                string.Equals(EditorWindow.RecentPathOf(b), path, StringComparison.OrdinalIgnoreCase));
+            bool Marked(string path) => At(path)?.Content is Border ring
+                && ring.BorderThickness.Left >= 3
+                && EditorWindow.RecentCheckOf(At(path))?.Visibility == Visibility.Visible;
+            void PlainClick(string path) => At(path)?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, At(path)));
+            try
+            {
+                PlainClick(first);
+                int firstTab = editor.ActiveTab;
+                Check(Marked(first) && !Marked(second) && editor.RecentSelection.Count == 0,
+                    "ordinary Recent click opens one tab with the high-contrast frame but no batch selection");
+                MenusSelectionScreenshots(editor, "recent-single-selection");
+                PlainClick(second);
+                Check(!Marked(first) && Marked(second) && editor.RecentSelection.Count == 0,
+                    "ordinary Recent click moves the selection frame to the other thumbnail");
+                editor.SelectTab(firstTab);
+                Check(Marked(first) && !Marked(second), "the Recent selection frame follows the active editor tab");
+                editor.SelectRecent(second, true, false);
+                Check(!Marked(first) && Marked(second) && editor.RecentSelection.SequenceEqual(new[] { second }),
+                    "an explicit Ctrl pick owns the frame without adding the active file to the batch");
+                editor.ClearRecentSelection();
+                Check(Marked(first) && !Marked(second), "clearing the explicit Recent pick restores the active tab frame");
+            }
+            finally
+            {
+                editor.ClearRecentSelection();
+                while (editor.TabCount > initialCount) editor.CloseTab(editor.TabCount - 1, ask: false);
+                editor.SelectTab(initialTab);
+                Pump();
+            }
         }
 
         /// <summary>Favourites from the recent strip: the menu item and the star in each thumbnail's corner (v0.1.45).</summary>
@@ -601,7 +639,14 @@ namespace NoCap
                 Wait(w.Ready);
                 Pump();
                 Check(w.Results.Count >= files.Count, "the library lists the test captures (" + w.Results.Count + ")");
-                w.Select(w.Results[0], false, false);
+                w.Select(w.Results[1], false, false);
+                w.UpdateLayout();
+                var firstTile = w.TileFor(w.Results[0]);
+                if (firstTile != null) MenusClick(firstTile);
+                Check(firstTile?.SelectedMarkShown == true && firstTile.BorderThickness.Left >= 3 &&
+                    w.TileFor(w.Results[1])?.SelectedMarkShown == false && w.Selection.Count == 1 && w.Selection.Contains(w.Results[0]),
+                    "ordinary Library click shows the same high-contrast frame without Ctrl");
+                MenusSelectionScreenshots(w, "library-single-selection");
                 var m = w.BuildItemMenu();
                 Check(MenusIds(m) == "open,copy,sendto,folder,-,rename,favourite,guide,-,delete", "the library's capture menu has Open in editor, Copy, Send to, Show in folder, Rename, Add to favourites, Add to guide, Delete (" + MenusIds(m) + ")");
                 Check(new[] { "open", "copy", "sendto", "folder", "rename", "favourite", "guide", "delete" }.All(id => MenusEnabled(m, id)), "with one capture selected every item is on");
