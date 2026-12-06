@@ -20,10 +20,10 @@ namespace NoCap
         private static void TestCaptureWidget(AppSettings settings)
         {
             var fresh = new AppSettings();
-            Check(fresh.CaptureWidget && fresh.CaptureWidgetMode == "Picture" && fresh.CaptureWidgetSelection == "Region" && !fresh.CaptureWidgetDelayOn && fresh.CaptureWidgetDelay == 3
-                  && string.IsNullOrEmpty(fresh.CaptureWidgetEffect) && string.IsNullOrEmpty(fresh.CaptureWidgetShare), "the widget opens at start by default: picture of a region, no effect, no share, no delay");
-            var old = AppSettings.FromJson("{\"SchemaVersion\":1}");
-            Check(old.CaptureWidget && old.CaptureWidgetMode == "Picture" && old.CaptureWidgetVideoFormat == "Video", "settings from before the widget get its defaults");
+            Check(fresh.CaptureWidgetMode == "Picture" && fresh.CaptureWidgetSelection == "Region" && !fresh.CaptureWidgetDelayOn && fresh.CaptureWidgetDelay == 3
+                  && string.IsNullOrEmpty(fresh.CaptureWidgetEffect) && string.IsNullOrEmpty(fresh.CaptureWidgetShare), "default capture widget choices: picture of a region, no effect, no share, no delay");
+            var old = AppSettings.FromJson("{\"SchemaVersion\":1,\"CaptureWidget\":true}");
+            Check(old.CaptureWidgetMode == "Picture" && old.CaptureWidgetVideoFormat == "Video", "settings from before the widget get its defaults");
 
             var s = settings.Clone();
             s.CaptureWidgetMode = "Picture"; s.CaptureWidgetSelection = "Region"; s.CaptureWidgetEffect = ""; s.CaptureWidgetShare = ""; s.CaptureWidgetDelayOn = false; s.CaptureWidgetDelay = 3;
@@ -177,16 +177,19 @@ namespace NoCap
             // the app opens and closes it
             var app = Application.Current as NoCapApp;
             if (app == null) { Skip("capture widget in the app: no app"); return; }
-            bool was = app.Settings.CaptureWidget;
+            Check(app.CaptureWidgetWindow == null, "the widget starts closed");
             try
             {
-                app.ShowCaptureWidget(activate: false); Pump();
-                Check(app.CaptureWidgetWindow != null && app.CaptureWidgetWindow.IsVisible, "the app opens the widget");
-                app.SetCaptureWidget(false); Pump();
-                Check(app.CaptureWidgetWindow == null && !app.Settings.CaptureWidget, "switching it off closes it");
-                Check(EditorWindow.OpenCaptureWidget != null, "the editor's Capture menu can open it");
+                if (app.Tray == null) app.ShowCaptureWidget();
+                else app.Tray.CaptureWidgetItem.PerformClick();
+                Pump();
+                var opened = app.CaptureWidgetWindow;
+                Check(opened?.IsVisible == true && opened.Icon != null && ReferenceEquals(opened.Icon, NoCap.Ui.AppIcons.CaptureWidgetIcon),
+                    "opening the widget shows its own window icon");
+                EditorWindow.OpenCaptureWidget?.Invoke(); Pump();
+                Check(opened != null && ReferenceEquals(app.CaptureWidgetWindow, opened), "the editor command brings the same widget forward");
             }
-            finally { app.CaptureWidgetWindow?.Close(); app.Settings.CaptureWidget = was; Pump(); }
+            finally { app.CaptureWidgetWindow?.Close(); Pump(); }
         }
     }
 }

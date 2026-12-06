@@ -17,7 +17,12 @@ namespace NoCap.Ui
         public const string LibraryIconUri = "pack://application:,,,/NoCap;component/Assets/NoCapLibrary.ico";
         public const string LibraryIconFileName = "NoCapLibrary.ico";
 
-        private static ImageSource _icon, _editorIcon, _libraryIcon;
+        private const string CaptureWidgetIconUri = "pack://application:,,,/NoCap;component/Assets/NoCapCaptureWidget.ico";
+        private static ImageSource _icon, _editorIcon, _libraryIcon, _captureWidgetIcon;
+
+        public static ImageSource CaptureWidgetIcon => _captureWidgetIcon ?? (_captureWidgetIcon = Load(CaptureWidgetIconUri));
+
+        public static System.Drawing.Icon CaptureWidgetTrayIcon(int size) => SmallIcon(CaptureWidgetIconUri, size);
         private static string _style = "A";
 
         public static string Normalize(string style) => style == "B" || style == "C" ? style : "A";
