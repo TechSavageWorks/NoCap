@@ -10,7 +10,7 @@
     <RootNamespace>NoCap</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.1.28</Version>
+    <Version>0.1.30</Version>
     <Product>NoCap</Product>
     <AssemblyTitle>NoCap</AssemblyTitle>
     <Description>Free Windows screen capture and annotation tool</Description>

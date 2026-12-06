@@ -141,6 +141,8 @@ namespace NoCap
         [DataMember(Order = 174)] public string EditorAreaShape { get; set; }   // select area: Rectangle, Ellipse or Freeform
         [DataMember(Order = 175)] public string EditorAreaGap { get; set; }     // select area: "Matching" (colour around it) or "Clear"
         [DataMember(Order = 176)] public NoCap.Editor.EffectSettings EditorEffects { get; set; } // last Border, Drop shadow and Torn edges choices (null: defaults)
+        [DataMember(Order = 180)] public List<NoCap.Editor.PictureTemplate> EditorPictureTemplates { get; set; } // the user's own picture templates (shipped ones aren't stored)
+        [DataMember(Order = 181)] public List<NoCap.Editor.StyleSet> EditorStyleSets { get; set; }             // the user's own tool style sets
         // ---- output (200-249) ----
         /// <summary>PDF page: "image" (the capture's size at 96 dpi), "a4" or "letter" (fitted and centred).</summary>
         [DataMember(Order = 200)] public string PdfPageSize { get; set; }

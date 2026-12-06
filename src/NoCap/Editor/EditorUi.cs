@@ -357,6 +357,9 @@ namespace NoCap.Editor
             return field;
         }
 
+        /// <summary>Any element across the whole width of the form (a gallery of templates).</summary>
+        public void AddWide(UIElement element) => _rows.Children.Add(element);
+
         /// <summary>A plain button at the left of the footer (e.g. "Tear again", "Defaults").</summary>
         public Button AddFooterButton(string text, Action click)
         {

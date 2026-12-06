@@ -222,7 +222,7 @@ namespace NoCap.Editor
             items["cutout"] = AddTool(Tool.CutOut, EditorIcons.CutOut, "Cut out a strip (U)");
             Button imageMenu = null, effectsMenu = null;
             items["image"] = imageMenu = MenuButton(EditorIcons.ImageOps, "Image: resize, rotate, flip, trim", () => ShowImageMenu(MenuAnchor(imageMenu)));
-            items["effects"] = effectsMenu = MenuButton(EditorIcons.Effects, "Effects: border, shadow, torn edges", () => ShowEffectsMenu(MenuAnchor(effectsMenu)));
+            items["effects"] = effectsMenu = MenuButton(EditorIcons.Effects, "Effects: border, shadow, torn edges and templates", () => ShowEffectsMenu(MenuAnchor(effectsMenu)));
             items["eyedropper"] = AddTool(Tool.Eyedropper, EditorIcons.Eyedropper, "Pick a colour from the image (I)");
             _redactButton = IconButton(EditorIcons.Redact, "Smart redact: hide emails, addresses and serial numbers", null);
             _redactButton.Click += async (s, e) => await SmartRedactAsync();

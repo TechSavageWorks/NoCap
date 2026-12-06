@@ -49,7 +49,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 ### Edit and mark up
 
 - **NoCap Editor:** opens straight after a capture, at the picture's real size or scaled to fit your screen. Open it on its own from the Start menu, the tray or Settings, or right-click any picture in File Explorer and pick **Edit with NoCap**. Several captures open as tabs.
-- **Mark it up:** arrows, lines, shapes, pen, highlighter, text, callouts, step numbers, stamps, spotlight, magnifier, blur and pixelate, crop and cut out (joined cleanly, or with a torn, wavy or lined seam), borders, drop shadows and torn edges, each with a live preview. Every tool has presets, and you can save your own.
+- **Mark it up:** arrows, lines, shapes, pen, highlighter, text, callouts, step numbers, stamps, spotlight, magnifier, blur and pixelate, crop and cut out (joined cleanly, or with a torn, wavy or lined seam), borders, drop shadows and torn edges, each with a live preview. Every tool has presets, and you can save your own. **Picture templates** put a finished frame, shadow, backdrop or torn edge on the whole picture in one click, and **tool style sets** switch every drawing tool to one look (Ocean blue, Fine ink, Bold contrast and more). Save your own of both.
 - **Select part of the picture:** mark a rectangle, an ellipse or a freehand outline, then move, copy, cut, clear, duplicate, blur or crop to it.
 - **Hide private details:** Smart redact finds email addresses, IP and MAC addresses, phone and card numbers, keys and tokens and covers them for you to check.
 - **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers.
@@ -122,6 +122,8 @@ Sidebars, headers and footers that stay put are kept once, and small buttons flo
 ### In the editor
 
 Pick a tool on the left, choose a preset on the right, draw on the image, then **Save** or **Copy**. Right-click a preset to rename, move or remove it.
+
+For a finished look in one click, open **Effects > Picture templates** (or **Templates** in the tool panel) and pick one such as Soft card, Photo print or Torn bottom; it previews on your picture first. **Effects > Tool style sets** gives every drawing tool one matching look at once, and can restyle what is already drawn. Set up a border, shadow or torn edge the way you like and choose **Save these effects as a template** to keep it.
 
 | Keys | What they do |
 | --- | --- |
