@@ -167,10 +167,10 @@ namespace NoCap
         public bool IsHotkeyAvailable(HotkeyGesture g) => _hotkeys.IsAvailable(g);
         public void SuspendHotkeys() { HotkeysSuspended = true; _hotkeys.UnregisterAll(); }
 
-        public void Capture(CaptureAction action, int delaySeconds = 0)
+        public void Capture(CaptureAction action, int delaySeconds = 0, CaptureExtras extras = null)
         {
             if (ActionHandlers.TryGetValue(action, out var handler)) { handler(); return; }
-            _pipeline.Run(action, delaySeconds);
+            _pipeline.Run(action, delaySeconds, null, extras);
         }
 
         public bool IsCapturing => _pipeline?.IsBusy == true;

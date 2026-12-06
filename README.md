@@ -43,7 +43,9 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 - **Every kind of capture:** region with a magnifier and arrow-key nudge, the last region, a window or control, full screen, a fixed-size region, a delayed capture, several regions at once, or a scrolling capture of a long or wide page. You scroll with the mouse wheel and NoCap joins the pieces, or NoCap scrolls for you.
 - **Point and click:** while you pick a region, pointing at a title bar highlights the whole window and pointing inside highlights just its content. Click once to take it, or turn the mouse wheel to step out to the screen or in to a single panel or button. Hold Ctrl or Shift to pick several icons, buttons or areas in one capture.
-- **Capture bar:** a small tab at the top of the screen opens into a bar of capture buttons when you point at it: region, window, full screen, scrolling, video, GIF, a delay, your recent captures, the editor and the library. Drag it to any edge of any screen, or switch it off in **Settings > Capture**.
+- **Capture widget:** a small window to set up a capture and take it with one big Capture button: picture, video or all-in-one (pick an area, then choose picture, video or GIF), what to capture, an effect such as a border or shadow, where to send it, a delay and your presets.
+- **Capture bar:** a small tab at the top of the screen opens into a bar of capture buttons when you point at it: region, window, full screen, scrolling, video, GIF, a delay, your recent captures, the editor and the library. Drag it to any edge of any screen. **Settings > Capture** shows the bar, the widget, both or neither.
+- **Your look for the selector:** in **Settings > Capture > Capture look**, set the outline's colour, thickness and line (solid, dashed, dotted), handles, the crosshair, the dimming, the size label, the magnifier and the pointer, or pick one of nine themes (High contrast, Neon, Light and more) and save your own.
 - **Hotkeys you choose:** press a combination to record it. NoCap warns when another app already owns it, including Windows 11's Snipping Tool on PrtScn. Hold the region shortcut for a scrolling capture (or another capture you choose). Your shortcuts keep working inside ScreenConnect, Remote Desktop and other remote-access windows.
 - **Grab text:** copy the text out of any part of the screen (Windows 10 and newer).
 
@@ -116,13 +118,14 @@ The region magnifier switches sides near the edges of the monitor under your poi
 - **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in.
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
+- **Capture widget:** pick **Picture**, **Video** or **All-in-one** on the left, set what to capture, an effect and where to share it, flip the switches, then press **Capture** (or **Record**). The widget steps aside while you capture and comes back after. Open it from the tray or the editor's **Capture** menu.
 - **Capture bar:** point at the small tab at the top of the screen and the bar opens. Click a capture, or the clock first to wait 3, 5 or 10 seconds. **Recent** shows your latest captures (click one to edit it), and **More** has the other captures, **Dock at**, **Keep it open** and **Hide the capture bar**. Drag it by its dots to another edge or screen. It never takes the focus from the window you're working in, so **Window** captures that window, and it stays out of your captures.
 - **Tray menu:** right-click the NoCap icon for every capture type, Guides, Record a guide, settings and **Exit NoCap**.
 
 <details>
 <summary><b>Scrolling capture in detail</b></summary>
 
-By default you scroll the page yourself with the mouse wheel and NoCap joins the pieces as you go; press Enter when done. To have NoCap scroll for you instead, pick **NoCap scrolls automatically** in **Settings > Capture > Scrolling capture**; it scrolls down, right, or both, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
+After you pick the area, arrows show inside it. Click the down (or right) arrow and NoCap scrolls that way by itself until the page ends. Or just scroll with the mouse wheel: the arrows go and NoCap joins the pieces as you go; press Enter when done. If you scroll past what's already captured, a red banner in the area tells you to scroll back up a little; it goes once the pieces line up again. Turn the arrows off with **Start with direction arrows** in **Settings > Capture**; then the shortcut starts the way chosen there: you scroll (the default) or **NoCap scrolls automatically**, where it scrolls down, right, or both, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
 
 Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured; **Cancel** throws it away, and Esc throws it away and lets you pick the area again (Esc once more cancels).
 
@@ -185,6 +188,8 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 - **Scrolling the strip:** the mouse wheel scrolls the recent strip sideways (down goes to older captures), as do a tilt wheel and a touchpad swipe.
 
 ## Updates and settings
+
+**Settings > Capture > Capture look** changes how the region selector looks, with a live sample and themes you can save under your own name.
 
 NoCap checks GitHub for a new version a few seconds after it starts and every five minutes while it runs. It never downloads or restarts without you clicking **Download update** and then **Install and restart**, and it checks the download's hash and signature before installing. Your settings are kept. Turn checks off, or check now, in **Settings > App updates**.
 

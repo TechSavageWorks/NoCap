@@ -19,6 +19,7 @@ namespace NoCap
         partial void InitRecording();
         partial void InitGuides();
         partial void InitCaptureBar();
+        partial void InitCaptureWidget();
 
         /// <summary>Called once at startup (and by the self-test) after Settings exists.</summary>
         internal void InitAreas()
@@ -30,6 +31,7 @@ namespace NoCap
             InitRecording();
             InitGuides();
             InitCaptureBar(); // last: its buttons depend on the handlers the other areas register
+            InitCaptureWidget();
         }
     }
 }

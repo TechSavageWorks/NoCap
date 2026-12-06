@@ -17,7 +17,7 @@ namespace NoCap.Capture
         public const string ImageFilter = "Images|*.png;*.jpg;*.jpeg;*.jpe;*.bmp;*.dib;*.gif;*.tif;*.tiff;*.ico;*.jxr;*.wdp;*.webp;*.heic|All files|*.*";
 
         /// <summary>Actions this area captures itself (the pipeline still delays, delivers and saves them).</summary>
-        public static bool Handles(CaptureAction a) => a == CaptureAction.FixedRegion || a == CaptureAction.MultiRegion || a == CaptureAction.Scrolling || a == CaptureAction.ScrollingManual || a == CaptureAction.ScrollingAuto;
+        public static bool Handles(CaptureAction a) => a == CaptureAction.FixedRegion || a == CaptureAction.MultiRegion || a == CaptureAction.Scrolling || a == CaptureAction.ScrollingManual || a == CaptureAction.ScrollingAuto || a == CaptureAction.AllInOne;
 
         /// <summary>The action the pipeline's own switch runs for an action of this area (a delayed region is a region).</summary>
         public static CaptureAction PipelineAction(CaptureAction a) => a == CaptureAction.DelayedRegion ? CaptureAction.Region : a;
@@ -44,9 +44,45 @@ namespace NoCap.Capture
                 }
                 case CaptureAction.Scrolling:   // the mode chosen in Settings: you scroll (the default) or NoCap scrolls
                 case CaptureAction.ScrollingManual:
-                case CaptureAction.ScrollingAuto: return await ScrollAsync(s, s.IsManualScroll(action));
+                case CaptureAction.ScrollingAuto: return await ScrollAsync(s, s.IsManualScroll(action), s.OffersScrollArrows(action));
+                case CaptureAction.AllInOne: return await AllInOneAsync(s);
                 default: return null;
             }
+        }
+
+        /// <summary>All-in-one: shows the choice after the area is picked ("Picture", "Video", "Gif", or null to cancel). Set by the capture widget.</summary>
+        public static Func<Rectangle, Task<string>> ChooseAllInOne { get; set; } = area => AllInOneChooser.AskAsync(area);
+        /// <summary>All-in-one: records the picked area (set by NoCapApp; runs once this capture has finished).</summary>
+        public static Action<NoCap.Recording.RecordingKind, Rectangle> RecordArea { get; set; }
+
+        /// <summary>Pick an area once, then take it as a picture or record it as a video or GIF.</summary>
+        private static async Task<CaptureResult> AllInOneAsync(AppSettings s)
+        {
+            CaptureResult result;
+            Rectangle region;
+            using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb, s.IncludeCursor))
+            using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
+            {
+                picker.AllowMulti = false;
+                picker.Prompt = "All-in-one: pick an area or window, then choose a picture, video or GIF · Esc cancels";
+                if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK || picker.SelectedImage == null) return null;
+                region = picker.SelectedTitle == "Desktop" ? ScreenCapture.MonitorUnderCursor() : picker.SelectedRegion;
+                using (var img = picker.SelectedImage)
+                    result = new CaptureResult { Image = ImageFiles.ToBitmapSource(img), Region = picker.SelectedRegion, Title = picker.SelectedTitle };
+                result.Info = CaptureInfoBuilder.ForWindow(picker.SelectedWindow, picker.SelectedRegion, CaptureAction.Region.ToString(), picker.SelectedTitle);
+            }
+            string choice = ChooseAllInOne == null ? "Picture" : await ChooseAllInOne(region);
+            if (choice == "Picture") { Sound(s); return result; }
+            if (choice == "Video" || choice == "Gif")
+            {
+                var kind = choice == "Gif" ? NoCap.Recording.RecordingKind.Gif : NoCap.Recording.RecordingKind.Video;
+                var record = RecordArea;
+                // after this capture ends (a recording can't start while the pipeline is busy)
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                timer.Tick += (o, e) => { timer.Stop(); record?.Invoke(kind, region); };
+                timer.Start();
+            }
+            return null;
         }
 
         private static CaptureResult Pick(CaptureAction action, AppSettings s, Action<RegionSelector> setup)
@@ -74,7 +110,7 @@ namespace NoCap.Capture
             }
         }
 
-        private static async Task<CaptureResult> ScrollAsync(AppSettings s, bool manual)
+        private static async Task<CaptureResult> ScrollAsync(AppSettings s, bool manual, bool arrows = false)
         {
             Rectangle area; IntPtr window; string title;
             ScrollingCapture.Outcome outcome;
@@ -84,7 +120,8 @@ namespace NoCap.Capture
                 using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
                 {
                     picker.AllowMulti = false;
-                    picker.Prompt = manual ? "Scrolling capture: click what you'll scroll, or drag around it · Esc cancels"
+                    picker.Prompt = arrows ? "Scrolling capture: click what should scroll, or drag around it; then pick a direction or just scroll · Esc cancels"
+                        : manual ? "Scrolling capture: click what you'll scroll, or drag around it · Esc cancels"
                         : "Scrolling capture: click what should scroll, or drag around it · Esc cancels";
                     if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
                     area = picker.SelectedRegion; window = picker.SelectedWindow; title = picker.SelectedTitle;
@@ -92,13 +129,13 @@ namespace NoCap.Capture
                 if (area.Width < 16 || area.Height < 16) return null;
                 CaptureNative.FlushComposition();
                 await Task.Delay(200); // the picker must be gone from the screen before the first frame
-                outcome = await ScrollingCapture.RunAsync(area, window, s, manual);
+                outcome = await ScrollingCapture.RunAsync(area, window, s, manual && !arrows, arrows);
                 if (outcome.PickAgain) { await Task.Delay(150); continue; }   // Esc: pick again (the preview is off the screen first)
                 if (outcome.Cancelled) return null;   // the preview's Cancel
                 break;
             }
             Sound(s);
-            var info = CaptureInfoBuilder.ForWindow(window, area, (manual ? CaptureAction.ScrollingManual : CaptureAction.Scrolling).ToString(), title);
+            var info = CaptureInfoBuilder.ForWindow(window, area, (outcome.Manual ? CaptureAction.ScrollingManual : CaptureAction.Scrolling).ToString(), title);
             return new CaptureResult
             {
                 Image = outcome.Image,

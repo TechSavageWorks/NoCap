@@ -19,6 +19,7 @@ namespace NoCap
             TestOverlayChain();
             TestOverlayOnRealWindow();
             TestOverlayOnOwnEditor(settings);
+            TestPickerLook();   // SelfTest.PickerLook.cs
         }
 
         private static Bitmap Gradient(int w, int h)

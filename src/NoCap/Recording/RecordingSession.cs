@@ -35,7 +35,13 @@ namespace NoCap.Recording
         public bool IsActive => _session != null;
         public event Action StateChanged;
 
-        public void Toggle(RecordingKind kind)
+        public void Toggle(RecordingKind kind) => Start(kind, null);
+
+        /// <summary>
+        /// Starts a recording (or stops the one running). With an area (the capture widget's full screen, or an area
+        /// picked by All-in-one) the picker is skipped.
+        /// </summary>
+        public void Start(RecordingKind kind, System.Drawing.Rectangle? area)
         {
             if (_session != null) { _session.RequestStop(); return; }
             if (_app.IsCapturing) return;
@@ -44,11 +50,11 @@ namespace NoCap.Recording
                 var a = MediaFoundation.Check();
                 if (!a.CanRecordVideo)
                 {
-                    if (ShowVideoUnavailable(a)) Toggle(RecordingKind.Gif);
+                    if (ShowVideoUnavailable(a)) Start(RecordingKind.Gif, area);
                     return;
                 }
             }
-            var session = new RecordingSession(_app, kind);
+            var session = new RecordingSession(_app, kind) { PresetArea = area };
             _session = session;
             _session.Ended += () =>
             {
@@ -100,6 +106,9 @@ namespace NoCap.Recording
 
         public RecordingSession(NoCapApp app, RecordingKind kind) { _app = app; _kind = kind; }
 
+        /// <summary>The area to record, already chosen; null shows the area picker.</summary>
+        public System.Drawing.Rectangle? PresetArea { get; set; }
+
         public void RequestStop() => _stop.TrySetResult(!_started); // before recording starts, stopping means cancelling
         public void RequestCancel() => _stop.TrySetResult(true);
 
@@ -121,7 +130,7 @@ namespace NoCap.Recording
             try
             {
                 await Task.Delay(150); // let the tray menu disappear
-                var area = PickArea(s);
+                var area = PresetArea.HasValue ? RecordingSettings.NormalizeArea(PresetArea.Value, ScreenCapture.VirtualScreen) : PickArea(s);
                 if (area.IsEmpty) return;
 
                 bool gif = _kind == RecordingKind.Gif;

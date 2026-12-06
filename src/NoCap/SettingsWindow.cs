@@ -47,7 +47,14 @@ namespace NoCap
             }
         }
 
-        private readonly ScrollViewer _scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+        // Wheel input should also reach the page when the pointer is in the empty space beside or between its controls.
+        private readonly ScrollViewer _scroller = new ScrollViewer
+        {
+            Background = Brushes.Transparent,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
         private readonly Dictionary<string, ToggleButton> _navButtons = new Dictionary<string, ToggleButton>();
         private readonly Dictionary<string, Func<FrameworkElement>> _pages = new Dictionary<string, Func<FrameworkElement>>();
         private string _page = "general";
@@ -74,6 +81,7 @@ namespace NoCap
 
             _pages["general"] = BuildGeneral;
             _pages["capture"] = BuildCapture;
+            _pages["pickerlook"] = BuildPickerLook;   // capture selector look (Capture/SettingsWindow.PickerLook.cs)
             _pages["output"] = BuildOutputs; // Output area: SettingsWindow.Outputs.cs
             _pages["hotkeys"] = BuildHotkeys;
             _pages["presets"] = BuildPresets;   // capture modes area (Capture/SettingsWindow.CaptureModes.cs)
@@ -244,7 +252,8 @@ namespace NoCap
             if (page == null || !_pages.ContainsKey(page)) page = "general";
             if (_recording) StopRecording(null);
             _page = page;
-            foreach (var kv in _navButtons) kv.Value.IsChecked = kv.Key == page;
+            string selectedNav = page == "pickerlook" ? "capture" : page;
+            foreach (var kv in _navButtons) kv.Value.IsChecked = kv.Key == selectedNav;
             _updateCard = null; _updateInfo = null; _hotkeyStatus.Clear(); _hotkeyBoxes.Clear();
             var content = _pages[page]();
             _scroller.Content = new Border { Padding = new Thickness(28, 22, 28, 28), Child = new StackPanel { Children = { content }, MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left } };
@@ -522,6 +531,7 @@ namespace NoCap
                 Card("File type", Row("Save as", null, format), qualityRow, PdfPageRow(), nameRow),
                 Card("Taking captures",
                     Check("Show the magnifier while picking a region", "A zoomed view with the exact pixel position and size.", S.ShowMagnifier, v => S.ShowMagnifier = v),
+                    PickerLookLink(),
                     Check("Include the mouse pointer", null, S.IncludeCursor, v => S.IncludeCursor = v),
                     Check("Highlight the smallest part under the pointer", "Off: the title bar takes the whole window and a click inside takes the window's content. On: a click takes the button, panel or control under the pointer. Either way the mouse wheel steps between them.", S.PickSmallestPart, v => S.PickSmallestPart = v),
                     Row("Full screen captures", null, null), scope),
