@@ -612,11 +612,12 @@ namespace NoCap
                 {
                     var tooFar = Run(true, true, p =>
                     {
-                        var c = ScCentre(new DRect(area.X + 150, area.Y + 40, area.Width - 200, area.Height - 120));
-                        CaptureNative.SetCursorPos(c.X, c.Y); ScPumpFor(60);
-                        for (int k = 0; k < 14; k++) CaptureNative.Wheel(-1, false);   // ~670 px in one go (nothing pumps in between, so no view in the middle is seen): past the view
+                        // a jump well past the view (a flick, a drag of the scrollbar; queued wheel turns can arrive as one
+                        // 48 px step in a WPF page), then back to a place that overlaps what's joined
+                        double view = sv.ViewportHeight;
+                        sv.ScrollToVerticalOffset(view * 1.8);
                         warnUp = ScPumpUntil(() => warning != null && warning.Visible, 5000);
-                        for (int k = 0; k < 10; k++) CaptureNative.Wheel(1, false);    // back up ~480 px
+                        sv.ScrollToVerticalOffset(view * 0.5);
                         warnGone = warnUp && ScPumpUntil(() => !warning.Visible, 5000);
                         CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
                         ScPress(0x0D);
