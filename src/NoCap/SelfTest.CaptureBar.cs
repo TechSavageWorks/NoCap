@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using NoCap.Capture;
@@ -219,35 +220,30 @@ namespace NoCap
             }
             finally { bar.Close(); Pump(); }
 
-            // the app: Settings > Capture picks the bar, the widget, both or neither, and the tray has an item for it
+            // The capture bar preference doesn't open the capture widget.
             var app = Application.Current as NoCapApp;
             if (app == null) { Skip("capture bar setting: no app"); return; }
-            bool was = app.Settings.CaptureBar, wasWidget = app.Settings.CaptureWidget;
+            bool was = app.Settings.CaptureBar;
             var sw = new SettingsWindow(app) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false };
             try
             {
                 sw.Show(); sw.Navigate("capture"); Pump();
-                var box = FindAll<ComboBox>(sw).FirstOrDefault(c => (c.Tag as string) == "capture-launchers");
-                Check(box != null, "Settings > Capture has a Show choice: both, the bar, the widget or neither");
+                var box = FindAll<CheckBox>(sw).FirstOrDefault(c => AutomationProperties.GetName(c) == "Show the capture bar");
+                Check(box != null, "Settings > Capture has a capture bar switch");
                 if (box != null)
                 {
-                    void Pick(string tag) { box.SelectedItem = box.Items.OfType<ComboBoxItem>().First(i => (string)i.Tag == tag); Pump(); Pump(); }
-                    Pick("Widget");
-                    Check(!app.Settings.CaptureBar && app.CaptureBarWindow == null && app.Settings.CaptureWidget && app.CaptureWidgetWindow != null, "the widget alone: the bar closes and the widget opens");
-                    Pick("Bar");
-                    Check(app.Settings.CaptureBar && app.CaptureBarWindow != null && app.CaptureBarWindow.IsVisible && !app.Settings.CaptureWidget && app.CaptureWidgetWindow == null, "the bar alone: the bar shows and the widget closes");
-                    Pick("Both");
-                    Check(app.CaptureBarWindow != null && app.CaptureWidgetWindow != null, "both: the bar and the widget");
-                    Pick("None");
-                    Check(app.CaptureBarWindow == null && app.CaptureWidgetWindow == null && !app.Settings.CaptureBar && !app.Settings.CaptureWidget, "neither: both closed");
+                    box.IsChecked = false; Pump();
+                    Check(!app.Settings.CaptureBar && app.CaptureBarWindow == null, "turning the bar off closes it");
+                    box.IsChecked = true; Pump();
+                    Check(app.Settings.CaptureBar && app.CaptureBarWindow?.IsVisible == true, "turning the bar on shows it");
+                    Check(app.CaptureWidgetWindow == null, "the bar switch leaves the capture widget closed");
                 }
             }
             finally
             {
                 sw.Close();
-                app.Settings.CaptureBar = false; app.ApplyCaptureBar(); // the rest of the self-test runs without a bar or widget on screen
-                app.CaptureWidgetWindow?.Close();
-                app.Settings.CaptureBar = was; app.Settings.CaptureWidget = wasWidget;
+                app.Settings.CaptureBar = false; app.ApplyCaptureBar();
+                app.Settings.CaptureBar = was;
                 Pump();
             }
         }

@@ -52,6 +52,7 @@
     <Resource Include="..\..\assets\NoCap-C.png" Link="Assets\NoCap-C.png" />
     <Resource Include="..\..\assets\NoCapEditor.ico" Link="Assets\NoCapEditor.ico" />
     <Resource Include="..\..\assets\NoCapEditor.png" Link="Assets\NoCapEditor.png" />
+    <Resource Include="..\..\assets\NoCapCaptureWidget.ico" Link="Assets\NoCapCaptureWidget.ico" />
     <Resource Include="..\..\assets\NoCapLibrary.ico" Link="Assets\NoCapLibrary.ico" />
     <Resource Include="..\..\assets\NoCapLibrary.png" Link="Assets\NoCapLibrary.png" />
   </ItemGroup>

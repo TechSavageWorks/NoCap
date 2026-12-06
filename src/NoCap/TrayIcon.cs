@@ -16,6 +16,7 @@ namespace NoCap
         /// <summary>Test hooks: the tray menu and its Open editor item.</summary>
         internal ContextMenuStrip TrayMenu { get; }
         internal ToolStripMenuItem EditorItem { get; }
+        internal ToolStripMenuItem CaptureWidgetItem { get; }
         internal ToolStripMenuItem LibraryItem { get; }
 
         public TrayIcon(NoCapApp app)
@@ -74,6 +75,12 @@ namespace NoCap
             editor.ImageScaling = ToolStripItemImageScaling.SizeToFit;
             editor.Font = new Font(menu.Font, System.Drawing.FontStyle.Bold); // stands out from the capture items
             EditorItem = editor;
+            var widget = Item("Open the capture widget", app.ShowCaptureWidget);
+            using (var widgetIcon = Ui.AppIcons.CaptureWidgetTrayIcon(16))
+                if (widgetIcon != null) widget.Image = widgetIcon.ToBitmap();
+            widget.ImageScaling = ToolStripItemImageScaling.SizeToFit;
+            CaptureWidgetItem = widget;
+            menu.Items.Add(widget);
             menu.Items.Insert(menu.Items.IndexOf(delayed) + 1, grabText);
             menu.Items.Insert(menu.Items.IndexOf(grabText) + 2, library); // first item after the capture section
             menu.Items.Insert(menu.Items.IndexOf(library) + 1, editor);
@@ -88,7 +95,7 @@ namespace NoCap
             _recordingItems.UnionWith(new ToolStripItem[] { recVideo, recGif, recStop });
             _fileItems.UnionWith(new ToolStripItem[] { openFolder });
             _settingsItems.UnionWith(new ToolStripItem[] { settings, updates });
-            _bottomItems.AddRange(new ToolStripItem[] { editor, library, exit }); // the two windows of their own, then Exit
+            _bottomItems.AddRange(new ToolStripItem[] { editor, widget, library, exit });
             Arrange();
 
             _icon = new NotifyIcon
@@ -126,7 +133,7 @@ namespace NoCap
 
         /// <summary>
         /// Puts the tray menu in its fixed order, whatever order the areas added their items in: captures, then recording,
-        /// then files and guides, then settings, then Open editor and Open library directly above Exit NoCap.
+        /// then files and guides, then settings, then Editor, Capture Widget, Library and Exit NoCap.
         /// </summary>
         internal void Arrange()
         {

@@ -125,21 +125,37 @@ def draw_library(size: int) -> Image.Image:
     return im.resize((size, size), Image.LANCZOS)
 
 
+def draw_capture_widget(size: int) -> Image.Image:
+    """A capture window with a distinct orange shutter button."""
+    s = 8 * size
+    u = s / 256.0
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([4*u, 4*u, 252*u, 252*u], radius=40*u, fill=CYAN)
+    d.rounded_rectangle([18*u, 18*u, 238*u, 238*u], radius=30*u, fill=NAVY)
+    d.rounded_rectangle([47*u, 55*u, 209*u, 201*u], radius=20*u, fill=WHITE)
+    d.rounded_rectangle([64*u, 89*u, 192*u, 185*u], radius=8*u, fill=NAVY)
+    d.ellipse([98*u, 107*u, 158*u, 167*u], fill=ORANGE)
+    return im.resize((size, size), Image.LANCZOS)
+
+
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
 
-def write(name: str, painter) -> None:
+def write(name: str, painter, png: bool = True) -> None:
     images = [painter(n) for n in SIZES]
     (ROOT / "assets").mkdir(exist_ok=True)
-    images[-1].save(ROOT / "assets" / f"{name}.png")
+    if png:
+        images[-1].save(ROOT / "assets" / f"{name}.png")
     images[-1].save(ROOT / "assets" / f"{name}.ico", sizes=[(n, n) for n in SIZES], append_images=images[:-1])
-    print(f"wrote assets/{name}.png and assets/{name}.ico", SIZES)
+    print(f"wrote assets/{name}.ico", SIZES)
 
 
 def main() -> None:
     write("NoCap", draw)
     write("NoCapEditor", draw_editor)
     write("NoCapLibrary", draw_library)
+    write("NoCapCaptureWidget", draw_capture_widget, png=False)
 
 
 if __name__ == "__main__":

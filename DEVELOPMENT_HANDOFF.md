@@ -1,7 +1,8 @@
 # Development handoff
 
 ## Current state
-- In flight (PR #76): autosave edits to image files in the capture folder or Library, persist undo and redo in a companion archive, and sort Recents by the updated file time. The Windows editor test verifies pixels, ordering, reopen, undo, and redo.
+- v0.1.77 (PR #76): autosave edits to image files in the capture folder or Library, persist undo and redo in a companion archive, and sort Recents by the updated file time. The Windows editor test verifies pixels, ordering, reopen, undo, and redo.
+- v0.1.76 (PR #75): the capture widget opens on demand. The tray menu and window use a dedicated icon, and the tray item is between Editor and Library. Windows checks cover tray order and opening the widget.
 - v0.1.75 (PR #74): editor tab menu offers Close tab, Close other tabs, Close all tabs, and directional closing. Group actions use the existing unsaved changes prompts. Windows editor self-test exercises the menu and closing behavior.
 - PR #69: test the editor’s selected-area OCR on Windows. Run 47708170086 passed the build and all but the real OCR sample. Use two individually rendered lines at known pixel coordinates to test the exact crop.
 - In flight: make selected images obvious in Recents and Library in light and dark themes. Preserve tile geometry, favourite buttons, and selection gestures. Verify the selected appearance and state transitions in the Windows editor self-test.

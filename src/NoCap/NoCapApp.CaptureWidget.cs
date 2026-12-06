@@ -1,13 +1,9 @@
-using System;
-using System.Linq;
-using System.Windows;
-using System.Windows.Threading;
 using NoCap.Capture;
 using NoCap.Recording;
 
 namespace NoCap
 {
-    /// <summary>The capture widget (Capture/CaptureWidgetWindow.cs): opens at start when Settings > Capture says so, from the tray and from the editor's Capture menu.</summary>
+    /// <summary>The capture widget (Capture/CaptureWidgetWindow.cs): opens on demand from the tray, Settings, or the editor.</summary>
     internal sealed partial class NoCapApp
     {
         private CaptureWidgetWindow _captureWidget;
@@ -18,15 +14,7 @@ namespace NoCap
         partial void InitCaptureWidget()
         {
             CaptureModes.RecordArea = RecordArea;
-            NoCap.Editor.EditorWindow.OpenCaptureWidget = () => ShowCaptureWidget(activate: true);
-            if (Tray != null)
-            {
-                var item = new System.Windows.Forms.ToolStripMenuItem("Open the capture widget");
-                item.Click += (s, e) => ShowCaptureWidget(activate: true);
-                Tray.AddSettingsItem(item);
-            }
-            if (!Environment.GetCommandLineArgs().Contains("--self-test") && Settings.CaptureWidget)
-                Dispatcher.BeginInvoke(new Action(() => ShowCaptureWidget(activate: false)), DispatcherPriority.ApplicationIdle);
+            NoCap.Editor.EditorWindow.OpenCaptureWidget = ShowCaptureWidget;
         }
 
         /// <summary>The widget's link to the app.</summary>
@@ -48,7 +36,7 @@ namespace NoCap
         };
 
         /// <summary>Opens the capture widget, or brings it forward.</summary>
-        public void ShowCaptureWidget(bool activate)
+        public void ShowCaptureWidget()
         {
             if (_captureWidget == null)
             {
@@ -57,16 +45,8 @@ namespace NoCap
                 _captureWidget = w;
                 w.Show();
             }
-            if (activate) _captureWidget.Bring();
+            _captureWidget.Bring();
         }
 
-        /// <summary>Settings > Capture: open the widget at start (and now), or not (and close it).</summary>
-        public void SetCaptureWidget(bool on)
-        {
-            Settings.CaptureWidget = on;
-            SaveSettingsSoon();
-            if (on) ShowCaptureWidget(activate: false);
-            else _captureWidget?.Close();
-        }
     }
 }

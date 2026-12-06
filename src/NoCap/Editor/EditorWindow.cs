@@ -148,7 +148,7 @@ namespace NoCap.Editor
             _scroller.PreviewMouseWheel += OnWheel;
             PreviewKeyDown += OnKey;
             Closing += OnClosing;
-            Closed += (s, e) => { _closing = true; ThemeManager.Changed -= OnThemeChanged; NoCap.Library.LibraryIndex.FavouriteChanged -= OnFavouriteChanged; };
+            Closed += (s, e) => { _closing = true; _autoSaveTimer?.Stop(); ThemeManager.Changed -= OnThemeChanged; NoCap.Library.LibraryIndex.FavouriteChanged -= OnFavouriteChanged; };
             NoCap.Library.LibraryIndex.FavouriteChanged += OnFavouriteChanged;
             SourceInitialized += (s, e) => { ThemeManager.ApplyTitleBar(this); EditorIdentity.Attach(this); };
             ThemeManager.Changed += OnThemeChanged;
@@ -1157,7 +1157,7 @@ namespace NoCap.Editor
         public void SaveProject(string path)
         {
             CommitText();
-            ProjectFile.Save(path, _doc.Image, _doc.Items, _doc.Info, _doc.Title, _doc.UndoStack, _doc.RedoStack);
+            ProjectFile.Save(path, _doc.Image, _doc.Items, _doc.Info, _doc.Title, _doc.UndoStack, _doc.RedoStack, preview: RenderDocument(_doc));
             _doc.ProjectPath = path;
             _doc.Dirty = false;
             UpdateTitleAndPath();

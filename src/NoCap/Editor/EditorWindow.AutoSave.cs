@@ -68,7 +68,7 @@ namespace NoCap.Editor
             if (document.ProjectPath != null)
             {
                 ProjectFile.Save(document.ProjectPath, document.Image, document.Items, document.Info, document.Title,
-                    document.UndoStack, document.RedoStack);
+                    document.UndoStack, document.RedoStack, preview: RenderDocument(document));
                 NotifySaved(document.ProjectPath, document.Info);
             }
             if (document.SavedPath == null) return;

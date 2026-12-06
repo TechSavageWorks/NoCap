@@ -38,7 +38,7 @@ namespace NoCap.Editor
         public static bool IsProject(string path) => path != null && path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
         public static void Save(string path, BitmapSource image, IEnumerable<Annotation> items, CaptureInfo info, string title,
-            IEnumerable<EditorDocument.State> undo = null, IEnumerable<EditorDocument.State> redo = null, string imageHash = null)
+            IEnumerable<EditorDocument.State> undo = null, IEnumerable<EditorDocument.State> redo = null, string imageHash = null, BitmapSource preview = null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".partial";
@@ -48,6 +48,7 @@ namespace NoCap.Editor
                 using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
                 {
                     WriteImage(zip, "base.png", image);
+                    if (preview != null) WriteImage(zip, "preview.png", preview);
                     WriteItems(zip, "items.json", items);
                     WriteJson(zip, "info.json", ToDto(info, title));
                     if (undo != null || redo != null || imageHash != null)
@@ -152,13 +153,13 @@ namespace NoCap.Editor
             [DataMember] public string[] Redo;
         }
 
-        /// <summary>Thumbnail of a project's base image for the recent strip (decoded small).</summary>
+        /// <summary>Thumbnail of a project's preview for the recent strip (decoded small).</summary>
         public static BitmapSource Thumbnail(string path, int height)
         {
             using (var fs = File.OpenRead(path))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
-                var e = zip.GetEntry("base.png");
+                var e = zip.GetEntry("preview.png") ?? zip.GetEntry("base.png");
                 if (e == null) return null;
                 using (var s = e.Open())
                 using (var ms = new MemoryStream())
