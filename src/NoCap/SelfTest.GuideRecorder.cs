@@ -146,6 +146,7 @@ namespace NoCap
             GuideWindow result = null;
             try
             {
+                CloseScreenSnipping(); win.Activate(); Pump();
                 if (DragCovered(ScreenCentre(save), win, "the test form's Save button")) return;
                 GuideRecordingSession.IncludeOwnWindows = true;
                 GuideRecordingSession.Quiet = true;

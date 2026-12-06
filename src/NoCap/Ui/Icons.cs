@@ -32,6 +32,11 @@ namespace NoCap.Ui
         public const string Check = "M3,8.5 L6.5,12 L13,4.5";
         public const string Download = "M8,2 V11 M4.5,7.5 L8,11 L11.5,7.5 M2.5,14 H13.5";
 
+        public const string Printer = "M4.5,6 V2.5 H11.5 V6 M4.5,11.5 H2.5 V6 H13.5 V11.5 H11.5 M4.5,9.5 H11.5 V14 H4.5 Z";
+        public const string Mail = "M1.5,3.5 H14.5 V12.5 H1.5 Z M1.5,3.5 L8,9 L14.5,3.5";
+        public const string Link = "M7,9 A2.5,2.5 0 0 0 10.5,9 L13,6.5 A2.5,2.5 0 0 0 9.5,3 L8.5,4 M9,7 A2.5,2.5 0 0 0 5.5,7 L3,9.5 A2.5,2.5 0 0 0 6.5,13 L7.5,12";
+        public const string Document = "M3.5,1.5 H9.5 L12.5,4.5 V14.5 H3.5 Z M9.5,1.5 V4.5 H12.5 M5.5,8 H10.5 M5.5,11 H10.5";
+
         private static readonly string[] Filled = { Select, Pixelate };
 
         public static FrameworkElement Make(string data, double size = 16)
