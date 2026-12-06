@@ -48,18 +48,20 @@ namespace NoCap.Editor
             var d = new OptionsDialog(this, "Picture templates", "Apply",
                 "A finished look for the whole picture in one click. Click a template to see it on your picture, then Apply (or double-click it).") { Width = 640 };
             var preview = d.AddPreview(580, 190);
-            var small = EffectPreviewSource(out double f);
+            var full = RenderFinal();
+            var small = EffectPreviewSource(full, out double f);
             double tf = Math.Min(1.0, Math.Min(132.0 / small.PixelWidth, 76.0 / small.PixelHeight));
             var thumb = tf >= 1 ? small : Frozen(new TransformedBitmap(small, new ScaleTransform(tf, tf)));
             var gallery = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             d.AddWide(new ScrollViewer { Content = gallery, MaxHeight = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             PictureTemplate chosen = null;
             var cards = new List<(Border Card, string Name)>();
+            preview.SetPicture(full, (src, s) => chosen == null ? src : Templates.Apply(src, Templates.Scaled(chosen, s), _colour, out _));
 
             void Choose(PictureTemplate t)
             {
                 chosen = t;
-                preview.Source = t == null ? small : Templates.Apply(small, Templates.Scaled(t, f), _colour, out _);
+                preview.Refresh();
                 foreach (var c in cards) MarkCard(c.Card, t != null && c.Name == t.Name);
             }
 
@@ -100,7 +102,6 @@ namespace NoCap.Editor
                 Choose(Templates.Pictures(_settings).FirstOrDefault(p => p.Name == saved.Name));
             });
             Build();
-            d.Changed += () => { if (chosen == null) preview.Source = small; };
             d.Validate = () => chosen != null;
             if (!RunEffectDialog(d, drive) || chosen == null) return;
             ApplyPictureTemplate(chosen);
@@ -119,13 +120,12 @@ namespace NoCap.Editor
             var torn = d.AddCheck("Use torn edges", false);
             var border = d.AddCheck("Use the border", true);
             var shadow = d.AddCheck("Use the drop shadow", true);
-            var small = EffectPreviewSource(out double f);
             PictureTemplate Read() => TemplateFromEffects(name.Text, torn.IsChecked == true, border.IsChecked == true, shadow.IsChecked == true);
-            d.Changed += () =>
+            preview.SetPicture(RenderFinal(), (src, s) =>
             {
                 var t = Read();
-                preview.Source = t.IsEmpty ? small : Templates.Apply(small, Templates.Scaled(t, f), _colour, out _);
-            };
+                return t.IsEmpty ? src : Templates.Apply(src, Templates.Scaled(t, s), _colour, out _);
+            });
             PictureTemplate chosen = null;
             d.Validate = () =>
             {
