@@ -489,7 +489,15 @@ namespace NoCap
             Wait(grab, 30000);
             Check(grab.Result.Contains("192.0.2.10"), "editor Grab text returns the text");
 
-            var sample = RenderText("INSIDE\nOUTSIDE", 600, 180, 40);
+            var sampleVisual = new DrawingVisual();
+            using (var dc = sampleVisual.RenderOpen())
+            {
+                dc.DrawImage(RenderText("Inside", 600, 120, 36), new Rect(0, 0, 600, 120));
+                dc.DrawImage(RenderText("Outside", 600, 120, 36), new Rect(0, 120, 600, 120));
+            }
+            var sample = new RenderTargetBitmap(600, 240, 96, 96, PixelFormats.Pbgra32);
+            sample.Render(sampleVisual);
+            sample.Freeze();
             var editor = new EditorWindow(sample, null, "Area OCR", new AppSettings(), null)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false,
@@ -498,8 +506,9 @@ namespace NoCap
             {
                 editor.Show();
                 Pump();
-                var area = editor.TestDragArea(ShapeKind.Rectangle, new Point(5, 20), new Point(360, 90));
+                var area = editor.TestDragArea(ShapeKind.Rectangle, new Point(0, 0), new Point(550, 120));
                 Check(area != null, "dragging over one OCR sample line marks an area");
+                Save(editor.AreaPicture(), Path.Combine(WorkDir("library"), "ocr-selected-area.png"));
                 var before = ReadPixels(editor.RenderFinal());
                 var selected = editor.GrabCurrentTextAsync(false);
                 Wait(selected, 30000);

@@ -429,7 +429,7 @@ namespace NoCap.Editor
             {
                 if (!(b.Content is Border ring)) continue;
                 bool on = _recentSelected.Contains(RecentPathOf(b) ?? "");
-                if (on) { ring.SetResourceReference(Border.BorderBrushProperty, "Nc.Accent"); ring.SetResourceReference(Border.BackgroundProperty, "Nc.AccentSoft"); }
+                if (on) { ring.SetResourceReference(Border.BorderBrushProperty, "Nc.AccentText"); ring.SetResourceReference(Border.BackgroundProperty, "Nc.AccentSoft"); }
                 else { ring.BorderBrush = Brushes.Transparent; ring.Background = null; }
                 // a thicker ring and a tick, so a picked thumbnail reads as picked on any picture and with the pointer on it
                 ring.BorderThickness = new Thickness(on ? 3 : 2);

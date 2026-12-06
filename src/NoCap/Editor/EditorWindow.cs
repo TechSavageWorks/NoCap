@@ -1058,7 +1058,7 @@ namespace NoCap.Editor
                 picture.Children.Add(img);
                 var star = RecentStar(path);
                 picture.Children.Add(star);
-                var check = NoCap.Ui.Icons.SelectedBadge(16); // the tick on a picked thumbnail (Ctrl/Shift+click)
+                var check = NoCap.Ui.Icons.SelectedBadge(24); // the tick on a picked thumbnail (Ctrl/Shift+click)
                 check.HorizontalAlignment = HorizontalAlignment.Left; check.VerticalAlignment = VerticalAlignment.Top; check.Margin = new Thickness(2);
                 check.Visibility = Visibility.Collapsed;
                 picture.Children.Add(check);

@@ -167,10 +167,10 @@ namespace NoCap.Library
         {
             bool selected = Item != null && _owner.IsSelected(Item);
             SetResourceReference(BackgroundProperty, selected ? "Nc.AccentSoft" : _hover ? "Nc.Hover" : "Nc.Panel");
-            SetResourceReference(BorderBrushProperty, selected ? "Nc.Accent" : "Nc.Line");
+            SetResourceReference(BorderBrushProperty, selected ? "Nc.AccentText" : "Nc.Line");
             // a selected tile keeps a thick accent frame and a tick whatever the pointer does (hover only tints others)
-            BorderThickness = new Thickness(selected ? 3 : 2);
-            Padding = new Thickness(selected ? 5 : 6);
+            BorderThickness = new Thickness(selected ? 5 : 2);
+            Padding = new Thickness(selected ? 3 : 6);
             _check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
             UpdateStar();
         }

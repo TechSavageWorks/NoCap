@@ -1,7 +1,8 @@
 # Development handoff
 
 ## Current state
-- In flight (PR #69): editor Grab text uses the marked area when present. Added a Windows OCR self-test that drags over one line of a two-line bitmap, checks the text and clipboard, and compares the rendered pixels before and after.
+- PR #69: test the editor’s selected-area OCR on Windows. Run 47708170086 passed the build and all but the real OCR sample. Use two individually rendered lines at known pixel coordinates to test the exact crop.
+- In flight: make selected images obvious in Recents and Library in light and dark themes. Preserve tile geometry, favourite buttons, and selection gestures. Verify the selected appearance and state transitions in the Windows editor self-test.
 - v0.1.72 (PR #44): scroll direction arrows, an over-scroll banner, and fewer duplicate floating buttons when they fade. Windows Checks run 47703930451 passed at 208539b. This integrates the released Capture look settings before the final Windows validation.
 - PR #59 after the widget merge: Windows run 47702449839 failed Settings scrolling at 730 by 600 when the extra navigation row forced the sidebar into two columns. Capture look now opens from the existing Capture page, preserving the navigation size. Its UI test opens the page using that link.
 - In flight (PR #59): Capture look settings and themes. At 7263d84, Windows Checks run 47699819336 passed the picker checks but failed one automatic wheel capture on the Settings Hotkeys page. This branch now includes v0.1.69. Verify its Windows checks before merging.
