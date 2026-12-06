@@ -129,6 +129,33 @@ namespace NoCap
                     d.FlushChanged();
                     var pv = ReadPixels((BitmapSource)d.Preview.Source);
                     Check(A(pv[0]) == 255, "the shadow preview shows the fill behind");
+
+                    // the preview zooms and pans, and zoomed in it is drawn from the full-size picture
+                    var zp = d.PreviewBox;
+                    Check(zp != null && zp.IsFitted, "the effect preview opens fitted");
+                    var fitted = (BitmapSource)d.Preview.Source;
+                    var at = new Point(zp.ViewSize.Width * 0.25, zp.ViewSize.Height * 0.3);
+                    var under = zp.PictureAt(at);
+                    zp.ZoomTo(2, at);
+                    var still = zp.PictureAt(at);
+                    Check(!zp.IsFitted && Math.Abs(zp.Zoom - 2) < 1e-6 && (still - under).Length < 0.5, "the preview zooms on the point under the pointer (" + under + " -> " + still + ")");
+                    zp.FlushSharp();
+                    var sharp = (BitmapSource)d.Preview.Source;
+                    Check(sharp.PixelWidth > fitted.PixelWidth && zp.ShownScale > 0.99, "zoomed in, the preview is drawn from the full-size picture (" + fitted.PixelWidth + " -> " + sharp.PixelWidth + ")");
+                    var c0 = zp.Centre;
+                    zp.PanBy(new Vector(-40, -20));
+                    Check(zp.Centre.X > c0.X && zp.Centre.Y > c0.Y, "dragging pans the zoomed preview");
+                    d.Field<TextBox>("Strength").Text = "65";
+                    d.FlushChanged();
+                    Check(!zp.IsFitted && zp.ShownScale > 0.99 && !ReferenceEquals(sharp, d.Preview.Source), "a change while zoomed redraws the sharp, zoomed view");
+                    d.Field<TextBox>("Strength").Text = "70";
+                    d.FlushChanged();
+                    zp.ZoomTo(100, null);
+                    Check(Math.Abs(zp.Zoom - ZoomPreview.MaxZoom) < 1e-6, "the preview zoom stops at " + ZoomPreview.MaxZoom * 100 + "%");
+                    zp.ZoomTo(2.5, new Point(zp.ViewSize.Width * 0.1, zp.ViewSize.Height * 0.9));
+                    Save(Render(d), Path.Combine(dir, "effect-shadow-zoomed.png"));
+                    zp.Fit();
+                    Check(zp.IsFitted && ((BitmapSource)d.Preview.Source).PixelWidth < sharp.PixelWidth, "Fit goes back to the whole picture");
                     Save(Render(d), Path.Combine(dir, "effect-shadow.png"));
                     Check(d.Accept(), "OK adds the shadow");
                 });

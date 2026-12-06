@@ -871,9 +871,8 @@ namespace NoCap.Editor
         private void SaveSettings() => _saveSettings?.Invoke();
 
         /// <summary>The finished picture (markup included) scaled to fit the effect dialogs' preview, and the scale used.</summary>
-        private BitmapSource EffectPreviewSource(out double scale)
+        private BitmapSource EffectPreviewSource(BitmapSource full, out double scale)
         {
-            var full = RenderFinal();
             scale = Math.Min(1.0, Math.Min(340.0 / full.PixelWidth, 150.0 / full.PixelHeight));
             if (scale >= 1) return full;
             var small = new TransformedBitmap(full, new ScaleTransform(scale, scale));
@@ -942,14 +941,16 @@ namespace NoCap.Editor
                 Padding = Num(padding, 0, BorderOptions.MaxPadding, last.Padding),
                 PaddingColour = gapColour.Hex,
             };
-            var small = EffectPreviewSource(out double f);
+            preview.SetPicture(RenderFinal(), (src, f) =>
+            {
+                var o = Read().Copy();
+                o.Width = AtScale(o.Width, f); o.Radius = AtScale(o.Radius, f); o.Padding = AtScale(o.Padding, f);
+                return ImageOps.Border(src, o, _colour);
+            });
             d.Changed += () =>
             {
                 bool outside = place.SelectedIndex != 1;
                 OptionsDialog.ShowRow(padding, outside); OptionsDialog.ShowRow(gapColour, outside);
-                var o = Read().Copy();
-                o.Width = AtScale(o.Width, f); o.Radius = AtScale(o.Radius, f); o.Padding = AtScale(o.Padding, f);
-                preview.Source = ImageOps.Border(small, o, _colour);
             };
             BorderOptions chosen = null;
             d.Validate = () =>
@@ -1000,14 +1001,13 @@ namespace NoCap.Editor
                 Radius = Num(radius, 0, ShadowOptions.MaxRadius, last.Radius),
                 Background = back.Hex,
             };
-            var small = EffectPreviewSource(out double f);
-            d.Changed += () =>
+            preview.SetPicture(RenderFinal(), (src, f) =>
             {
-                OptionsDialog.ShowRow(distance, direction.SelectedIndex != (int)ShadowDirection.Glow);
                 var o = Read().Copy();
                 o.Distance = AtScale(o.Distance, f); o.Blur = AtScale(o.Blur, f); o.Radius = AtScale(o.Radius, f);
-                preview.Source = ImageOps.DropShadow(small, o);
-            };
+                return ImageOps.DropShadow(src, o);
+            });
+            d.Changed += () => OptionsDialog.ShowRow(distance, direction.SelectedIndex != (int)ShadowDirection.Glow);
             ShadowOptions chosen = null;
             d.Validate = () =>
             {
@@ -1058,15 +1058,17 @@ namespace NoCap.Editor
                 Shadow = shadow.IsChecked == true,
                 Seed = seed,
             };
-            var small = EffectPreviewSource(out double f);
+            preview.SetPicture(RenderFinal(), (src, f) =>
+            {
+                var o = Read().Copy();
+                o.Depth = Math.Max(TornOptions.MinDepth, AtScale(o.Depth, f)); o.Size = Math.Max(TornOptions.MinSize, AtScale(o.Size, f));
+                return o.SideSet == Sides.None && !o.Shadow ? src : ImageOps.TornEdges(src, o);
+            });
             d.Changed += () =>
             {
                 var st = (TearStyle)Math.Max(0, style.SelectedIndex);
                 OptionsDialog.ShowRow(size, st != TearStyle.Fade);
                 shade.Visibility = st == TearStyle.Fade ? Visibility.Collapsed : Visibility.Visible;
-                var o = Read().Copy();
-                o.Depth = Math.Max(TornOptions.MinDepth, AtScale(o.Depth, f)); o.Size = Math.Max(TornOptions.MinSize, AtScale(o.Size, f));
-                preview.Source = o.SideSet == Sides.None && !o.Shadow ? small : ImageOps.TornEdges(small, o);
             };
             TornOptions chosen = null;
             d.Validate = () =>

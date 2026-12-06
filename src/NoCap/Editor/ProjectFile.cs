@@ -139,7 +139,7 @@ namespace NoCap.Editor
             // v0.1.11: written only when not the default, so a project without them opens exactly as before
             Mode = a.Kind == Tool.Magnify && a.Mode != MagnifyMode.Callout ? a.Mode.ToString() : null,
             Outline = a.Outline?.SelectMany(p => new[] { Math.Round(p.X, 5), Math.Round(p.Y, 5) }).ToArray(),
-            // v0.1.33: borders; missing = the kind's usual (a white ring on steps, none elsewhere)
+            // v0.1.36: borders; missing = the kind's usual (a white ring on steps, none elsewhere)
             Border = Annotation.TakesBorder(a.Kind) ? Annotation.BorderText(a.Kind, a.BorderColour) : null,
             BorderWidth = Annotation.TakesBorder(a.Kind) ? a.BorderWidth : 0,
             Line = a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : null,
