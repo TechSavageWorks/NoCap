@@ -87,7 +87,7 @@ namespace NoCap.Capture
                 finally
                 {
                     restoreArrows?.Invoke();
-                    if (cover) Warning.Show();
+                    if (cover && !Stop && !Cancel && Warning != null && !Warning.IsDisposed) Warning.Show();
                 }
             }
             private bool _escArmed, _enterArmed;
@@ -115,6 +115,7 @@ namespace NoCap.Capture
                     if (Preview.CancelRequested) Cancel = true;
                     if (Preview.StopRequested) Stop = true;
                 }
+                if (Stop || Cancel) Unwarn();
                 return Stop || Cancel;
             }
 
@@ -524,58 +525,73 @@ namespace NoCap.Capture
             string hint = (horizontal ? "Scroll right yourself" : "Scroll down yourself") + " · Enter finishes · Esc picks again";
             c.Show(stitcher, horizontal, "Scrolling capture", c.Arrows != null && c.Arrows.Showing ? ArrowsHint : hint);
             bool joinedAny = false;
-            var started = DateTime.UtcNow;
-            bool warned = false;
-            DateTime? failingSince = null;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var gap = new ScrollGapNotice();
+            void ClearGap()
+            {
+                if (!gap.Clear()) return;
+                c.Unwarn();
+                c.Show(stitcher, horizontal, "Scrolling capture", hint);
+            }
             int rows = horizontal ? area.Width : area.Height;
             int[] prevGrab = null, lastTried = null;
             while (true)
             {
                 if (c.Poll()) { outcome.StopReason = c.Cancel ? c.Reason : "finished"; break; }
                 // an arrow clicked before anything was scrolled: NoCap scrolls that way instead (the caller takes over)
-                if (!joinedAny && c.Arrows?.Chosen != null) return null;
-                if ((DateTime.UtcNow - started).TotalMinutes > 10) { outcome.StopReason = "ran for 10 minutes"; break; }
+                if (!joinedAny && c.Arrows?.Chosen != null) { c.Unwarn(); return null; }
+                if (clock.Elapsed.TotalMinutes > 10) { outcome.StopReason = "ran for 10 minutes"; break; }
                 await Task.Delay(35);
+                if (c.Poll()) { outcome.StopReason = c.Cancel ? c.Reason : "finished"; break; }
                 var px = c.ReadFrame(area, horizontal);
-                bool settled = prevGrab != null && NearlySame(prevGrab, px, rows);   // the page held still since the last look
+                bool settled = prevGrab != null && NearlySame(prevGrab, px, rows);
                 prevGrab = px;
-                if (failingSince != null && !warned && (DateTime.UtcNow - failingSince.Value).TotalMilliseconds > 400)
+                // Only the exact still frame we rejected may raise the delayed warning. A fresh view
+                // gets classified first, even if the previous rejection's timer has just elapsed.
+                if (lastTried != null && px.SequenceEqual(lastTried))
                 {
-                    // a still view still doesn't line up with what's joined: the scroll went past the end of the last view
-                    warned = true;
-                    c.Show(null, horizontal, "Scrolling capture", horizontal ? "Scrolled too far: scroll back left a little" : "Scrolled too far: scroll back up a little");
-                    c.Warn(area, horizontal);
-                    Note("warning: scrolled too far");
-                }
-                if (lastTried != null && px.SequenceEqual(lastTried)) continue;     // looked at this one already
-                if (stitcher.IsUnmoved(px))                                          // nothing scrolled (an animation, a caret), or back where it joined last
-                {
-                    lastTried = px;
-                    if (warned) { warned = false; failingSince = null; c.Unwarn(); c.Show(stitcher, horizontal, "Scrolling capture", hint); }
+                    if (settled && gap.ShowIfDue(clock.ElapsedMilliseconds))
+                    {
+                        c.Show(null, horizontal, "Scrolling capture", horizontal ? "View doesn't line up: scroll back left a little" : "View doesn't line up: scroll back up a little");
+                        c.Warn(area, horizontal);
+                        Note("warning: the still view did not line up");
+                    }
                     continue;
                 }
-                // the pointer is over the page while you scroll: a hover highlight or tooltip under it isn't a scroll
+                if (stitcher.IsUnmoved(px)) // returned to the last accepted view, without needing to append anything
+                {
+                    lastTried = px;
+                    ClearGap();
+                    continue;
+                }
                 int pointer = PointerRow(area, horizontal);
-                if (stitcher.ChangedOnlyNearPointer(px, pointer)) { lastTried = px; continue; }
+                if (stitcher.ChangedOnlyNearPointer(px, pointer))
+                {
+                    lastTried = px;
+                    ClearGap();
+                    continue;
+                }
                 var step = stitcher.Add(px, pointer, settled);
-                if (step.Truncated) { c.Show(stitcher, horizontal, "Scrolling capture", null); outcome.StopReason = "reached the " + maxLength + " pixel limit"; break; }
+                if (step.Truncated) { c.Unwarn(); c.Show(stitcher, horizontal, "Scrolling capture", null); outcome.StopReason = "reached the " + maxLength + " pixel limit"; break; }
                 if (!step.Rejected)
                 {
-                    // you scrolled: the arrows go, it's scroll-it-yourself from here
                     if (!joinedAny) c.Arrows?.Hide();
                     joinedAny = true;
                     lastTried = px;
+                    ClearGap();
                     c.Show(stitcher, horizontal, "Scrolling capture", hint);
-                    warned = false; failingSince = null;
-                    c.Unwarn();
                     continue;
                 }
-                if (!settled) continue;   // caught mid-scroll or mid-draw: the next look, once it holds still, gets another try
+                if (!settled)
+                {
+                    ClearGap(); // do not claim a gap while a new view is still moving
+                    continue;
+                }
                 lastTried = px;
-                // a still view that doesn't line up: often one drawn a moment before the page's last touch-up; if no view
-                // joins for a while, the scroll went past the end of the last view (shown at the top of the loop)
-                if (failingSince == null) { failingSince = DateTime.UtcNow; Log.Info("Scrolling capture (manual): frame not joined, " + step.Detail); }
+                if (gap.Reject(clock.ElapsedMilliseconds))
+                    Log.Info("Scrolling capture (manual): frame not joined, " + step.Detail);
             }
+            c.Unwarn();
             var r = stitcher.Finish();
             if (horizontal) TurnBack(r);
             return r;

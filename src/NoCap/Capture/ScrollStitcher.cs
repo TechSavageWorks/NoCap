@@ -90,6 +90,7 @@ namespace NoCap.Capture
         private bool _layoutKnown;
         private int _hint;
         private int _bandL, _bandR;      // moving columns
+        private bool[] _extraMoving;   // side columns proven to move at an already-accepted shift
         private int[] _sideFill;         // colour for each column outside the band, below the first view
         private int _footer0;            // the fixed footer found with the layout (before any floating bar joined it)
         // floating parts: where each frame's rows went in the result (result row = screen row + pos), the parts found at
@@ -209,7 +210,12 @@ namespace NoCap.Capture
             int take = Math.Min(shift, Math.Max(0, room));
             if (take < shift) { _r.Truncated = true; step.Truncated = true; }
             int at = _length, pos = at - (header + body - shift);
-            if (take > 0) { AppendBandRows(frame, header + body - shift, take); _sources.Add((at, at + take, pos)); }
+            if (take > 0)
+            {
+                if (!noOverlap) RecoverSideColumns(_prev, frame, shift, header, body);
+                AppendRows(frame, header + body - shift, take);
+                _sources.Add((at, at + take, pos));
+            }
             _length += take;
             if (!noOverlap && _o.CoverFloatingParts)
             {
@@ -304,6 +310,7 @@ namespace NoCap.Capture
             double step = 1 / scale;
             int sub = scale < 0.99 ? 3 : 1;
             var rowArr = new int[sub][]; var rowOff = new int[sub];
+            var fixedArr = new int[sub][]; var fixedOff = new int[sub];
             for (int y = 0; y < height; y++)
             {
                 double sy0 = (skip + y) * step;
@@ -311,6 +318,7 @@ namespace NoCap.Capture
                 {
                     int sy = Math.Min(total - 1, (int)(sy0 + (k + 0.5) * step / sub));
                     VirtualRow(sy, starts, out rowArr[k], out rowOff[k]);
+                    if (_sideFill != null) FixedRow(sy, total, out fixedArr[k], out fixedOff[k]);
                 }
                 for (int x = 0; x < width; x++)
                 {
@@ -320,7 +328,8 @@ namespace NoCap.Capture
                         for (int kx = 0; kx < sub; kx++)
                         {
                             int sx = Math.Min(_w - 1, (int)(sx0 + (kx + 0.5) * step / sub));
-                            int p = rowArr[ky][rowOff[ky] + sx];
+                            bool fixedSide = _sideFill != null && (sx < _bandL || sx >= _bandR) && !_extraMoving[sx];
+                            int p = fixedSide ? fixedArr[ky][fixedOff[ky] + sx] : rowArr[ky][rowOff[ky] + sx];
                             b += p & 0xFF; g += (p >> 8) & 0xFF; r += (p >> 16) & 0xFF; n++;
                         }
                     outPx[y * width + x] = unchecked((int)0xFF000000) | ((r / n) << 16) | ((g / n) << 8) | (b / n);
@@ -429,6 +438,7 @@ namespace NoCap.Capture
             _bandL = bandL; _bandR = bandR;
             _layoutKnown = true;
             _sideFill = SideFill(_first, top, _h - bottom);
+            if (_sideFill != null) _extraMoving = new bool[_w];
             // the first frame contributes its header and body (sidebar included); the footer is added once, from the last frame
             int keep = Math.Min(_h - bottom, Math.Max(0, _o.MaxLength - bottom));
             if (keep < _h - bottom) _r.Truncated = true;
@@ -482,16 +492,52 @@ namespace NoCap.Capture
         /// </summary>
         private void ComposeSides(int[] px, int total)
         {
-            int f0 = Math.Min(_footer0, total);
-            for (int r = 0; r < total; r++)
+            for (int row = 0; row < total; row++)
             {
-                int[] from; int offset;
-                if (r >= total - f0) { from = _prev; offset = (_h - (total - r)) * _w; }
-                else if (r < _h - _footer0) { from = _first; offset = r * _w; }
-                else { from = _sideFill; offset = 0; }
-                Array.Copy(from, offset, px, r * _w, _bandL);
-                Array.Copy(from, offset + _bandR, px, r * _w + _bandR, _w - _bandR);
+                FixedRow(row, total, out var from, out int offset);
+                int to = row * _w;
+                for (int x = 0; x < _bandL; x++)
+                    if (!_extraMoving[x]) px[to + x] = from[offset + x];
+                for (int x = _bandR; x < _w; x++)
+                    if (!_extraMoving[x]) px[to + x] = from[offset + x];
             }
+        }
+
+        private void FixedRow(int row, int total, out int[] from, out int offset)
+        {
+            int f0 = Math.Min(_footer0, total);
+            if (row >= total - f0) { from = _prev; offset = (_h - (total - row)) * _w; }
+            else if (row < _h - _footer0) { from = _first; offset = row * _w; }
+            else { from = _sideFill; offset = 0; }
+        }
+
+        // The first join may only contain left-aligned text. Recover later columns independently of
+        // registration: they must agree at the accepted shift, differ at the same screen coordinates,
+        // and contain matching non-background pixels. Quiet gutters and fixed panels give no proof.
+        private void RecoverSideColumns(int[] previous, int[] current, int shift, int header, int body)
+        {
+            if (_extraMoving == null || shift <= 0 || body - shift < 8) return;
+            var proof = new int[_w];
+            var disagrees = new int[_w];
+            void Compare(int from, int to)
+            {
+                for (int y = header; y < header + body - shift; y++)
+                {
+                    int now = y * _w, shifted = (y + shift) * _w;
+                    for (int x = from; x < to; x++)
+                    {
+                        if (_extraMoving[x]) continue;
+                        int seen = current[now + x];
+                        if (seen == previous[now + x]) continue; // fixed at this screen coordinate
+                        if (seen != previous[shifted + x]) disagrees[x]++;
+                        else if (seen != _sideFill[x]) proof[x]++;
+                    }
+                }
+                for (int x = from; x < to; x++)
+                    if (proof[x] >= 6 && disagrees[x] * 3 <= proof[x]) _extraMoving[x] = true;
+            }
+            Compare(0, _bandL);
+            Compare(_bandR, _w);
         }
 
         /// <summary>Moves rows from the bottom of the scrolling part into the footer, taking them back off the result.</summary>
@@ -785,23 +831,6 @@ namespace NoCap.Capture
             if (rows <= 0) return;
             var chunk = new int[rows * _w];
             Array.Copy(frame, fromRow * _w, chunk, 0, chunk.Length);
-            _chunks.Add(chunk);
-        }
-
-        /// <summary>New rows from a later frame: the band from the frame, the fixed columns beside it from <see cref="_sideFill"/>.</summary>
-        private void AppendBandRows(int[] frame, int fromRow, int rows)
-        {
-            if (_sideFill == null) { AppendRows(frame, fromRow, rows); return; }
-            if (rows <= 0) return;
-            var chunk = new int[rows * _w];
-            int bw = _bandR - _bandL;
-            for (int y = 0; y < rows; y++)
-            {
-                int to = y * _w;
-                Array.Copy(_sideFill, 0, chunk, to, _bandL);
-                Array.Copy(frame, (fromRow + y) * _w + _bandL, chunk, to + _bandL, bw);
-                Array.Copy(_sideFill, _bandR, chunk, to + _bandR, _w - _bandR);
-            }
             _chunks.Add(chunk);
         }
 

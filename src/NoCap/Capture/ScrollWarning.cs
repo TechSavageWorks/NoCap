@@ -5,8 +5,38 @@ using System.Windows.Forms;
 
 namespace NoCap.Capture
 {
+    // The current stable view must still be the rejected view when this timer fires.
+    // Recovery clears even a warning that hasn't been shown yet.
+    internal sealed class ScrollGapNotice
+    {
+        private long? _rejectedAt;
+        private bool _visible;
+
+        public bool Reject(long now)
+        {
+            if (_rejectedAt.HasValue) return false;
+            _rejectedAt = now;
+            return true;
+        }
+
+        public bool ShowIfDue(long now)
+        {
+            if (_visible || !_rejectedAt.HasValue || now - _rejectedAt.Value < 400) return false;
+            _visible = true;
+            return true;
+        }
+
+        public bool Clear()
+        {
+            bool wasVisible = _visible;
+            _rejectedAt = null;
+            _visible = false;
+            return wasVisible;
+        }
+    }
+
     /// <summary>
-    /// The "scrolled too far" warning of a scroll-it-yourself capture: a bold banner in the capture area with an arrow
+    /// The "view doesn't line up" warning of a scroll-it-yourself capture: a bold banner in the capture area with an arrow
     /// pointing back (up, or left for a sideways capture), shown while the newest view can't be joined because the
     /// scroll went past the end of the last one. It goes as soon as a view joins again. Clicks and the wheel go through
     /// it to the page, it never takes focus, and it is left out of screen captures on Windows 10 2004+; where Windows
@@ -23,7 +53,7 @@ namespace NoCap.Capture
 
         /// <summary>True when Windows leaves the banner out of screen captures (then it sits inside the area).</summary>
         public bool Excluded { get; private set; }
-        public string Title => "Scrolled too far";
+        public string Title => "View doesn’t line up";
         public string Detail => _horizontal ? "Scroll back left a little until this goes away" : "Scroll back up a little until this goes away";
 
         public ScrollWarning(Rectangle area, bool horizontal)
@@ -36,7 +66,7 @@ namespace NoCap.Capture
             ShowInTaskbar = false;
             BackColor = Back;
             Opacity = 0.94;
-            Text = "NoCap: scrolled too far";
+            Text = "NoCap: scrolling view doesn’t line up";
             AccessibleName = Title + ". " + Detail;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             CreateHandle();   // so Excluded is known before it's placed

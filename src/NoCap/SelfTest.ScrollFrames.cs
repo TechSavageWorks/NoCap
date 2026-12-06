@@ -229,6 +229,8 @@ namespace NoCap
             var one = small.SampleTail(240, 400, out int ow, out int oh);
             Check(ow == SfW && oh == SfH && one.SequenceEqual(frames[0]), "scroll frames: a preview never enlarges; one frame shows as it is");
 
+            TestScrollWarningLifetime();
+            TestScrollingSideContentAppearsLate();
             TestScrollHoverUnderPointer();
             TestScrollLivePages();
             TestScrollFloatingParts();
@@ -259,6 +261,60 @@ namespace NoCap
         }
 
         /// <summary>v0.1.17: scrolling yourself, the item under the still pointer is highlighted in both views; one wheel notch used to be "jumped too far".</summary>
+        private static void TestScrollWarningLifetime()
+        {
+            var gap = new ScrollGapNotice();
+            Check(gap.Reject(100) && !gap.ShowIfDue(499), "scroll warning: a brief unjoinable view stays quiet");
+            Check(!gap.Clear() && !gap.ShowIfDue(800), "scroll warning: returning before the banner appears cancels the pending warning");
+            Check(gap.Reject(900) && gap.ShowIfDue(1300) && !gap.ShowIfDue(1350),
+                "scroll warning: a still rejected view raises one banner after its own delay");
+            Check(gap.Clear() && !gap.ShowIfDue(1900), "scroll warning: recovery removes the visible state and cannot show a stale banner");
+        }
+
+        private static void TestScrollingSideContentAppearsLate()
+        {
+            const int W = 240, H = 120, rightStart = 151, rightEnd = 190, fixedStart = 210;
+            int page = unchecked((int)0xff222222);
+            int side = unchecked((int)0xff272727);
+            int fixedPanel = unchecked((int)0xff111133);
+            int fixedBadge = unchecked((int)0xffaacc00);
+            int Right(int x, int y) => unchecked((int)0xff000000) | ((y * 137 + x * 19 + 0x110000) & 0xffffff);
+            int[] Frame(int offset)
+            {
+                var pixels = new int[W * H];
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        int at = y + offset;
+                        int bg = x >= fixedStart ? (y >= 12 && y < 28 ? fixedBadge : fixedPanel) : x >= 132 ? side : page;
+                        if (x >= 16 && x < 122) bg = unchecked((int)0xff000000) | ((at * 3511 + x * 41 + 0x660000) & 0xffffff);
+                        if (x >= rightStart && x < rightEnd && at >= 170) bg = Right(x, at);
+                        pixels[y * W + x] = bg;
+                    }
+                return pixels;
+            }
+            var stitch = new ScrollStitcher(W, H, new StitchOptions { AppendWithoutOverlap = false, CoverFloatingParts = false });
+            stitch.Add(Frame(0));
+            var first = stitch.Add(Frame(30));
+            Check(first.Shift == 30 && stitch.BandRight < rightStart,
+                "scrolling side content: the initial join's band ends before later right-side content");
+            int joined = 0;
+            foreach (int offset in new[] { 60, 90, 120 })
+                if (stitch.Add(Frame(offset)).Shift == 30) joined++;
+            var preview = stitch.SampleTail(W, H, out int pw, out int ph);
+            var result = stitch.Finish();
+            bool right = result.Height == 240;
+            for (int y = 170; right && y < result.Height; y++)
+                for (int x = rightStart; right && x < rightEnd; x++)
+                    right = result.Pixels[y * W + x] == Right(x, y);
+            Check(joined == 3 && right, "scrolling side content: later right-side pixels are retained once their movement is proven");
+            Check(result.Height > 150 && result.Pixels[14 * W + 225] == fixedBadge &&
+                result.Pixels[135 * W + 225] == fixedPanel,
+                "scrolling side content: a genuinely fixed badge is not repeated");
+            Check(pw == W && ph == H && preview[(H - 5) * pw + 160] == Right(160, 235),
+                "scrolling side content: the live preview also shows recovered right-side pixels");
+        }
+
         private static void TestScrollHoverUnderPointer()
         {
             StitchOptions O() => new StitchOptions { IgnoreRight = 24, AppendWithoutOverlap = false };
