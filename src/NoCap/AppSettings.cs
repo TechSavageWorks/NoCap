@@ -116,6 +116,9 @@ namespace NoCap
         [DataMember(Order = 124)] public string CaptureBarScreen { get; set; }      // the screen's device name; empty = the main screen
         [DataMember(Order = 125)] public bool CaptureBarKeepOpen { get; set; }      // stays open instead of folding into a tab
         [DataMember(Order = 126)] public int CaptureBarDelay { get; set; }          // seconds before a capture from the bar (0, 3, 5 or 10)
+        // the capture selector's look (Capture/PickerLook.cs, Settings > Capture look)
+        [DataMember(Order = 140)] public NoCap.Capture.PickerLook PickerLook { get; set; }          // null: the usual NoCap blue look
+        [DataMember(Order = 141)] public List<NoCap.Capture.PickerTheme> PickerThemes { get; set; } // looks the user saved by name
         // ---- end capture modes ----
         // editor (150-199)
         [DataMember(Order = 150)] public bool EditorOpenInTabs { get; set; }

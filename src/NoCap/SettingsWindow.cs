@@ -72,6 +72,7 @@ namespace NoCap
 
             _pages["general"] = BuildGeneral;
             _pages["capture"] = BuildCapture;
+            _pages["pickerlook"] = BuildPickerLook;   // capture selector look (Capture/SettingsWindow.PickerLook.cs)
             _pages["output"] = BuildOutputs; // Output area: SettingsWindow.Outputs.cs
             _pages["hotkeys"] = BuildHotkeys;
             _pages["presets"] = BuildPresets;   // capture modes area (Capture/SettingsWindow.CaptureModes.cs)
@@ -137,6 +138,7 @@ namespace NoCap
 
             AddNav("general", Icons.Gear, "General");
             AddNav("capture", Icons.Camera, "Capture");
+            AddNav("pickerlook", PickerLookIcon, "Capture look");
             AddNav("output", SendToGlyph, "Send to");
             AddNav("hotkeys", Icons.Text, "Hotkeys");
             AddNav("presets", PresetsIcon, "Presets");   // capture modes area
@@ -499,6 +501,7 @@ namespace NoCap
                 Card("File type", Row("Save as", null, format), qualityRow, PdfPageRow(), nameRow),
                 Card("Taking captures",
                     Check("Show the magnifier while picking a region", "A zoomed view with the exact pixel position and size.", S.ShowMagnifier, v => S.ShowMagnifier = v),
+                    PickerLookLink(),
                     Check("Include the mouse pointer", null, S.IncludeCursor, v => S.IncludeCursor = v),
                     Check("Highlight the smallest part under the pointer", "Off: the title bar takes the whole window and a click inside takes the window's content. On: a click takes the button, panel or control under the pointer. Either way the mouse wheel steps between them.", S.PickSmallestPart, v => S.PickSmallestPart = v),
                     Row("Full screen captures", null, null), scope),

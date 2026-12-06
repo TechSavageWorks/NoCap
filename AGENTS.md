@@ -37,6 +37,7 @@ NoCap is a free Windows screenshot and screen-recording tool in the spirit of Sn
 - `System.IO.Path` vs `System.Windows.Shapes.Path`, and WPF vs WinForms `Button`, `Keys`, `Application`: qualify the type.
 - The .NET SDK appends `+<commit>` to ProductVersion; compare only the part before `+`.
 - Region picker: never turn WinForms double buffering back on or invalidate the whole form per mouse move; that was the v0.1.0 lag. Add new overlay parts to `OverlayRects` so only their strips repaint.
+- Region picker look (`Capture/PickerLook.cs`): draw every overlay part through `PickerPaint`, so the Settings > Capture look sample matches, and size any new part's repaint strip from the look (`Reach`, `CrossReach`, `LabelHeight`), never from fixed pixels. New `PickerLook` fields are nullable with null = the usual look, and must join `PickerLook.Key`.
 - Editor-only guides (selection, effect outlines) go on `_overlay`, never in `Annotation.Render`, so they never reach `RenderFinal` (saved and copied images).
 - Toolbar pins (`AppSettings.EditorToolbarPinned`): a pinned button can't be taken off and never moves to More. Always read a button's More order through `ToolbarLayout.PriorityOf`, never `ToolbarItemInfo.Priority` directly; Save is pinned by `Locked`. In the left side a pinned button keeps its whole group visible, since More hides groups.
 - Preset previews are cached by look (`ToolPreset.LookKey`); a change to how a tool renders needs no cache work, but a new look field must be added to `LookKey`.

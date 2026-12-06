@@ -33,12 +33,8 @@ namespace NoCap
         private Rectangle[] _paintRects;
         private List<Rectangle> _drawn = new List<Rectangle>();
         private Rectangle _drawnSel = Rectangle.Empty;
-        private readonly Font _labelFont = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
-        private readonly Font _badgeFont = new Font("Segoe UI", 9f, FontStyle.Bold, GraphicsUnit.Point);
-        private readonly Font _monoFont = new Font("Consolas", 9f, FontStyle.Regular, GraphicsUnit.Point);
-        private readonly SolidBrush _labelBack = new SolidBrush(LabelBack), _labelFore = new SolidBrush(LabelText);
-        private readonly Pen _accentPen = new Pen(Accent, 2), _accentThin = new Pen(Accent, 1), _gridPen = new Pen(Color.FromArgb(40, 255, 255, 255));
-        private readonly Pen _crossPen = new Pen(Color.FromArgb(180, Accent), 1) { DashStyle = DashStyle.Dash };
+        // the look (Settings > Capture look): pens, fonts and drawing of each overlay part
+        private readonly PickerPaint _paint;
         private bool _pickedScreen;
         private readonly Rectangle _virtual;
         private readonly List<SnapTarget> _targets;
@@ -72,10 +68,6 @@ namespace NoCap
         private Point _menuPoint;                                 // screen point the menu was opened for
         private MouseButtons _menuDismissedBy = MouseButtons.None;
 
-        private static readonly Color Accent = Color.FromArgb(0x08, 0xB9, 0xF2);
-        private static readonly Color LabelBack = Color.FromArgb(235, 0x0d, 0x11, 0x19);
-        private static readonly Color LabelText = Color.FromArgb(0xe6, 0xed, 0xf8);
-
         public Rectangle SelectedRegion { get; private set; } = Rectangle.Empty;   // screen coordinates (multi: the bounding box)
         public Bitmap SelectedImage { get; private set; }
         public string SelectedTitle { get; private set; } = "";
@@ -95,8 +87,9 @@ namespace NoCap
         /// <summary>Hint shown before anything is highlighted, instead of the default one.</summary>
         public string Prompt { get; set; }
 
-        public RegionSelector(Bitmap frozen, Rectangle virtualBounds, bool showMagnifier, bool startInWindowMode = false)
+        public RegionSelector(Bitmap frozen, Rectangle virtualBounds, bool showMagnifier, bool startInWindowMode = false, PickerLook look = null)
         {
+            _paint = new PickerPaint(look ?? (System.Windows.Application.Current as NoCapApp)?.Settings?.PickerLook);
             _frozen = frozen;
             _virtual = virtualBounds;
             _magnifier = showMagnifier;
@@ -106,7 +99,7 @@ namespace NoCap
             _targets = ScreenCapture.SnapTargets();
             _desktopIcons = ListViewItems.DesktopIcons();
             _frozenSurface = DibSurface.From(frozen);
-            _dimSurface = _frozenSurface.Veiled(Color.FromArgb(0x0d, 0x11, 0x19), 120);
+            _dimSurface = _frozenSurface.Veiled(_paint.Look.Dim, _paint.Look.DimAlpha);
             _back = new DibSurface(frozen.Width, frozen.Height);
             var screens = Screen.AllScreens;
             _monitors = screens.Select(s => s.Bounds).ToArray();
@@ -123,7 +116,7 @@ namespace NoCap
             ShowInTaskbar = false;
             TopMost = true;
             KeyPreview = true;
-            Cursor = Cursors.Cross;
+            Cursor = _paint.Cursor();
             Bounds = virtualBounds;
             // painted from GDI back buffers (see OnPaint), so no WinForms double buffer: that would repaint the whole bounding box
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
@@ -826,9 +819,11 @@ namespace NoCap
         // the frozen and dimmed screens (plain BitBlts), draws the overlay on top, and copies them to the window.
 
         private const int WM_PAINT = 0x000F;
-        private const int MagCells = 15, MagZoom = 8;
-        private const int MagSize = MagCells * MagZoom;
-        private const int LabelWidth = 560;
+        private int MagSize => _paint.MagSize;
+        private int LabelHeight => _paint.LabelHeight;
+        private const int LabelWidth = PickerPaint.LabelWidth;
+        /// <summary>The look this picker draws with (for the self-test).</summary>
+        internal PickerLook Look => _paint.Look;
         private int ClientW => _virtual.Width;
         private int ClientH => _virtual.Height;
 
@@ -857,19 +852,22 @@ namespace NoCap
         /// <summary>Everything the overlay draws this frame, as rectangles (the dimmed or clear screen shows elsewhere).</summary>
         private List<Rectangle> OverlayRects(Rectangle sel)
         {
-            var list = new List<Rectangle>
+            var list = new List<Rectangle>();
+            if (_paint.Look.ShowCrosshair)
             {
-                new Rectangle(0, _cursor.Y - 1, ClientW, 3),
-                new Rectangle(_cursor.X - 1, 0, 3, ClientH),
-            };
+                int c = _paint.CrossReach;   // 1 for the usual 1 px line: a 3 px strip
+                list.Add(new Rectangle(0, _cursor.Y - c, ClientW, 2 * c + 1));
+                list.Add(new Rectangle(_cursor.X - c, 0, 2 * c + 1, ClientH));
+            }
             if (!sel.IsEmpty)
             {
-                list.Add(new Rectangle(sel.Left - 2, sel.Top - 2, sel.Width + 4, 5));
-                list.Add(new Rectangle(sel.Left - 2, sel.Bottom - 3, sel.Width + 4, 5));
-                list.Add(new Rectangle(sel.Left - 2, sel.Top - 2, 5, sel.Height + 4));
-                list.Add(new Rectangle(sel.Right - 3, sel.Top - 2, 5, sel.Height + 4));
+                int p = _paint.Reach, s = 2 * p + 1;   // 2 for the usual 2 px outline: 5 px strips
+                list.Add(new Rectangle(sel.Left - p, sel.Top - p, sel.Width + 2 * p, s));
+                list.Add(new Rectangle(sel.Left - p, sel.Bottom - 1 - p, sel.Width + 2 * p, s));
+                list.Add(new Rectangle(sel.Left - p, sel.Top - p, s, sel.Height + 2 * p));
+                list.Add(new Rectangle(sel.Right - 1 - p, sel.Top - p, s, sel.Height + 2 * p));
             }
-            var label = LabelRect(sel); label.Inflate(2, 2); list.Add(label);
+            if (_paint.Look.ShowLabel) { var label = LabelRect(sel); label.Inflate(2, 2); list.Add(label); }
             if (_magnifier) { var m = MagnifierRect(); m.Inflate(2, 2); list.Add(m); }
             return list;
         }
@@ -879,16 +877,17 @@ namespace NoCap
             if (!_magnifier) return Rectangle.Empty;
             int x = _cursor.X + 24, y = _cursor.Y + 24;
             if (x + MagSize + 4 > ClientW) x = _cursor.X - 24 - MagSize;
-            if (y + MagSize + 44 > ClientH) y = _cursor.Y - 24 - MagSize - 40;
-            return new Rectangle(x, y, MagSize, MagSize + 40);
+            if (y + MagSize + PickerPaint.MagInfo + 4 > ClientH) y = _cursor.Y - 24 - MagSize - PickerPaint.MagInfo;
+            return new Rectangle(x, y, MagSize, MagSize + PickerPaint.MagInfo);
         }
 
         private Rectangle LabelRect(Rectangle sel)
         {
-            if (sel.IsEmpty) return new Rectangle(_cursor.X + 12, _cursor.Y - 34 < 0 ? _cursor.Y + 12 : _cursor.Y - 34, LabelWidth, 24);
-            int y = sel.Top - 30;
+            int h = LabelHeight;
+            if (sel.IsEmpty) return new Rectangle(_cursor.X + 12, _cursor.Y - h - 10 < 0 ? _cursor.Y + 12 : _cursor.Y - h - 10, LabelWidth, h);
+            int y = sel.Top - h - 6;
             if (y < 2) y = sel.Top + 6;
-            return new Rectangle(sel.Left, y, LabelWidth, 24);
+            return new Rectangle(sel.Left, y, LabelWidth, h);
         }
 
         /// <summary>The window's update region as rectangles (null: use the paint's bounding box).</summary>
@@ -949,29 +948,19 @@ namespace NoCap
         private void DrawOverlay(Graphics g, Rectangle sel)
         {
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
             for (int i = 0; i < _multi.Count; i++)
             {
                 var box = _multi[i];
-                g.DrawRectangle(_accentPen, box.X, box.Y, box.Width - 1, box.Height - 1);
-                DrawBadge(g, (i + 1).ToString(), box.Location);
+                _paint.DrawOutline(g, box, picked: true);
+                _paint.DrawBadge(g, (i + 1).ToString(), box.Location);
             }
-            if (!sel.IsEmpty) g.DrawRectangle(_accentPen, sel.X, sel.Y, sel.Width - 1, sel.Height - 1);
+            if (!sel.IsEmpty) _paint.DrawOutline(g, sel);
 
             g.PixelOffsetMode = PixelOffsetMode.Default;
-            g.DrawLine(_crossPen, 0, _cursor.Y, ClientW, _cursor.Y);
-            g.DrawLine(_crossPen, _cursor.X, 0, _cursor.X, ClientH);
+            _paint.DrawCrosshair(g, _cursor, ClientW, ClientH);
 
             DrawLabel(g, sel);
             if (_magnifier) DrawMagnifier(g);
-        }
-
-        private void DrawBadge(Graphics g, string text, Point at)
-        {
-            var size = g.MeasureString(text, _badgeFont);
-            var r = new RectangleF(at.X + 4, at.Y + 4, Math.Max(20, size.Width + 8), 20);
-            using (var back = new SolidBrush(Accent)) g.FillRectangle(back, r);
-            g.DrawString(text, _badgeFont, Brushes.White, r.X + (r.Width - size.Width) / 2, r.Y + 2);
         }
 
         private string LabelFor(Rectangle sel)
@@ -996,41 +985,14 @@ namespace NoCap
             return size + (what.Length == 0 ? "" : "  " + Trim(what, 44)) + level + more;
         }
 
-        private void DrawLabel(Graphics g, Rectangle sel)
-        {
-            var r = LabelRect(sel);
-            string text = LabelFor(sel);
-            var size = g.MeasureString(text, _labelFont);
-            var box = new Rectangle(r.X, r.Y, Math.Min(LabelWidth, (int)size.Width + 14), 24);
-            g.FillRectangle(_labelBack, box);
-            g.DrawString(text, _labelFont, _labelFore, new RectangleF(box.X + 7, box.Y + 4, box.Width - 9, 18));
-        }
+        private void DrawLabel(Graphics g, Rectangle sel) => _paint.DrawLabel(g, LabelRect(sel), LabelFor(sel));
 
         private static string Trim(string s, int n) => s.Length <= n ? s : s.Substring(0, n - 1) + "…";
 
         private void DrawMagnifier(Graphics g)
         {
-            var r = MagnifierRect();
-            var src = new Rectangle(_cursor.X - MagCells / 2, _cursor.Y - MagCells / 2, MagCells, MagCells);
-            var dest = new Rectangle(r.X, r.Y, MagSize, MagSize);
-            g.FillRectangle(_labelBack, r);
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
-            g.DrawImage(_frozen, dest, src, GraphicsUnit.Pixel);
-            g.PixelOffsetMode = PixelOffsetMode.Default;
-            for (int i = 1; i < MagCells; i++)
-            {
-                g.DrawLine(_gridPen, dest.X + i * MagZoom, dest.Y, dest.X + i * MagZoom, dest.Bottom);
-                g.DrawLine(_gridPen, dest.X, dest.Y + i * MagZoom, dest.Right, dest.Y + i * MagZoom);
-            }
-            int c = MagCells / 2 * MagZoom;
-            g.DrawRectangle(_accentPen, dest.X + c, dest.Y + c, MagZoom, MagZoom);
-            g.DrawRectangle(_accentThin, r.X, r.Y, r.Width - 1, r.Height - 1);
-
             Color px = _frozenSurface.Pixel(_cursor.X, _cursor.Y);
-            string info = $"{_cursor.X + _virtual.X}, {_cursor.Y + _virtual.Y}\n#{px.R:X2}{px.G:X2}{px.B:X2}";
-            g.DrawString(info, _monoFont, _labelFore, r.X + 6, r.Y + MagSize + 3);
-            using (var swatch = new SolidBrush(px)) g.FillRectangle(swatch, r.Right - 22, r.Y + MagSize + 10, 14, 14);
+            _paint.DrawMagnifier(g, MagnifierRect(), _frozen, _cursor, px, $"{_cursor.X + _virtual.X}, {_cursor.Y + _virtual.Y}\n#{px.R:X2}{px.G:X2}{px.B:X2}");
         }
 
         // ---------- self-test hooks ----------
@@ -1071,9 +1033,7 @@ namespace NoCap
                 try { CloseMenu(); } catch (InvalidOperationException) { }
                 _probe?.Dispose(); _probe = null;
                 _frozenSurface.Dispose(); _dimSurface.Dispose(); _back.Dispose();
-                _labelFont.Dispose(); _badgeFont.Dispose(); _monoFont.Dispose();
-                _labelBack.Dispose(); _labelFore.Dispose();
-                _accentPen.Dispose(); _accentThin.Dispose(); _gridPen.Dispose(); _crossPen.Dispose();
+                _paint.Dispose();
             }
             base.Dispose(disposing);
         }
