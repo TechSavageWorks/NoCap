@@ -2,6 +2,7 @@
 
 ## Current state
 - v0.1.64 adds guide branding under More. The guide stores its logo pixels, company, header, footer and two colours so templates carry them to another computer.
+- Branding export commit d30f525 passed the Windows Release build and seven focused checks. The off-screen editor, template and existing export suite passed all 70 checks. The two-page PDF sample showed the logo, company, header and footer on both pages.
 - v0.1.63 adds draggable guide markers, per-marker appearance and opaque hidden-area fills. Guide defaults also apply to new recorder markers and OCR covers. The guide editor and exports share rendering. Older saved covers retain their original fill.
 - v0.1.62: the capture picker places its magnifier and coordinate readout against the physical monitor containing the pointer. Both paint and invalidation use the same rectangle. All nine placement checks passed against the Windows Release executable, including offset monitors, every corner and a viewport smaller than the panel.
 - v0.1.61 (based on main 369499d): scrolling capture tracks small fixed glyphs across short final steps and inside the capture margins. The frame suite reproduced 154 differing pixels in each direction on v0.1.56. All 62 frame checks passed locally after the fix, including exact comparisons of a chat with two fixed arrows and one arrow inside an embedded picture. The non-activating preview change from PR #48 is included.
