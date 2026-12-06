@@ -147,9 +147,21 @@ namespace NoCap.Capture
             if (notches == 0) notches = Math.Sign(delta);
             if (notches == 0) return;
 
-            // Let Windows finish handling the original input and the hide before routing
-            // another wheel event. A posted window message does not update input hit testing.
-            arrow.BeginInvoke((Action)(() => CaptureNative.Wheel(notches, horizontal)));
+            Native.GetCursorPos(out var pointer);
+            arrow.BeginInvoke((Action)(async () =>
+            {
+                if (arrow.IsDisposed || Cursor.Position != new Point(pointer.X, pointer.Y)) return;
+
+                // Refresh the mouse target underneath the now-hidden arrow before replaying
+                // the wheel. WPF can keep the old mouse target until the next pointer move.
+                int adjacentX = pointer.X == Screen.FromPoint(Cursor.Position).Bounds.Right - 1
+                    ? pointer.X - 1 : pointer.X + 1;
+                CaptureNative.SetCursorPos(adjacentX, pointer.Y);
+                CaptureNative.SetCursorPos(pointer.X, pointer.Y);
+                await System.Threading.Tasks.Task.Delay(30);
+                if (!arrow.IsDisposed && Cursor.Position == new Point(pointer.X, pointer.Y))
+                    CaptureNative.Wheel(notches, horizontal);
+            }));
         }
 
         /// <summary>One round button.</summary>
