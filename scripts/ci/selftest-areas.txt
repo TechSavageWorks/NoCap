@@ -27,3 +27,4 @@
 ^src/NoCap/Ui/	Windows and screenshots
 ^src/NoCap/Updates/	Windows and screenshots
 ^src/NoCap/NoCap\.csproj$	Windows and screenshots
+^src/NoCap/AppSettings\.cs$	Settings;Windows and screenshots

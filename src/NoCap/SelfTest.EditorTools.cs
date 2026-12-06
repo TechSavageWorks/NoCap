@@ -44,6 +44,7 @@ namespace NoCap
                 EditorCutOutSeams(editor, settings);
                 EditorSelectArea(editor, settings);
                 EditorEffectOptions(editor, settings);
+                EditorTemplates(editor, settings);
             }
             finally { editor.DiscardAndClose(); }
             EditorArgs(dir);

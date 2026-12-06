@@ -14,7 +14,7 @@ using Drawing = System.Drawing;
 
 namespace NoCap
 {
-    // v0.1.29: the capture bar, a small bar at the edge of the screen with every kind of capture (Capture/CaptureBarWindow.cs).
+    // v0.1.31: the capture bar, a small bar at the edge of the screen with every kind of capture (Capture/CaptureBarWindow.cs).
     internal static partial class SelfTest
     {
         private static void TestCaptureBar(AppSettings settings)
@@ -188,7 +188,8 @@ namespace NoCap
                 bar.SetEdge("Bottom"); Pump();
                 Check(bar.LastBounds.Bottom == screen.Bottom && bar.LastBounds.Width > bar.LastBounds.Height, "docked at the bottom it sits on the taskbar's edge");
                 bar.DropAt(new Drawing.Point(screen.Left + screen.Width / 4, screen.Top + 5)); Pump();
-                Check(s.CaptureBarEdge == "Top" && Math.Abs(s.CaptureBarPosition - 0.25) < 0.01 && Math.Abs(bar.LastBounds.Left + bar.LastBounds.Width / 2 - (screen.Left + screen.Width / 4)) <= 2,
+                var lb = bar.LastBounds;
+                Check(s.CaptureBarEdge == "Top" && Math.Abs(s.CaptureBarPosition - 0.25) < 0.01 && lb.Location == CaptureBarWindow.Position(screen, "Top", 0.25, lb.Width, lb.Height),
                     "dragged to a quarter of the way along the top, it docks there (" + s.CaptureBarPosition + ")");
 
                 // keep open
