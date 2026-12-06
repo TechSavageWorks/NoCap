@@ -148,7 +148,8 @@ namespace NoCap.Editor
             _scroller.PreviewMouseWheel += OnWheel;
             PreviewKeyDown += OnKey;
             Closing += OnClosing;
-            Closed += (s, e) => { _closing = true; ThemeManager.Changed -= OnThemeChanged; };
+            Closed += (s, e) => { _closing = true; ThemeManager.Changed -= OnThemeChanged; NoCap.Library.LibraryIndex.FavouriteChanged -= OnFavouriteChanged; };
+            NoCap.Library.LibraryIndex.FavouriteChanged += OnFavouriteChanged;
             SourceInitialized += (s, e) => { ThemeManager.ApplyTitleBar(this); EditorIdentity.Attach(this); };
             ThemeManager.Changed += OnThemeChanged;
             Loaded += (s, e) => RefreshRecent(force: true);
@@ -976,7 +977,15 @@ namespace NoCap.Editor
                 List<(string, BitmapSource)> found;
                 try { found = FindRecent(folder, decode); }
                 catch (Exception ex) { Log.Warn("Recent captures failed: " + ex.Message); return; }
-                Dispatcher.BeginInvoke(new Action(() => { if (!_closing && gen == _recentGeneration) ShowRecent(found); }));
+                HashSet<string> favs = null;
+                try { favs = NoCap.Library.LibraryService.Favourites(found.Select(f => f.Item1)); } // loads the index here, off the UI thread
+                catch (Exception ex) { Log.Warn("Recent favourites not read: " + ex.Message); }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closing || gen != _recentGeneration) return;
+                    if (favs != null) _recentFavourites = favs;
+                    ShowRecent(found);
+                }));
             });
         }
 
@@ -1045,13 +1054,20 @@ namespace NoCap.Editor
             {
                 var img = new Image { Source = thumb, Height = ThumbHeight, MaxWidth = ThumbHeight * 2.3, Stretch = Stretch.Uniform };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                var picture = new Grid();
+                picture.Children.Add(img);
+                var star = RecentStar(path);
+                picture.Children.Add(star);
                 // the ring round the thumbnail shows it's selected (Ctrl+click or Shift+click picks several)
-                var ring = new Border { Child = img, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1), BorderBrush = Brushes.Transparent };
+                var ring = new Border { Child = picture, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1), BorderBrush = Brushes.Transparent };
                 var b = new Button { Content = ring, Padding = new Thickness(1), Margin = new Thickness(0, 0, 6, 0), MinWidth = 0, MinHeight = 0, ToolTip = Path.GetFileName(path) + "\n" + Path.GetDirectoryName(path), Template = PopupMenu.FlatTemplate() };
                 AutomationName(b, "Open " + Path.GetFileName(path));
                 b.Click += (s, e) => { ClearRecentSelection(); OpenFileWithErrors(path); };
                 WireRecentItem(b, path);
+                b.MouseEnter += (s, e) => UpdateRecentStar(star);
+                b.MouseLeave += (s, e) => UpdateRecentStar(star);
                 _recentPanel.Children.Add(b);
+                UpdateRecentStar(star);
             }
             _recentSelected.IntersectWith(items.Select(i => i.Path));
             ShowRecentSelection();

@@ -219,7 +219,10 @@ namespace NoCap
                             }
                             library.Select(first, false, false);
                             library.Select(second, true, false);
-                            Pump();
+                            // the drag presses where the Ctrl+click just was: inside the double-click time Windows makes it a
+                            // double-click (ClickCount 2), which opens the capture and narrows the selection, so wait it out
+                            var settle = Stopwatch.StartNew();
+                            while (settle.ElapsedMilliseconds < System.Windows.Forms.SystemInformation.DoubleClickTime + 150) { Pump(); Thread.Sleep(10); }
                             drops = target.Drops.Count;
                             DragPreview.Animate = true; // the build machines have Windows animations off; desktops have them on
                             try { RealDrag(ScreenCentre(library.TileFor(second) ?? tile), to, null); }

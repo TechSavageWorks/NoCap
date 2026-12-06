@@ -161,7 +161,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 - **On a shape:** Copy, Cut, Duplicate, Delete, Bring to front, Send to back, Edit style and Save as preset.
 - **On the picture:** Paste, Copy image, Crop to selection, Select all, Undo, Redo, Add step marker, Blur / redact selection, Grab text and Add to guide.
-- **On a capture in the recent strip or the library:** Open in editor, Copy, Send to, Show in folder, Rename, Add to guide and Delete.
+- **On a capture in the recent strip or the library:** Open in editor, Copy, Send to, Show in folder, Rename, Add to favourites, Add to guide and Delete.
 </details>
 
 <details>
@@ -179,6 +179,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 - **Drag captures out:** drag a thumbnail from the recent strip or the library into a chat, email, Word, Paint or a browser upload to drop the picture (with your unsaved edits), or onto the desktop or a folder to drop the file. The thumbnail itself lifts off and moves with the pointer, held where you grabbed it, and shows **Copy** when the place under it takes the drop. The original stays where it was.
 - **Several at once:** Ctrl+click or Shift+click several captures to drag them together as a stack, or to copy or delete them from the right-click menu.
+- **Favourites:** click the star in a thumbnail's corner (it shows when the pointer is over the thumbnail), or right-click and pick **Add to favourites**. It works in the recent strip and the library, and on several picked captures at once. Tick **Favourites only** in the library to see just those.
 - **Scrolling the strip:** the mouse wheel scrolls the recent strip sideways (down goes to older captures), as do a tilt wheel and a touchpad swipe.
 
 ## Updates and settings

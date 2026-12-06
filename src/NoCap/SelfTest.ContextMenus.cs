@@ -397,10 +397,11 @@ namespace NoCap
             // right-click menu on a recent capture
             string newest = files.Last();
             var m = editor.BuildRecentMenu(newest);
-            Check(MenusIds(m) == "open,copy,sendto,folder,-,rename,guide,-,delete", "the recent capture menu has Open in editor, Copy, Send to, Show in folder, Rename, Add to guide, Delete (" + MenusIds(m) + ")");
+            Check(MenusIds(m) == "open,copy,sendto,folder,-,rename,favourite,guide,-,delete", "the recent capture menu has Open in editor, Copy, Send to, Show in folder, Rename, Add to favourites, Add to guide, Delete (" + MenusIds(m) + ")");
             var send = NcMenu.Find(m, "sendto");
             Check(send.IsEnabled && send.Items.OfType<MenuItem>().Any(i => (string)i.Tag == "send:" + NoCapApp.GuideSendToLabel), "its Send to submenu lists the editor's Send to destinations");
             Check(new[] { "open", "copy", "folder", "rename", "delete" }.All(id => MenusEnabled(m, id)) && NcMenu.Find(m, "delete").InputGestureText == "Del" && NcMenu.Find(m, "rename").InputGestureText == "F2", "every item is on, with Del and F2 shown");
+            MenusRecentFavourites(editor, files);
 
             // mouse wheel: down scrolls right (toward older), up scrolls left, about one thumbnail a notch, never zooms
             double zoom = editor.Zoom, step = editor.RecentStep;
@@ -435,6 +436,98 @@ namespace NoCap
             MenusSendMessage(hwnd, 0x020E, (IntPtr)(120 << 16), MenusLParam(elsewhere));
             MenusSettle(editor);
             Check(Math.Abs(scroller.HorizontalOffset - now) < 0.5 && Math.Abs(editor.Zoom - zoom) < 1e-9, "a tilt elsewhere in the editor leaves the strip and the zoom alone");
+        }
+
+        /// <summary>Favourites from the recent strip: the menu item and the star in each thumbnail's corner (v0.1.45).</summary>
+        private static void MenusRecentFavourites(EditorWindow editor, List<string> files)
+        {
+            string newest = files.Last(), older = files[files.Count - 2];
+            Border StarOf(string p) => editor.RecentStars.FirstOrDefault(x => string.Equals(x.Tag as string, p, StringComparison.OrdinalIgnoreCase));
+            bool Fav(string p) => LibraryService.Index.Find(p)?.Favourite == true;
+            LibraryService.SetFavourite(new[] { newest, older }, false, Path.GetDirectoryName(newest));
+            editor.ReloadRecent();
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 5000 && (editor.IsRecentFavourite(newest) || StarOf(newest) == null)) { Pump(); Thread.Sleep(20); }
+            Pump();
+
+            var m = editor.BuildRecentMenu(newest);
+            var item = NcMenu.Find(m, "favourite");
+            Check(item != null && item.IsEnabled && (string)item.Header == "Add to fa_vourites" && StarOf(newest) != null && !EditorWindow.RecentStarShown(StarOf(newest)),
+                "a recent capture that isn't a favourite offers Add to favourites, and its star stays out of sight until the pointer is over it");
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+            Pump();
+            Check(Fav(newest) && editor.IsRecentFavourite(newest) && EditorWindow.RecentStarShown(StarOf(newest)) && ((TextBlock)StarOf(newest).Child).Text == "★",
+                "Add to favourites marks it in the library and shows a filled star on its thumbnail");
+            m = editor.BuildRecentMenu(newest);
+            Check((string)NcMenu.Find(m, "favourite").Header == "Remove from fa_vourites", "the menu then offers Remove from favourites");
+
+            // the star itself: one click marks, another unmarks, and it never opens, picks or drags the capture
+            int tabs = editor.TabCount;
+            var star = StarOf(older);
+            MenusClick(star);
+            Check(Fav(older) && editor.IsRecentFavourite(older) && EditorWindow.RecentStarShown(StarOf(older)) && editor.TabCount == tabs && editor.RecentSelection.Count == 0 && !editor.RecentHeld,
+                "a click on a thumbnail's star marks it as a favourite without opening or picking it");
+            MenusClick(StarOf(older));
+            Check(!Fav(older) && !editor.IsRecentFavourite(older) && editor.TabCount == tabs, "a second click on the star takes it off again");
+
+            // two picked thumbnails: the menu covers both
+            editor.ClearRecentSelection();
+            editor.SelectRecent(older, true, false);
+            editor.SelectRecent(newest, true, false);
+            m = editor.BuildRecentMenu(newest);
+            Check((string)NcMenu.Find(m, "favourite").Header == "Add to fa_vourites", "with a favourite and another picked, the menu offers to add both");
+            NcMenu.Find(m, "favourite").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, NcMenu.Find(m, "favourite")));
+            Pump();
+            Check(Fav(older) && Fav(newest), "Add to favourites on two picked recent captures marks both");
+            editor.ClearRecentSelection();
+            LibraryService.SetFavourite(new[] { newest, older }, false, Path.GetDirectoryName(newest));
+            Pump();
+            Check(!editor.IsRecentFavourite(newest) && !EditorWindow.RecentStarShown(StarOf(newest)), "a favourite taken off in the library (or anywhere else) clears the strip's star too");
+        }
+
+        /// <summary>A left click raised on an element (the press and release, preview first, like the real thing).</summary>
+        private static void MenusClick(UIElement target)
+        {
+            void Press(RoutedEvent preview, RoutedEvent bubble)
+            {
+                var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = preview };
+                target.RaiseEvent(e);
+                if (!e.Handled) target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = bubble }); // WPF skips the bubble after a handled preview
+            }
+            Press(UIElement.PreviewMouseLeftButtonDownEvent, UIElement.MouseLeftButtonDownEvent);
+            Press(UIElement.PreviewMouseLeftButtonUpEvent, UIElement.MouseLeftButtonUpEvent);
+            Pump();
+        }
+
+        /// <summary>Favourites in the library: the menu item and the star on each tile (v0.1.45).</summary>
+        private static void MenusLibraryFavourites(LibraryWindow w, LibraryIndex index)
+        {
+            var first = w.Results[0];
+            index.SetFavourite(first, false);
+            w.Select(first, false, false);
+            var m = w.BuildItemMenu();
+            var item = NcMenu.Find(m, "favourite");
+            Check((string)item.Header == "Add to fa_vourites", "a capture that isn't a favourite offers Add to favourites");
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+            Pump(); w.UpdateLayout();
+            var tile = w.TileFor(first);
+            Check(first.Favourite && tile != null && tile.StarShown, "Add to favourites marks it, and its tile shows the star");
+            m = w.BuildItemMenu();
+            Check((string)NcMenu.Find(m, "favourite").Header == "Remove from fa_vourites", "the menu then offers Remove from favourites");
+
+            // the tile's own star: a click toggles just that capture, without changing the selection or starting a drag
+            var other = w.Results[1];
+            index.SetFavourite(other, false);
+            Pump(); w.UpdateLayout();
+            var otherTile = w.TileFor(other);
+            Check(otherTile != null && !otherTile.StarShown, "a tile that isn't a favourite, selected or under the pointer shows no star");
+            MenusClick(otherTile.StarButton);
+            w.UpdateLayout();
+            Check(other.Favourite && w.Selection.Count == 1 && ReferenceEquals(w.Selection.First(), first) && !CaptureFiles.IsDragging, "a click on a tile's star marks it without selecting it (" + w.Selection.Count + " selected)");
+            MenusClick(w.TileFor(other).StarButton);
+            Check(!other.Favourite, "a second click on the star takes it off again");
+            index.SetFavourite(first, false);
+            Pump();
         }
 
         private static IntPtr MenusLParam(Point screen) => (IntPtr)((((int)Math.Round(screen.Y) & 0xFFFF) << 16) | ((int)Math.Round(screen.X) & 0xFFFF));
@@ -472,13 +565,21 @@ namespace NoCap
                 Check(w.Results.Count >= files.Count, "the library lists the test captures (" + w.Results.Count + ")");
                 w.Select(w.Results[0], false, false);
                 var m = w.BuildItemMenu();
-                Check(MenusIds(m) == "open,copy,sendto,folder,-,rename,guide,-,delete", "the library's capture menu has Open in editor, Copy, Send to, Show in folder, Rename, Add to guide, Delete (" + MenusIds(m) + ")");
-                Check(new[] { "open", "copy", "sendto", "folder", "rename", "guide", "delete" }.All(id => MenusEnabled(m, id)), "with one capture selected every item is on");
+                Check(MenusIds(m) == "open,copy,sendto,folder,-,rename,favourite,guide,-,delete", "the library's capture menu has Open in editor, Copy, Send to, Show in folder, Rename, Add to favourites, Add to guide, Delete (" + MenusIds(m) + ")");
+                Check(new[] { "open", "copy", "sendto", "folder", "rename", "favourite", "guide", "delete" }.All(id => MenusEnabled(m, id)), "with one capture selected every item is on");
+                MenusLibraryFavourites(w, index);
                 Check((string)NcMenu.Find(m, "open").Header == "Open in editor" && NcMenu.Find(m, "open").InputGestureText == "Enter" && NcMenu.Find(m, "copy").InputGestureText == "Ctrl+C", "it says Open in editor (Enter) and Copy (Ctrl+C)");
                 w.Select(w.Results[2], false, true);
                 m = w.BuildItemMenu();
-                Check(w.Selection.Count == 3 && !MenusEnabled(m, "rename") && !MenusEnabled(m, "sendto") && !MenusEnabled(m, "folder") && MenusEnabled(m, "copy") && MenusEnabled(m, "delete") && MenusEnabled(m, "guide"),
-                    "with three selected, Rename, Send to and Show in folder are greyed; Copy, Add to guide and Delete stay on");
+                Check(w.Selection.Count == 3 && !MenusEnabled(m, "rename") && !MenusEnabled(m, "sendto") && !MenusEnabled(m, "folder") && MenusEnabled(m, "copy") && MenusEnabled(m, "delete") && MenusEnabled(m, "guide") && MenusEnabled(m, "favourite"),
+                    "with three selected, Rename, Send to and Show in folder are greyed; Copy, Add to favourites, Add to guide and Delete stay on");
+                NcMenu.Find(m, "favourite").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, NcMenu.Find(m, "favourite")));
+                Pump();
+                Check(w.Selection.All(i => i.Favourite) && w.Selection.Count == 3, "Add to favourites on three selected captures marks all three");
+                m = w.BuildItemMenu();
+                NcMenu.Find(m, "favourite").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, NcMenu.Find(m, "favourite")));
+                Pump();
+                Check(w.Selection.All(i => !i.Favourite), "and Remove from favourites takes all three off");
             }
             finally { w.Close(); Pump(); thumbs.Dispose(); }
         }
