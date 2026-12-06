@@ -26,7 +26,7 @@ namespace NoCap.Guides
     /// </summary>
     internal sealed class GuideWindow : Window
     {
-        public enum ExportFormat { Word, Html, Markdown }
+        public enum ExportFormat { Word, Html, Markdown, Pdf }
 
         public Guide Guide { get; }
         public GuideStore Store { get; }
@@ -186,7 +186,7 @@ namespace NoCap.Guides
             AutomationProperties.SetName(_variant, "Version to export");
             _variant.SelectionChanged += (s, e) => { if (_loading) return; _settings.GuideExportVariant = _variant.SelectedIndex == 1 ? "Client" : "Engineering"; _saveSettings(); };
             actions.Children.Add(_variant);
-            var export = new Button { Content = "Export", Margin = new Thickness(8, 0, 0, 0), ToolTip = "Word document, interactive HTML checklist or Markdown" };
+            var export = new Button { Content = "Export", Margin = new Thickness(8, 0, 0, 0), ToolTip = "PDF, Word document, interactive HTML checklist or Markdown" };
             export.Click += (s, e) => ShowExportMenu(export);
             actions.Children.Add(export);
             var more = new Button { Content = "More", Margin = new Thickness(8, 0, 0, 0), MinWidth = 60 };
@@ -960,6 +960,7 @@ namespace NoCap.Guides
         {
             var m = new PopupMenu(anchor);
             m.Header(Variant == GuideVariant.ClientFacing ? "Client-facing version" : "Engineering version");
+            m.Item("PDF document (.pdf)", () => ExportWithDialog(ExportFormat.Pdf));
             m.Item("Word document (.docx)", () => ExportWithDialog(ExportFormat.Word));
             m.Item("Interactive checklist (.html)", () => ExportWithDialog(ExportFormat.Html));
             m.Item("Markdown with pictures (.md)", () => ExportWithDialog(ExportFormat.Markdown));
@@ -991,8 +992,9 @@ namespace NoCap.Guides
         {
             SaveNow();
             var v = Variant;
-            string ext = format == ExportFormat.Word ? ".docx" : format == ExportFormat.Html ? ".html" : ".md";
-            string filter = format == ExportFormat.Word ? "Word document (*.docx)|*.docx" : format == ExportFormat.Html ? "Web page checklist (*.html)|*.html" : "Markdown (*.md)|*.md";
+            string ext = format == ExportFormat.Word ? ".docx" : format == ExportFormat.Html ? ".html" : format == ExportFormat.Pdf ? ".pdf" : ".md";
+            string filter = format == ExportFormat.Word ? "Word document (*.docx)|*.docx" : format == ExportFormat.Html ? "Web page checklist (*.html)|*.html"
+                : format == ExportFormat.Pdf ? "PDF document (*.pdf)|*.pdf" : "Markdown (*.md)|*.md";
             string folder = !string.IsNullOrWhiteSpace(_settings.GuideExportFolder) && Directory.Exists(_settings.GuideExportFolder)
                 ? _settings.GuideExportFolder : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             var dlg = new Microsoft.Win32.SaveFileDialog
@@ -1028,6 +1030,7 @@ namespace NoCap.Guides
             {
                 case ExportFormat.Word: GuideExport.WriteDocx(Guide, v, steps, path); break;
                 case ExportFormat.Html: GuideExport.WriteHtml(Guide, v, steps, path); break;
+                case ExportFormat.Pdf: GuidePdf.Write(Guide, v, steps, path); break;
                 default: GuideExport.WriteMarkdown(Guide, v, steps, path); break;
             }
         }
