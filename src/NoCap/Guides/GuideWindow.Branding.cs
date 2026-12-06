@@ -13,6 +13,20 @@ namespace NoCap.Guides
     {
         private void EditBranding()
         {
+            var dlg = BrandingDialog(out var finish);
+            finish(dlg.ShowDialog() == true);
+        }
+
+        /// <summary>For the self-test: the branding dialog, shown without blocking; close it to throw it away.</summary>
+        internal Window ShowBrandingDialogForTest()
+        {
+            var dlg = BrandingDialog(out _);
+            dlg.Show();
+            return dlg;
+        }
+
+        private OptionsDialog BrandingDialog(out Action<bool> finish)
+        {
             var brand = Guide.Branding == null ? new GuideBranding() : GuideJson.Clone(Guide.Branding);
             var saved = GuideBranding.LoadDefault(Store);
             var dlg = new OptionsDialog(this, "Guide branding", "Save", "Include your branding in this guide, its PDF, Word, HTML and Markdown exports, and templates made from it.");
@@ -47,12 +61,21 @@ namespace NoCap.Guides
             int fontAt = Math.Max(0, Array.FindIndex(fonts, f => string.Equals(f, (brand.Font ?? "").Trim(), StringComparison.OrdinalIgnoreCase)));
             var font = dlg.AddChoice("Font", Array.ConvertAll(fonts, f => f.Length == 0 ? "Usual (Calibri in Word)" : f), fontAt);
             font.ToolTip = "Font for Word and HTML exports. PDF exports use Helvetica, which every PDF reader has.";
-            var asDefault = dlg.AddCheck("Use for every new guide", saved != null && Same(saved, Guide.Branding));
+            bool wasDefault = saved != null && Same(saved, Guide.Branding); // compared before any edits
+            var asDefault = dlg.AddCheck("Use for every new guide", wasDefault);
             asDefault.ToolTip = "New guides, and guides started from a template without branding, get this branding";
             bool clear = false, useDefault = false;
             dlg.AddFooterButton("Clear branding", () => { clear = true; dlg.DialogResult = true; });
             if (saved != null) dlg.AddFooterButton("Use my default", () => { useDefault = true; dlg.DialogResult = true; });
-            if (dlg.ShowDialog() != true) return;
+            finish = ok => FinishBranding(ok, dlg, brand, saved, wasDefault, clear, useDefault, company, heading, footer, primary, secondary, font, asDefault);
+            return dlg;
+        }
+
+        private void FinishBranding(bool ok, OptionsDialog dlg, GuideBranding brand, GuideBranding saved, bool wasDefault, bool clear, bool useDefault,
+            TextBox company, TextBox heading, TextBox footer, ColourField primary, ColourField secondary, ComboBox font, CheckBox asDefault)
+        {
+            string[] fonts = GuideBranding.Fonts;
+            if (!ok) return;
             if (useDefault) { Guide.Branding = GuideJson.Clone(saved); SaveNow(); ShowBrand(); return; }
             brand.Company = company.Text.Trim(); brand.Header = heading.Text.Trim(); brand.Footer = footer.Text.Trim();
             brand.Accent = ImageOps.Hex(primary.Colour); brand.Secondary = ImageOps.Hex(secondary.Colour);
@@ -61,7 +84,7 @@ namespace NoCap.Guides
             try
             {
                 if (!clear && asDefault.IsChecked == true) GuideBranding.SaveDefault(Store, brand);
-                else if (asDefault.IsChecked != true && saved != null && Same(saved, brand)) GuideBranding.SaveDefault(Store, null);
+                else if (asDefault.IsChecked != true && wasDefault) GuideBranding.SaveDefault(Store, null); // unticked on the guide that was the default
             }
             catch (Exception ex) { NcDialog.Error(this, "Couldn't save the default branding", "The guide's own branding was still saved.", ex); }
             SaveNow();

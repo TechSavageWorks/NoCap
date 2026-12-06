@@ -146,6 +146,20 @@ namespace NoCap
             {
                 w.Show(); Pump();
                 Check(w.BrandStripText == "Field & Lab +logo", "the guide window shows the guide's logo and company beside its title");
+                var dlg = w.ShowBrandingDialogForTest();
+                try
+                {
+                    Pump(); Pump();
+                    var shot = Render(dlg);
+                    var boxes = FindAll<System.Windows.Controls.ComboBox>(dlg);
+                    var ticks = FindAll<System.Windows.Controls.CheckBox>(dlg);
+                    Check(boxes.Any(c => (c.SelectedItem as string) == "Georgia") && ticks.Any(c => c.IsChecked == true && (c.Content as string) == "Use for every new guide") && shot.PixelHeight > 300,
+                        "the branding dialog shows the font and that this guide's branding is the default");
+                    string images = Path.Combine(_dir, "images");
+                    Directory.CreateDirectory(images);
+                    Save(shot, Path.Combine(images, "guide-branding.png"));
+                }
+                finally { dlg.Close(); Pump(); }
             }
             finally { w.Close(); Pump(); }
             var plain = store.Create("Plain");
