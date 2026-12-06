@@ -13,7 +13,7 @@ using NoCap.Themes;
 
 namespace NoCap
 {
-    // v0.1.42: the guide recorder (Guides/GuideRecorder.cs): record clicks, typing, shortcuts and apps, then write the steps.
+    // v0.1.43: the guide recorder (Guides/GuideRecorder.cs): record clicks, typing, shortcuts and apps, then write the steps.
     internal static partial class SelfTest
     {
         private static void TestGuideRecorder(AppSettings settings)
@@ -154,14 +154,16 @@ namespace NoCap
                 Check(!GuideRecordingSession.Start(), "a second Record while recording doesn't start another");
                 string folder = rec.Folder;
                 var barPoint = bar.PointToScreen(new Point(30, bar.ActualHeight / 2));
+                // screen points are worked out here: the input thread can't touch WPF elements
+                Point savePoint = ScreenCentre(save), namePoint = ScreenCentre(name), passPoint = ScreenCentre(pass);
 
                 RunInput(() =>
                 {
-                    ClickAt(ScreenCentre(save)); Thread.Sleep(700);
-                    ClickAt(ScreenCentre(name)); Thread.Sleep(300);
+                    ClickAt(savePoint); Thread.Sleep(700);
+                    ClickAt(namePoint); Thread.Sleep(300);
                     foreach (ushort vk in new ushort[] { 0x48, 0x45, 0x4C, 0x4C, 0x4F }) { DoKey(vk); Thread.Sleep(40); }
                     DoKey(0x0D); Thread.Sleep(300);
-                    ClickAt(ScreenCentre(pass)); Thread.Sleep(300);
+                    ClickAt(passPoint); Thread.Sleep(300);
                     foreach (ushort vk in new ushort[] { 0x53, 0x33, 0x43, 0x52, 0x45, 0x54 }) { DoKey(vk); Thread.Sleep(40); }
                     Thread.Sleep(GuideRecorder.TypingIdleMs + 600);
                     KeyWithCtrl(0x53); Thread.Sleep(300);
@@ -208,7 +210,7 @@ namespace NoCap
                 // record more steps into the open guide
                 int before = result.Guide.Steps.Count;
                 Check(GuideRecordingSession.Start(result), "Record steps in a guide starts recording into it");
-                RunInput(() => { ClickAt(ScreenCentre(save)); Thread.Sleep(500); });
+                RunInput(() => { ClickAt(savePoint); Thread.Sleep(500); });
                 var more = GuideRecordingSession.FinishAsync();
                 Wait(more, 30000);
                 Pump();
@@ -218,7 +220,7 @@ namespace NoCap
                 int guides = store.List(templates: false).Count;
                 Check(GuideRecordingSession.Start(), "recording starts again");
                 string thrown = GuideRecordingSession.Recorder?.Folder;
-                RunInput(() => { ClickAt(ScreenCentre(save)); Thread.Sleep(500); });
+                RunInput(() => { ClickAt(savePoint); Thread.Sleep(500); });
                 GuideRecordingSession.Cancel(ask: false);
                 Pump();
                 Check(!GuideRecordingSession.Active && store.List(templates: false).Count == guides && (thrown == null || !Directory.Exists(thrown)), "throwing a recording away adds no guide and deletes its pictures");
