@@ -128,7 +128,11 @@ namespace NoCap
             }
             g.Branding = new GuideBranding { Company = "Field & Lab", Font = "x\";}</style><script>" };
             string evil = GuideExport.Html(g, GuideVariant.Engineering, steps);
-            Check(!evil.Contains("<script>") && !evil.Contains("}</style><script"), "a stray font name can't break out of the HTML style block");
+            int styleEnd = evil.IndexOf("</style>", StringComparison.Ordinal);
+            Check(styleEnd >= 0 && evil.IndexOf("</style>", styleEnd + 1, StringComparison.Ordinal) < 0 &&
+                evil.IndexOf("<script>", StringComparison.Ordinal) > styleEnd &&
+                evil.IndexOf("<script>", StringComparison.Ordinal) == evil.LastIndexOf("<script>", StringComparison.Ordinal),
+                "a stray font name can\x27t break out of the HTML style block");
             g.Branding = brand;
 
             string md = Path.Combine(work, "BrandDefaults", "Branded guide.md");
