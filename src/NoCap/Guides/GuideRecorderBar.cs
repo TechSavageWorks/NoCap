@@ -156,7 +156,7 @@ namespace NoCap.Guides
                 foreach (var m in rs.Marks)
                 {
                     int x = m.X - rs.ImageBounds.X, y = m.Y - rs.ImageBounds.Y;
-                    if (x >= 0 && y >= 0 && x < rs.ImageBounds.Width && y < rs.ImageBounds.Height) s.Markers.Add(new GuideMarker { X = x, Y = y });
+                    if (x >= 0 && y >= 0 && x < rs.ImageBounds.Width && y < rs.ImageBounds.Height) s.Markers.Add(g.NewMarker(x, y));
                 }
             }
             g.Steps.Add(s);

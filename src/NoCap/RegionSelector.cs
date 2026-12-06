@@ -925,10 +925,10 @@ namespace NoCap
         private Rectangle MagnifierRect()
         {
             if (!_magnifier) return Rectangle.Empty;
-            int x = _cursor.X + 24, y = _cursor.Y + 24;
-            if (x + MagSize + 4 > ClientW) x = _cursor.X - 24 - MagSize;
-            if (y + MagSize + 44 > ClientH) y = _cursor.Y - 24 - MagSize - 40;
-            return new Rectangle(x, y, MagSize, MagSize + 40);
+            Point screenPoint = ToScreen(_cursor);
+            var monitor = Rectangle.Intersect(_virtual, CaptureGeometry.MonitorFor(screenPoint, _monitors, _virtual));
+            return ToClient(CaptureGeometry.PlaceMagnifier(screenPoint, new Size(MagSize, MagSize + 40),
+                monitor.Width > 0 && monitor.Height > 0 ? monitor : _virtual));
         }
 
         private Rectangle LabelRect(Rectangle sel)
@@ -1059,6 +1059,20 @@ namespace NoCap
         private void DrawMagnifier(Graphics g)
         {
             var r = MagnifierRect();
+            if (r.Width == MagSize && r.Height == MagSize + 40) { DrawMagnifierContent(g, r); return; }
+            if (r.Width <= 0 || r.Height <= 0) return;
+            var state = g.Save();
+            try
+            {
+                g.TranslateTransform(r.X, r.Y);
+                g.ScaleTransform(r.Width / (float)MagSize, r.Height / (MagSize + 40f));
+                DrawMagnifierContent(g, new Rectangle(0, 0, MagSize, MagSize + 40));
+            }
+            finally { g.Restore(state); }
+        }
+
+        private void DrawMagnifierContent(Graphics g, Rectangle r)
+        {
             var src = new Rectangle(_cursor.X - MagCells / 2, _cursor.Y - MagCells / 2, MagCells, MagCells);
             var dest = new Rectangle(r.X, r.Y, MagSize, MagSize);
             g.FillRectangle(_labelBack, r);

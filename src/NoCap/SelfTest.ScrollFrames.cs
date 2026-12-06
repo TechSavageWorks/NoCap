@@ -496,6 +496,45 @@ namespace NoCap
             foreach (int off in offsets) plain.Add(FpFrame(off, false));
             var rp = plain.Finish();
             Check(rp.FloatingParts == 0, "scroll floating: a chat with no floating parts has none found (" + rp.FloatingParts + ")");
+            TestSmallFixedControls();
+        }
+
+        // A chat contains a screenshot with its own arrow. Two small live controls stay over the
+        // viewport, one in the right margin. The last scroll crosses only part of the controls.
+        private static void TestSmallFixedControls()
+        {
+            const int w = 220, h = 192, ink = unchecked((int)0xFFE0F1FF);
+            bool Arrow(int x, int y) => y >= 0 && y <= 8 && (x == 0 || y >= 4 && Math.Abs(x) == 8 - y);
+            bool Controls(int x, int y) => Arrow(x - 104, y - 168) || Arrow(x - (w - 12), y - 168);
+            int Page(int x, int y)
+            {
+                if (Arrow(x - 104, y - 115)) return ink; // part of an attached picture, moves with the page
+                return unchecked((int)0xFF202428) | (SfUnique(x, y) & 0x001F1F1F);
+            }
+            int[] View(int offset)
+            {
+                var pixels = new int[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        pixels[y * w + x] = Controls(x, y) ? ink : Page(x, y + offset);
+                return pixels;
+            }
+            foreach (bool horizontal in new[] { false, true })
+            {
+                var offsets = new[] { 0, 54, 106, 170, 175 };
+                var frames = offsets.Select(o => horizontal ? ScrollStitcher.Transpose(View(o), w, h) : View(o)).ToList();
+                var result = ScrollStitcher.Stitch(frames, horizontal ? h : w, horizontal ? w : h,
+                    new StitchOptions { IgnoreRight = 24, AppendWithoutOverlap = false }, horizontal);
+                int last = offsets.Last(), errors = 0;
+                var actual = horizontal ? ScrollStitcher.Transpose(result.Pixels, result.Width, result.Height) : result.Pixels;
+                if (actual.Length == w * (h + last))
+                    for (int y = 0; y < h + last; y++)
+                        for (int x = 0; x < w; x++)
+                            if (actual[y * w + x] != (Controls(x, y - last) ? ink : Page(x, y))) errors++;
+                Check(actual.Length == w * (h + last) && result.NoOverlapCount == 0 && errors == 0,
+                    "scroll floating: thin arrows including the edge control appear whole once; the embedded arrow stays (" +
+                    (horizontal ? "horizontal" : "vertical") + ", " + errors + " differing pixels, " + result.NoOverlapCount + " unmatched frames)");
+            }
         }
     }
 }

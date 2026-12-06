@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -29,7 +30,7 @@ namespace NoCap.Guides
         // Colours (0-1 RGB): text, muted text, the guide accent, rules, command block, note bar.
         private static readonly double[] Ink = { 0.10, 0.12, 0.16 }, Muted = { 0.32, 0.40, 0.49 }, Line = { 0.83, 0.86, 0.91 },
             CodeFill = { 0.95, 0.96, 0.98 }, NoteFill = { 1.00, 0.97, 0.88 }, NoteBar = { 0.85, 0.62, 0.10 };
-        private static double[] Accent => new[] { GuideRender.Accent.R / 255.0, GuideRender.Accent.G / 255.0, GuideRender.Accent.B / 255.0 };
+        private static double[] Components(Color colour) => new[] { colour.R / 255.0, colour.G / 255.0, colour.B / 255.0 };
 
         public static void Write(Guide g, GuideVariant v, IList<ExportStep> steps, string path)
         {
@@ -38,8 +39,11 @@ namespace NoCap.Guides
 
         public static void Write(Guide g, GuideVariant v, IList<ExportStep> steps, Stream output)
         {
-            var doc = new Layout();
             var images = new List<PdfImage>();
+            var logo = g.Branding?.ReadLogo();
+            var logoImage = logo == null ? null : PdfImage.FromBitmap(logo, "BrandLogo", onWhite: true);
+            if (logoImage != null) images.Add(logoImage);
+            var doc = new Layout(g.Branding, logoImage);
 
             doc.Text(g.DisplayTitle, Bold, 22, Ink, gapAfter: 4);
             doc.Text(GuideExport.VariantName(v) + "  |  " + (steps.Count == 1 ? "1 step" : steps.Count + " steps"), Regular, 11, Muted, gapAfter: 10);
@@ -58,7 +62,7 @@ namespace NoCap.Guides
                 var s = e.Step;
                 doc.Space(6);
                 doc.KeepTogether(70);
-                doc.Text(GuideExport.StepHeading(e) + (v == GuideVariant.Engineering && s.EngineerOnly ? "  (engineer only)" : ""), Bold, 13, Accent, gapAfter: 6);
+                doc.Text(GuideExport.StepHeading(e) + (v == GuideVariant.Engineering && s.EngineerOnly ? "  (engineer only)" : ""), Bold, 13, doc.Accent, gapAfter: 6);
                 foreach (var p in GuideExport.Paragraphs(s.Text)) doc.Rich(p, 11, Ink, gapAfter: 6);
                 if (s.ShowsCommand(v))
                 {
@@ -89,12 +93,54 @@ namespace NoCap.Guides
             public readonly List<Page> Pages = new List<Page>();
             private Page _page;
             private double _y;
+            private readonly GuideBranding _brand;
+            private readonly PdfImage _logo;
+            private readonly string[] _footer;
+            private readonly double _bodyBottom;
+            private double _bodyTop;
+            public readonly double[] Accent;
+            private readonly double[] _secondary;
 
-            public Layout() => NewPage();
+            public Layout(GuideBranding brand, PdfImage logo)
+            {
+                _brand = brand; _logo = logo;
+                Accent = Components(GuideRender.Opaque(brand?.Accent, GuideRender.Accent));
+                _secondary = brand == null ? Line : Components(GuideRender.Opaque(brand.SecondaryHex, GuideRender.Block));
+                _footer = BrandLines(brand?.Footer, Regular, 9, ContentW - 100);
+                _bodyBottom = Bottom + Math.Max(0, _footer.Length - 1) * 12;
+                NewPage();
+            }
 
-            private void NewPage() { _page = new Page(); Pages.Add(_page); _y = PageH - Margin; }
+            private static string[] BrandLines(string value, string font, double size, double width)
+            {
+                if (string.IsNullOrWhiteSpace(value)) return Array.Empty<string>();
+                return Wrap(Words(value.Replace('\r', ' ').Replace('\n', ' '), font, size), size, width)
+                    .Take(6).Select(line => string.Join(" ", line.Select(w => w.Text))).ToArray();
+            }
 
-            private void Need(double h) { if (_y - h < Bottom && _y < PageH - Margin - 1) NewPage(); }
+            private void NewPage()
+            {
+                _page = new Page(); Pages.Add(_page);
+                double top = PageH - Margin;
+                _y = _bodyTop = top;
+                if (_logo == null && _brand?.HasHeading != true) return;
+                double x = Margin, logoH = 0;
+                if (_logo != null)
+                {
+                    double scale = Math.Min(0.75, Math.Min(100.0 / _logo.Width, 34.0 / _logo.Height));
+                    double w = _logo.Width * scale; logoH = _logo.Height * scale;
+                    PlaceImage(_logo, x, top - logoH, w, logoH);
+                    x += w + 12;
+                }
+                double available = Margin + ContentW - x;
+                foreach (string line in BrandLines(_brand.Company, Bold, 12, available)) { _y -= 15; Show(Bold, 12, Accent, x, _y, line); }
+                foreach (string line in BrandLines(_brand.Header, Regular, 9, available)) { _y -= 12; Show(Regular, 9, _secondary, x, _y, line); }
+                _y = Math.Min(_y, top - logoH) - 6;
+                Rule();
+                _bodyTop = _y -= 12;
+            }
+
+            private void Need(double h) { if (_y - h < _bodyBottom && _y < _bodyTop - 1) NewPage(); }
 
             public void KeepTogether(double h) => Need(h);
             public void Space(double h) => _y -= h;
@@ -151,7 +197,7 @@ namespace NoCap.Guides
                 while (i < wrapped.Count)
                 {
                     Need(lead + 2 * pad);
-                    int fit = Math.Max(1, (int)((_y - Bottom - 2 * pad) / lead));
+                    int fit = Math.Max(1, (int)((_y - _bodyBottom - 2 * pad) / lead));
                     var chunk = wrapped.Skip(i).Take(fit).ToList();
                     double h = chunk.Count * lead + 2 * pad;
                     _page.Ops.Append(Rgb(CodeFill, stroke: false)).Append(N(Margin)).Append(' ').Append(N(_y - h)).Append(' ').Append(N(ContentW)).Append(' ').Append(N(h)).Append(" re f\n");
@@ -187,7 +233,7 @@ namespace NoCap.Guides
                 while (at < lines.Count)
                 {
                     Need(lead + 2 * pad);
-                    int fit = Math.Max(1, (int)((_y - Bottom - 2 * pad) / lead));
+                    int fit = Math.Max(1, (int)((_y - _bodyBottom - 2 * pad) / lead));
                     var chunk = lines.Skip(at).Take(fit).ToList();
                     double h = chunk.Count * lead + 2 * pad;
                     _page.Ops.Append(Rgb(NoteFill, stroke: false)).Append(N(Margin)).Append(' ').Append(N(_y - h)).Append(' ').Append(N(ContentW)).Append(' ').Append(N(h)).Append(" re f\n");
@@ -203,7 +249,7 @@ namespace NoCap.Guides
 
             public void Image(PdfImage img)
             {
-                double maxH = PageH - Margin - Bottom - 10;
+                double maxH = _bodyTop - _bodyBottom - 10;
                 double scale = Math.Min(1.0, Math.Min(ContentW / img.Width, maxH / img.Height));
                 // screenshots are pixels: 96 per inch, so 0.75 pt per pixel at most (never blown up past 100 %)
                 scale = Math.Min(scale, 0.75);
@@ -211,10 +257,15 @@ namespace NoCap.Guides
                 Space(4);
                 Need(h + 4);
                 double x = Margin, y = _y - h;
-                _page.Ops.Append("q ").Append(N(w)).Append(" 0 0 ").Append(N(h)).Append(' ').Append(N(x)).Append(' ').Append(N(y)).Append(" cm /").Append(img.Name).Append(" Do Q\n");
+                PlaceImage(img, x, y, w, h);
                 _page.Ops.Append(Rgb(Line, stroke: true)).Append("0.75 w ").Append(N(x)).Append(' ').Append(N(y)).Append(' ').Append(N(w)).Append(' ').Append(N(h)).Append(" re S\n");
-                _page.Images.Add(img.Name);
                 _y = y - 12;
+            }
+
+            private void PlaceImage(PdfImage img, double x, double y, double w, double h)
+            {
+                _page.Ops.Append("q ").Append(N(w)).Append(" 0 0 ").Append(N(h)).Append(' ').Append(N(x)).Append(' ').Append(N(y)).Append(" cm /").Append(img.Name).Append(" Do Q\n");
+                _page.Images.Add(img.Name);
             }
 
             public void Footers(string title)
@@ -226,8 +277,9 @@ namespace NoCap.Guides
                     double rw = Measure(right, Regular, 9);
                     string left = title.Length > 80 ? title.Substring(0, 79) + "…" : title;
                     _page = p;
-                    _page.Ops.Append(Rgb(Line, stroke: true)).Append("0.5 w ").Append(N(Margin)).Append(' ').Append(N(Bottom - 22)).Append(" m ").Append(N(Margin + ContentW)).Append(' ').Append(N(Bottom - 22)).Append(" l S\n");
-                    Show(Regular, 9, Muted, Margin, Bottom - 34, left);
+                    _page.Ops.Append(Rgb(_secondary, stroke: true)).Append("0.5 w ").Append(N(Margin)).Append(' ').Append(N(_bodyBottom - 22)).Append(" m ").Append(N(Margin + ContentW)).Append(' ').Append(N(_bodyBottom - 22)).Append(" l S\n");
+                    if (_footer.Length == 0) Show(Regular, 9, Muted, Margin, Bottom - 34, left);
+                    else for (int n = 0; n < _footer.Length; n++) Show(Regular, 9, _secondary, Margin, _bodyBottom - 34 - n * 12, _footer[n]);
                     Show(Regular, 9, Muted, Margin + ContentW - rw, Bottom - 34, right);
                 }
             }
@@ -400,14 +452,28 @@ namespace NoCap.Guides
                 {
                     BitmapSource src;
                     using (var ms = new MemoryStream(png)) src = BitmapFrame.Create(ms, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-                    var bgr = new FormatConvertedBitmap(src, PixelFormats.Bgr24, null, 0);
-                    int w = bgr.PixelWidth, h = bgr.PixelHeight, stride = w * 3;
-                    var px = new byte[stride * h];
-                    bgr.CopyPixels(px, stride, 0);
-                    for (int i = 0; i < px.Length; i += 3) { byte t = px[i]; px[i] = px[i + 2]; px[i + 2] = t; }
-                    return new PdfImage { Name = name, Width = w, Height = h, Data = Output.PdfImageWriter.Zlib(px) };
+                    return FromBitmap(src, name, onWhite: false);
                 }
                 catch (Exception ex) { Log.Warn("PDF picture skipped: " + ex.Message); return null; }
+            }
+
+            public static PdfImage FromBitmap(BitmapSource src, string name, bool onWhite)
+            {
+                int w = src.PixelWidth, h = src.PixelHeight, stride = w * 3;
+                if (onWhite)
+                {
+                    var visual = new DrawingVisual();
+                    var rect = new Rect(0, 0, w, h);
+                    using (var dc = visual.RenderOpen()) { dc.DrawRectangle(Brushes.White, null, rect); dc.DrawImage(src, rect); }
+                    var flat = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                    flat.Render(visual);
+                    src = flat;
+                }
+                var bgr = new FormatConvertedBitmap(src, PixelFormats.Bgr24, null, 0);
+                var px = new byte[stride * h];
+                bgr.CopyPixels(px, stride, 0);
+                for (int i = 0; i < px.Length; i += 3) { byte t = px[i]; px[i] = px[i + 2]; px[i + 2] = t; }
+                return new PdfImage { Name = name, Width = w, Height = h, Data = Output.PdfImageWriter.Zlib(px) };
             }
         }
 

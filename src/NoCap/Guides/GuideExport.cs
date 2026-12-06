@@ -23,7 +23,7 @@ namespace NoCap.Guides
     /// Writes a guide as a PDF (<see cref="GuidePdf"/>), a Word document (OOXML written directly, Calibri, Consolas command blocks), a self-contained
     /// interactive HTML checklist (Slate look, images as data URIs, no outside resources) or Markdown with an images folder.
     /// </summary>
-    internal static class GuideExport
+    internal static partial class GuideExport
     {
         public static string VariantName(GuideVariant v) => v == GuideVariant.ClientFacing ? "Client-facing version" : "Engineering version";
 
@@ -82,6 +82,7 @@ namespace NoCap.Guides
             using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
             {
                 var images = steps.Where(s => s.Png != null).ToList();
+                var brand = g.Branding;
                 Entry(zip, "[Content_Types].xml",
                     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
                     "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
@@ -91,6 +92,7 @@ namespace NoCap.Guides
                     "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
                     "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" +
                     "<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>" +
+                    (brand == null ? "" : BrandPartType("header") + BrandPartType("footer")) +
                     "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>" +
                     "<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>" +
                     "</Types>");
@@ -115,7 +117,8 @@ namespace NoCap.Guides
                     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
                     "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:defaultTabStop w:val=\"720\"/>" +
                     "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>");
-                Entry(zip, "word/styles.xml", Styles);
+                Entry(zip, "word/styles.xml", brand == null ? Styles : Regex.Replace(Styles, "1765C5|52657D",
+                    m => (m.Value == "1765C5" ? brand.PrimaryHex : brand.SecondaryHex).Substring(1)));
 
                 var rels = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
                     "<Relationship Id=\"rIdStyles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>" +
@@ -126,6 +129,7 @@ namespace NoCap.Guides
                     var entry = zip.CreateEntry("word/media/step" + e.Number + ".png", CompressionLevel.NoCompression); // PNG is already compressed
                     using (var s = entry.Open()) s.Write(e.Png, 0, e.Png.Length);
                 }
+                if (brand != null) WordBranding(zip, rels, brand);
                 rels.Append("</Relationships>");
                 Entry(zip, "word/_rels/document.xml.rels", rels.ToString());
                 Entry(zip, "word/document.xml", DocumentXml(g, v, steps));
@@ -165,9 +169,7 @@ namespace NoCap.Guides
         {
             var b = new StringBuilder();
             b.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
-            b.Append("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" " +
-                     "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
-                     "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><w:body>");
+            b.Append("<w:document ").Append(WordNamespaces).Append("><w:body>");
             Para(b, "Title", g.DisplayTitle);
             Para(b, "Subtitle", VariantName(v) + "  |  " + (steps.Count == 1 ? "1 step" : steps.Count + " steps"));
             foreach (var p in Paragraphs(g.Summary)) RichPara(b, null, p);
@@ -218,18 +220,15 @@ namespace NoCap.Guides
                     double scale = Math.Min(1.0, Math.Min((double)MaxWidthEmu / cx, (double)MaxHeightEmu / cy));
                     cx = (long)(cx * scale); cy = (long)(cy * scale);
                     int id = 100 + e.Number;
-                    b.Append("<w:p><w:pPr><w:pStyle w:val=\"NcFigure\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
-                     .Append("<wp:extent cx=\"" + cx + "\" cy=\"" + cy + "\"/><wp:docPr id=\"" + id + "\" name=\"Step " + e.Number + "\" descr=\"" + X("Screenshot for " + StepHeading(e)) + "\"/>")
-                     .Append("<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>")
-                     .Append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic>")
-                     .Append("<pic:nvPicPr><pic:cNvPr id=\"" + id + "\" name=\"step" + e.Number + ".png\"/><pic:cNvPicPr/></pic:nvPicPr>")
-                     .Append("<pic:blipFill><a:blip r:embed=\"rIdImg" + e.Number + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
-                     .Append("<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>")
-                     .Append("<a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"D4DCE8\"/></a:solidFill></a:ln></pic:spPr>")
-                     .Append("</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>");
+                    b.Append("<w:p><w:pPr><w:pStyle w:val=\"NcFigure\"/></w:pPr>")
+                     .Append(WordPicture("rIdImg" + e.Number, id, "step" + e.Number + ".png", "Screenshot for " + StepHeading(e), cx, cy, true))
+                     .Append("</w:p>");
                 }
             }
-            b.Append("<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1080\" w:right=\"1080\" w:bottom=\"1080\" w:left=\"1080\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>");
+            b.Append("<w:sectPr>");
+            if (g.Branding != null) b.Append("<w:headerReference w:type=\"default\" r:id=\"rIdBrandHeader\"/><w:footerReference w:type=\"default\" r:id=\"rIdBrandFooter\"/>");
+            b.Append("<w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1080\" w:right=\"1080\" w:bottom=\"1080\" w:left=\"1080\" w:header=\"")
+             .Append(g.Branding == null ? "720" : "360").Append("\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>");
             b.Append("</w:body></w:document>");
             return b.ToString();
         }
@@ -310,8 +309,11 @@ namespace NoCap.Guides
             var b = new StringBuilder();
             b.Append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
             b.Append("<meta name=\"generator\" content=\"NoCap ").Append(H(AppPaths.CurrentVersionText)).Append("\">\n");
-            b.Append("<title>").Append(H(g.DisplayTitle)).Append("</title>\n<style>\n").Append(Css).Append("</style>\n</head>\n<body>\n");
-            b.Append("<header class=\"top\">\n<p class=\"kicker\">").Append(H(VariantName(v))).Append("</p>\n<h1>").Append(H(g.DisplayTitle)).Append("</h1>\n");
+            b.Append("<title>").Append(H(g.DisplayTitle)).Append("</title>\n<style>\n").Append(Css);
+            if (g.Branding != null) b.Append(BrandCss(g.Branding));
+            b.Append("</style>\n</head>\n<body>\n<header class=\"top\">\n");
+            if (g.Branding != null) HtmlBrandHeader(b, g.Branding);
+            b.Append("<p class=\"kicker\">").Append(H(VariantName(v))).Append("</p>\n<h1>").Append(H(g.DisplayTitle)).Append("</h1>\n");
             foreach (var p in Paragraphs(g.Summary)) b.Append("<p class=\"summary\">").Append(HtmlRich(p)).Append("</p>\n");
             b.Append("<div class=\"progress\" role=\"group\" aria-label=\"Progress\"><div class=\"bar\"><span id=\"fill\"></span></div>")
              .Append("<span id=\"count\" aria-live=\"polite\">0 of ").Append(steps.Count).Append(" done</span>")
@@ -342,7 +344,8 @@ namespace NoCap.Guides
                      .Append("\" src=\"data:image/png;base64,").Append(Convert.ToBase64String(e.Png)).Append("\"></figure>\n");
                 b.Append("</div>\n</li>\n");
             }
-            b.Append("</ol>\n</main>\n<footer>Made with NoCap</footer>\n<script>\n").Append(Script.Replace("__KEY__", "nocap-guide-" + g.Id)).Append("</script>\n</body>\n</html>\n");
+            b.Append("</ol>\n</main>\n<footer>").Append(string.IsNullOrWhiteSpace(g.Branding?.Footer) ? "Made with NoCap" : H(g.Branding.Footer))
+             .Append("</footer>\n<script>\n").Append(Script.Replace("__KEY__", "nocap-guide-" + g.Id)).Append("</script>\n</body>\n</html>\n");
             return b.ToString();
         }
 
