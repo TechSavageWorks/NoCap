@@ -109,6 +109,13 @@ namespace NoCap
         [DataMember(Order = 118)] public bool HoldTipShown { get; set; }            // "holding PrtScn can't work on this keyboard" was shown once
         [DataMember(Order = 119)] public bool ShowScrollPreview { get; set; }       // scrolling capture: live preview beside the area
         [DataMember(Order = 120)] public string ScrollMode { get; set; }            // "Mouse" (you scroll, the default) or "Auto"; see ScrollsItself
+        // capture bar (Capture/CaptureBar.cs): the small bar at the edge of the screen
+        [DataMember(Order = 121)] public bool CaptureBar { get; set; }              // shown (the default) or not
+        [DataMember(Order = 122)] public string CaptureBarEdge { get; set; }        // "Top", "Bottom", "Left" or "Right"
+        [DataMember(Order = 123)] public double CaptureBarPosition { get; set; }    // 0..1 along that edge (centre of the bar)
+        [DataMember(Order = 124)] public string CaptureBarScreen { get; set; }      // the screen's device name; empty = the main screen
+        [DataMember(Order = 125)] public bool CaptureBarKeepOpen { get; set; }      // stays open instead of folding into a tab
+        [DataMember(Order = 126)] public int CaptureBarDelay { get; set; }          // seconds before a capture from the bar (0, 3, 5 or 10)
         [DataMember(Order = 127)] public bool ScrollArrows { get; set; }            // scrolling capture starts with direction arrows (click: NoCap scrolls; wheel: you do)
         // ---- end capture modes ----
         // editor (150-199)
@@ -146,6 +153,7 @@ namespace NoCap
         [DataMember(Order = 180)] public List<NoCap.Editor.PictureTemplate> EditorPictureTemplates { get; set; } // the user's own picture templates (shipped ones aren't stored)
         [DataMember(Order = 181)] public List<NoCap.Editor.StyleSet> EditorStyleSets { get; set; }             // the user's own tool style sets
         [DataMember(Order = 182)] public NoCap.Editor.ToolPreset EditorStampLook { get; set; }                  // the stamp tool's border (null: none)
+        [DataMember(Order = 197)] public bool EditorSelectNewItems { get; set; } // select each item right after it is drawn (on by default)
         // ---- output (200-249) ----
         /// <summary>PDF page: "image" (the capture's size at 96 dpi), "a4" or "letter" (fitted and centred).</summary>
         [DataMember(Order = 200)] public string PdfPageSize { get; set; }
@@ -220,6 +228,9 @@ namespace NoCap
             GuideMarkPointer = true; // guides
             GuideExportVariant = "Engineering";
             HoldMs = 450;
+            CaptureBar = true;
+            CaptureBarEdge = "Top";
+            CaptureBarPosition = 0.5;
             // editor
             EditorOpenInTabs = true;
             EditorShowRecent = true;
@@ -228,6 +239,7 @@ namespace NoCap
             EditorRedactStyle = "Pixelate";
             EditorEffectOutlines = false;
             EditorAutoCopy = true;
+            EditorSelectNewItems = true;
             RemoteShortcutsFirst = true;
             FileNamePattern = ImageFiles.DefaultNamePattern;
             DimOutsideCaptureArea = true;
