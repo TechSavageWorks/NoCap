@@ -69,16 +69,16 @@ namespace NoCap
         /// <summary>Save as dialog filter for every format NoCap writes.</summary>
         public static string SaveDialogFilter => Output.ImageFormats.SaveDialogFilter;
 
-        public static void Write(BitmapSource image, string path, int jpegQuality)
+        public static void Write(BitmapSource image, string path, int jpegQuality, string formatPath = null)
         {
-            string ext = Path.GetExtension(path);
+            string ext = Path.GetExtension(formatPath ?? path);
             if (Output.ImageFormats.Handles(ext)) // TIFF, GIF, WebP and PDF (Output area)
             {
-                WriteAtomic(path, fs => Output.ImageFormats.Write(image, ext, fs, Path.GetFileNameWithoutExtension(path)));
+                WriteAtomic(path, fs => Output.ImageFormats.Write(image, ext, fs, Path.GetFileNameWithoutExtension(formatPath ?? path)));
                 return;
             }
             BitmapEncoder encoder;
-            switch (Path.GetExtension(path).ToLowerInvariant())
+            switch (ext.ToLowerInvariant())
             {
                 case ".jpg": case ".jpeg": encoder = new JpegBitmapEncoder { QualityLevel = Math.Max(10, Math.Min(100, jpegQuality)) }; image = Opaque(image); break;
                 case ".bmp": encoder = new BmpBitmapEncoder(); image = Opaque(image); break;

@@ -283,6 +283,18 @@ namespace NoCap.Library
                 else File.Move(item.Path, target);
             }
             catch (Exception ex) { return "Windows couldn't rename it: " + ex.Message; }
+            string oldHistory = NoCap.Editor.CaptureEditHistory.PathFor(item.Path);
+            string newHistory = NoCap.Editor.CaptureEditHistory.PathFor(target);
+            if (!caseOnly && File.Exists(oldHistory))
+            {
+                try { File.Move(oldHistory, newHistory); }
+                catch (Exception ex)
+                {
+                    try { File.Move(target, item.Path); }
+                    catch (Exception recovery) { Log.Warn("Could not restore the capture name: " + recovery.Message); }
+                    return "Windows couldn't move the capture's edit history: " + ex.Message;
+                }
+            }
             lock (_gate)
             {
                 _items.Remove(item.Path);

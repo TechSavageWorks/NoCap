@@ -696,10 +696,7 @@ namespace NoCap.Library
                 switch (item.Kind)
                 {
                     case LibraryKind.Image:
-                        var img = LibraryService.LoadForEditor(item.Path);
-                        var editor = new EditorWindow(img, item.Path, Path.GetFileNameWithoutExtension(item.Path), _settings, _saveSettings);
-                        editor.Show();
-                        editor.Activate();
+                        EditorWindow.OpenPath(item.Path, _settings, _saveSettings);
                         break;
                     case LibraryKind.Project:
                         if (LibraryService.OpenProject?.Invoke(item.Path) == true) break;
