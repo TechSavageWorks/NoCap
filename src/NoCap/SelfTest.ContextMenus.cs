@@ -470,6 +470,19 @@ namespace NoCap
             MenusClick(StarOf(older));
             Check(!Fav(older) && !editor.IsRecentFavourite(older) && editor.TabCount == tabs, "a second click on the star takes it off again");
 
+            bool MarkShown(string path) =>
+                StarOf(path)?.Parent is Grid content && content.Children.OfType<FrameworkElement>()
+                    .Any(child => Equals(child.Tag, "selected-badge") && child.Visibility == Visibility.Visible);
+            editor.ClearRecentSelection();
+            Check(!MarkShown(older) && !MarkShown(newest), "unselected recent thumbnails have no checkmarks");
+            editor.SelectRecent(older, true, false);
+            Check(MarkShown(older) && !MarkShown(newest), "only the selected recent thumbnail has a checkmark");
+            editor.SelectRecent(older, true, false);
+            Check(!MarkShown(older), "Ctrl toggling a recent thumbnail off removes its checkmark");
+            editor.SelectRecent(older, true, false);
+            editor.SelectRecent(newest, false, true);
+            Check(MarkShown(older) && MarkShown(newest), "Shift range selection marks both recent thumbnails");
+
             // two picked thumbnails: the menu covers both
             editor.ClearRecentSelection();
             editor.SelectRecent(older, true, false);
@@ -521,6 +534,14 @@ namespace NoCap
             Pump(); w.UpdateLayout();
             var otherTile = w.TileFor(other);
             Check(otherTile != null && !otherTile.StarShown, "a tile that isn't a favourite, selected or under the pointer shows no star");
+            Check(tile?.SelectedMarkShown == true && otherTile?.SelectedMarkShown == false,
+                "only the selected Library tile has a checkmark");
+            w.Select(other, true, false);
+            Check(w.TileFor(first)?.SelectedMarkShown == true && w.TileFor(other)?.SelectedMarkShown == true,
+                "Ctrl adds a Library checkmark without clearing the first");
+            w.Select(other, true, false);
+            Check(w.TileFor(other)?.SelectedMarkShown == false, "Ctrl toggling a Library tile off removes its checkmark");
+            w.Select(first, false, false);
             MenusClick(otherTile.StarButton);
             w.UpdateLayout();
             Check(other.Favourite && w.Selection.Count == 1 && ReferenceEquals(w.Selection.First(), first) && !CaptureFiles.IsDragging, "a click on a tile's star marks it without selecting it (" + w.Selection.Count + " selected)");
