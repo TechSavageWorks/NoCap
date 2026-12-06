@@ -43,6 +43,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 - **Every kind of capture:** region with a magnifier and arrow-key nudge, the last region, a window or control, full screen, a fixed-size region, a delayed capture, several regions at once, or a scrolling capture of a long or wide page. You scroll with the mouse wheel and NoCap joins the pieces, or NoCap scrolls for you.
 - **Point and click:** while you pick a region, pointing at a title bar highlights the whole window and pointing inside highlights just its content. Click once to take it, or turn the mouse wheel to step out to the screen or in to a single panel or button. Hold Ctrl or Shift to pick several icons, buttons or areas in one capture.
+- **Capture bar:** a small tab at the top of the screen opens into a bar of capture buttons when you point at it: region, window, full screen, scrolling, video, GIF, a delay, your recent captures, the editor and the library. Drag it to any edge of any screen, or switch it off in **Settings > Capture**.
 - **Hotkeys you choose:** press a combination to record it. NoCap warns when another app already owns it, including Windows 11's Snipping Tool on PrtScn. Hold the region shortcut for a scrolling capture (or another capture you choose). Your shortcuts keep working inside ScreenConnect, Remote Desktop and other remote-access windows.
 - **Grab text:** copy the text out of any part of the screen (Windows 10 and newer).
 
@@ -109,6 +110,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in.
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
+- **Capture bar:** point at the small tab at the top of the screen and the bar opens. Click a capture, or the clock first to wait 3, 5 or 10 seconds. **Recent** shows your latest captures (click one to edit it), and **More** has the other captures, **Dock at**, **Keep it open** and **Hide the capture bar**. Drag it by its dots to another edge or screen. It never takes the focus from the window you're working in, so **Window** captures that window, and it stays out of your captures.
 - **Tray menu:** right-click the NoCap icon for every capture type, Guides, settings and **Exit NoCap**.
 
 <details>

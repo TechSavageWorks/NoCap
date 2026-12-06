@@ -502,7 +502,8 @@ namespace NoCap
                     Check("Include the mouse pointer", null, S.IncludeCursor, v => S.IncludeCursor = v),
                     Check("Highlight the smallest part under the pointer", "Off: the title bar takes the whole window and a click inside takes the window's content. On: a click takes the button, panel or control under the pointer. Either way the mouse wheel steps between them.", S.PickSmallestPart, v => S.PickSmallestPart = v),
                     Row("Full screen captures", null, null), scope),
-                CaptureModesCard());   // capture modes area
+                CaptureModesCard(),   // capture modes area
+                CaptureBarCard());    // capture bar (Capture/SettingsWindow.CaptureBar.cs)
         }
 
         // ---------------- Hotkeys ----------------
