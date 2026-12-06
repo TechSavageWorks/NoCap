@@ -109,7 +109,7 @@ namespace NoCap
         [DataMember(Order = 118)] public bool HoldTipShown { get; set; }            // "holding PrtScn can't work on this keyboard" was shown once
         [DataMember(Order = 119)] public bool ShowScrollPreview { get; set; }       // scrolling capture: live preview beside the area
         [DataMember(Order = 120)] public string ScrollMode { get; set; }            // "Mouse" (you scroll, the default) or "Auto"; see ScrollsItself
-        [DataMember(Order = 121)] public bool ScrollArrows { get; set; }            // scrolling capture starts with direction arrows (click: NoCap scrolls; wheel: you do)
+        [DataMember(Order = 127)] public bool ScrollArrows { get; set; }            // scrolling capture starts with direction arrows (click: NoCap scrolls; wheel: you do)
         // ---- end capture modes ----
         // editor (150-199)
         [DataMember(Order = 150)] public bool EditorOpenInTabs { get; set; }
