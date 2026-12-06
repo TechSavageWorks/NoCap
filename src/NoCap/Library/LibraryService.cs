@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -84,6 +85,31 @@ namespace NoCap.Library
                 try { Index.Record(path, info, root); }
                 catch (Exception ex) { Log.Warn("Library couldn't record " + path + ": " + ex.Message); }
             });
+        }
+
+        /// <summary>
+        /// Marks or unmarks captures as favourites from outside the library window (the editor's recent strip). A file the
+        /// index hasn't seen yet is added first, so the star sticks even before the library has ever been opened.
+        /// </summary>
+        public static void SetFavourite(IEnumerable<string> paths, bool favourite, string root)
+        {
+            var index = Index;
+            foreach (var p in paths ?? new string[0])
+            {
+                if (string.IsNullOrEmpty(p) || !File.Exists(p)) continue;
+                var item = index.Find(p) ?? index.Record(p, null, root);
+                index.SetFavourite(item, favourite);
+            }
+        }
+
+        /// <summary>The favourite captures among <paramref name="paths"/> (loads the index on first use, so call it off the UI thread).</summary>
+        public static HashSet<string> Favourites(IEnumerable<string> paths)
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var index = Index;
+            foreach (var p in paths ?? new string[0])
+                if (index.Find(p)?.Favourite == true) result.Add(p);
+            return result;
         }
 
         public static void Flush()

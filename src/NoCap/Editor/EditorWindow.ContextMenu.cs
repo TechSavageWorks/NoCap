@@ -327,6 +327,7 @@ namespace NoCap.Editor
             bool pickPress = false; // this press was a Ctrl/Shift pick: its release must not also click (open) the capture
             b.PreviewMouseLeftButtonDown += (s, e) =>
             {
+                if (OnRecentStar(e.OriginalSource as DependencyObject)) { pressAt = null; return; } // the star handles its own click
                 pressAt = e.GetPosition(b); _recentPressed = true; pickPress = false;
                 var mods = CaptureFiles.HeldModifiers();
                 if ((mods & (ModifierKeys.Control | ModifierKeys.Shift)) == 0) return;
@@ -340,6 +341,7 @@ namespace NoCap.Editor
             b.PreviewMouseLeftButtonUp += (s, e) =>
             {
                 pressAt = null;
+                if (OnRecentStar(e.OriginalSource as DependencyObject)) { pickPress = false; RecentReleased(); return; }
                 if (pickPress) { pickPress = false; e.Handled = true; if (b.IsMouseCaptured) b.ReleaseMouseCapture(); } // no Click for a pick
                 RecentReleased();
             };
@@ -457,6 +459,8 @@ namespace NoCap.Editor
                         catch (Exception ex) { NcDialog.Error(this, "Couldn't open the folder", paths[0], ex); }
                     },
                     Rename = null,
+                    Favourite = paths.All(IsRecentFavourite),
+                    SetFavourite = on => SetRecentFavourite(paths, on),
                     Delete = () =>
                     {
                         if (!CaptureFiles.ConfirmDelete(this, paths)) return;
@@ -478,6 +482,8 @@ namespace NoCap.Editor
                     catch (Exception ex) { NcDialog.Error(this, "Couldn't open the folder", path, ex); }
                 },
                 Rename = () => PromptRenameRecent(path),
+                Favourite = IsRecentFavourite(path),
+                SetFavourite = on => SetRecentFavourite(new[] { path }, on),
                 Delete = () =>
                 {
                     var list = new[] { path };
@@ -488,6 +494,97 @@ namespace NoCap.Editor
                 },
             });
         }
+
+        // ---------- recent strip: favourites ----------
+
+        private HashSet<string> _recentFavourites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        internal bool IsRecentFavourite(string path) => path != null && _recentFavourites.Contains(path);
+
+        /// <summary>Marks or unmarks recent captures as favourites in the library, and redraws their stars.</summary>
+        internal void SetRecentFavourite(IEnumerable<string> paths, bool favourite)
+        {
+            var list = paths.ToList();
+            LibraryService.SetFavourite(list, favourite, _settings.EffectiveCaptureFolder);
+            foreach (var p in list) { if (favourite) _recentFavourites.Add(p); else _recentFavourites.Remove(p); }
+            ShowRecentStars();
+            Flash(list.Count == 1 ? (favourite ? "Added to favourites" : "Removed from favourites")
+                : (favourite ? "Added " + list.Count + " captures to favourites" : "Removed " + list.Count + " captures from favourites"));
+        }
+
+        /// <summary>The library window (or any other index user) changed a favourite: keep the strip's stars in step.</summary>
+        private void OnFavouriteChanged(LibraryIndex index, string path, bool favourite)
+        {
+            if (!ReferenceEquals(index, LibraryService.Index)) return; // a self-test's own index
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closing) return;
+                if (favourite) _recentFavourites.Add(path); else _recentFavourites.Remove(path);
+                ShowRecentStars();
+            }));
+        }
+
+        /// <summary>
+        /// The star in a recent thumbnail's corner: filled for a favourite, an outline while the pointer is over the
+        /// thumbnail. A click on it marks or unmarks just that capture and never opens, picks or drags it.
+        /// </summary>
+        private Border RecentStar(string path)
+        {
+            var glyph = new TextBlock { FontSize = 12, LineHeight = 12 };
+            var host = new Border
+            {
+                Child = glyph, Padding = new Thickness(3, 0, 3, 1), Margin = new Thickness(0, 2, 2, 0), CornerRadius = new CornerRadius(3),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Arrow, Tag = path,
+            };
+            System.Windows.Automation.AutomationProperties.SetName(host, "Favourite " + Path.GetFileName(path));
+            host.MouseEnter += (s, e) => UpdateRecentStar(host);
+            host.MouseLeave += (s, e) => UpdateRecentStar(host);
+            host.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true; // the button never sees the press: no open, no pick, no drag (WireRecentItem skips it too)
+                SetRecentFavourite(new[] { path }, !IsRecentFavourite(path));
+            };
+            host.PreviewMouseLeftButtonUp += (s, e) => e.Handled = true;
+            UpdateRecentStar(host);
+            return host;
+        }
+
+        private static bool OnRecentStar(DependencyObject d)
+        {
+            for (; d != null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            {
+                if (d is Button) return false;
+                if (d is Border b && b.Tag is string && b.Parent is Grid) return true;
+            }
+            return false;
+        }
+
+        private void UpdateRecentStar(Border host)
+        {
+            string path = host.Tag as string;
+            bool fav = IsRecentFavourite(path);
+            var button = (host.Parent as FrameworkElement)?.Parent is Border ring ? ring.Parent as Button : null;
+            bool show = fav || host.IsMouseOver || (button != null && button.IsMouseOver);
+            host.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+            var glyph = (TextBlock)host.Child;
+            glyph.Text = fav ? "★" : "☆";
+            glyph.SetResourceReference(TextBlock.ForegroundProperty, fav ? "Nc.Warning" : "Nc.Text");
+            host.SetResourceReference(Border.BackgroundProperty, host.IsMouseOver ? "Nc.Hover" : "Nc.Panel");
+            host.ToolTip = fav ? "Remove from favourites" : "Add to favourites";
+            System.Windows.Automation.AutomationProperties.SetItemStatus(host, fav ? "Favourite" : "");
+        }
+
+        private void ShowRecentStars()
+        {
+            foreach (var star in RecentStars) UpdateRecentStar(star);
+        }
+
+        /// <summary>The stars in the recent strip, in strip order (the self-test clicks them).</summary>
+        internal List<Border> RecentStars => RecentButtons
+            .Select(b => ((b.Content as Border)?.Child as Grid)?.Children.OfType<Border>().FirstOrDefault())
+            .Where(x => x != null).ToList();
+
+        internal static bool RecentStarShown(Border star) => star.Visibility == Visibility.Visible;
 
         private void ShowRecentMenu(Button b, string path, bool keyboard)
         {

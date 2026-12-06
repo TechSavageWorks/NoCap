@@ -790,7 +790,17 @@ namespace NoCap.Library
                 ShowInFolder = ShowInFolder,
                 Rename = items.Count == 1 ? (Action)BeginRename : null,
                 Delete = DeleteSelected,
+                Favourite = items.Count > 0 && items.All(i => i.Favourite),
+                SetFavourite = on => SetFavourite(items, on),
             });
+        }
+
+        /// <summary>Marks or unmarks captures as favourites (the menu, the details pane and the star on each tile).</summary>
+        internal void SetFavourite(IEnumerable<LibraryItem> items, bool favourite)
+        {
+            foreach (var i in items.ToList()) _index.SetFavourite(i, favourite);
+            foreach (var t in _tiles) t.UpdateLook();
+            ShowDetails();
         }
 
         private void BeginRename()
@@ -959,12 +969,7 @@ namespace NoCap.Library
             var favButton = new ToggleButton { Style = (Style)Application.Current.Resources["Nc.Tool"], IsChecked = fav, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
             favButton.Content = new TextBlock { Text = (fav ? "★ Favourite" : "☆ Add to favourites") };
             AutomationProperties.SetName(favButton, "Favourite");
-            favButton.Click += (s, e) =>
-            {
-                foreach (var i in items) _index.SetFavourite(i, favButton.IsChecked == true);
-                foreach (var t in _tiles) t.UpdateLook();
-                ShowDetails();
-            };
+            favButton.Click += (s, e) => SetFavourite(items, favButton.IsChecked == true);
             _details.Children.Add(favButton);
 
             // tags

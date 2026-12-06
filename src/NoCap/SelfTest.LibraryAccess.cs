@@ -48,6 +48,34 @@ namespace NoCap
             }
             finally { EditorWindow.OpenLibrary = oldHook; editor.DiscardAndClose(); Pump(); }
 
+            // the Settings window's sidebar: Open Library just under Open NoCap Editor
+            if (Application.Current is NoCapApp app)
+            {
+                var sw = new SettingsWindow(app) { Width = 960, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false };
+                try
+                {
+                    sw.Show();
+                    for (int i = 0; i < 5; i++) Pump();
+                    sw.UpdateLayout();
+                    var lb = sw.LibraryButton as FrameworkElement; var eb = sw.EditorButton as FrameworkElement;
+                    bool shown = lb != null && eb != null && lb.IsVisible;
+                    double edTop = shown ? eb.TranslatePoint(new Point(0, 0), sw).Y : 0, libTop = shown ? lb.TranslatePoint(new Point(0, 0), sw).Y : 0;
+                    Check(shown && libTop >= edTop + eb.ActualHeight - 1 && libTop <= edTop + eb.ActualHeight + 12 && Math.Abs(lb.TranslatePoint(new Point(0, 0), sw).X - eb.TranslatePoint(new Point(0, 0), sw).X) < 1,
+                        "Settings has Open Library just under Open NoCap Editor (editor at " + Math.Round(edTop) + ", library at " + Math.Round(libTop) + ")");
+                    Check(System.Windows.Automation.AutomationProperties.GetName(lb) == "Open Library" && ((lb as ContentControl)?.Content as Panel)?.Children.OfType<Image>().FirstOrDefault()?.Source == AppIcons.LibraryIcon,
+                        "it has the library's own icon and says Open Library");
+                    var before = LibraryWindow.Instance;
+                    if (lb is System.Windows.Controls.Primitives.ButtonBase bb) bb.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, bb));
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    while (clock.ElapsedMilliseconds < 5000 && LibraryWindow.Instance == null) { Pump(); System.Threading.Thread.Sleep(20); }
+                    var shownLib = LibraryWindow.Instance;
+                    Check(shownLib != null && shownLib.IsVisible, "pressing it opens the library");
+                    if (shownLib != null && !ReferenceEquals(shownLib, before)) { shownLib.Close(); Pump(); }
+                }
+                finally { sw.Close(); Pump(); }
+            }
+            else Skip("Settings sidebar Open Library: no app");
+
             // the Library window's own icon and taskbar group
             string work = WorkDir("library-access");
             var s = settings.Clone();

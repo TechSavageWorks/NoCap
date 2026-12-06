@@ -30,6 +30,7 @@ namespace NoCap.Ui
         public const string Gear = "M8,5.5 A2.5,2.5 0 1 0 8,10.5 A2.5,2.5 0 1 0 8,5.5 Z M8,1 V3 M8,13 V15 M1,8 H3 M13,8 H15 M3,3 L4.4,4.4 M11.6,11.6 L13,13 M3,13 L4.4,11.6 M11.6,4.4 L13,3";
         public const string Refresh = "M13,3 V6.5 H9.5 M13,6.5 A5.5,5.5 0 1 0 13.5,9";
         public const string Check = "M3,8.5 L6.5,12 L13,4.5";
+        public const string Star = "M8,2 L9.6,6.4 L14.3,6.6 L10.6,9.4 L11.9,13.9 L8,11.3 L4.1,13.9 L5.4,9.4 L1.7,6.6 L6.4,6.4 Z";
         public const string Download = "M8,2 V11 M4.5,7.5 L8,11 L11.5,7.5 M2.5,14 H13.5";
 
         public const string Printer = "M4.5,6 V2.5 H11.5 V6 M4.5,11.5 H2.5 V6 H13.5 V11.5 H11.5 M4.5,9.5 H11.5 V14 H4.5 Z";
