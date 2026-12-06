@@ -26,8 +26,11 @@ namespace NoCap.Editor
         [DataMember(Order = 13)] public string Border { get; set; }   // "#RRGGBB", "none", or ""/missing = the kind's usual (white ring on steps, none elsewhere)
         [DataMember(Order = 14)] public double BorderWidth { get; set; } // 0 = the usual
         [DataMember(Order = 15)] public string Line { get; set; }     // border or outline: "Dashed", "Dotted"; ""/missing = solid
-        [DataMember(Order = 16)] public double DashLength { get; set; } // dashed: px, 0 = the usual
-        [DataMember(Order = 17)] public double DashGap { get; set; }    // dashed gap or dotted spacing: px, 0 = the usual
+        [DataMember(Order = 16)] public double Feather { get; set; }  // soft edge in px; 0/missing = sharp
+        [DataMember(Order = 17)] public double Glow { get; set; }     // neon glow size in px; 0/missing = off
+        [DataMember(Order = 18)] public double GlowStrength { get; set; } // neon intensity in %; 0 = the usual
+        [DataMember(Order = 19)] public double DashLength { get; set; } // dashed: px, 0 = the usual
+        [DataMember(Order = 20)] public double DashGap { get; set; }    // dashed gap or dotted spacing: px, 0 = the usual
         public ExtensionDataObject ExtensionData { get; set; }
 
         public ToolPreset Copy() => (ToolPreset)MemberwiseClone();
@@ -53,6 +56,8 @@ namespace NoCap.Editor
             if (ToolPresets.UsesAmount(k)) a.Amount = Math.Max(0, Amount);
             if (Annotation.TakesBorder(k)) { a.BorderColour = Annotation.ParseBorder(k, Border); a.BorderWidth = Math.Max(0, BorderWidth); }
             if (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) { a.BorderLine = LineValue; a.DashLength = Math.Max(0, DashLength); a.DashGap = Math.Max(0, DashGap); }
+            if (Annotation.TakesFeather(k)) a.Feather = Math.Max(0, Feather);
+            if (Annotation.TakesGlow(k)) { a.Glow = Math.Max(0, Glow); a.GlowStrength = Math.Max(0, GlowStrength); }
         }
 
         internal LineStyle LineValue => !string.IsNullOrEmpty(Line) && Enum.TryParse(Line, out LineStyle l) ? l : LineStyle.Solid;
@@ -79,6 +84,9 @@ namespace NoCap.Editor
                 Line = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : "",
                 DashLength = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine == LineStyle.Dashed ? a.DashLength : 0,
                 DashGap = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine != LineStyle.Solid ? a.DashGap : 0,
+                Feather = Annotation.TakesFeather(k) ? a.Feather : 0,
+                Glow = Annotation.TakesGlow(k) ? a.Glow : 0,
+                GlowStrength = Annotation.TakesGlow(k) && a.Glow > 0 ? a.GlowStrength : 0,
             };
         }
 
@@ -91,7 +99,8 @@ namespace NoCap.Editor
             return string.Join("|", p.Tool, (p.Colour ?? "").ToUpperInvariant(), p.Stroke.ToString("0.##", CultureInfo.InvariantCulture), (p.Fill ?? "").ToUpperInvariant(),
                 (p.Font ?? "").ToUpperInvariant(), p.FontSize.ToString("0.##", CultureInfo.InvariantCulture), p.Shadow, p.Shape, p.Zoom.ToString("0.##", CultureInfo.InvariantCulture),
                 p.Amount.ToString("0.##", CultureInfo.InvariantCulture), p.Mode ?? "", (p.Border ?? "").ToUpperInvariant(),
-                p.BorderWidth.ToString("0.##", CultureInfo.InvariantCulture), p.Line ?? "", p.DashLength.ToString("0.##", CultureInfo.InvariantCulture),
+                p.BorderWidth.ToString("0.##", CultureInfo.InvariantCulture), p.Line ?? "", p.Feather.ToString("0.##", CultureInfo.InvariantCulture),
+                p.Glow.ToString("0.##", CultureInfo.InvariantCulture), p.GlowStrength.ToString("0.##", CultureInfo.InvariantCulture), p.DashLength.ToString("0.##", CultureInfo.InvariantCulture),
                 p.DashGap.ToString("0.##", CultureInfo.InvariantCulture));
         }
     }
@@ -110,9 +119,10 @@ namespace NoCap.Editor
         public static bool UsesAmount(Tool k) => k == Tool.Spotlight || k == Tool.Highlight;
 
         private static ToolPreset P(Tool t, string name, string colour = "", double stroke = 0, string fill = "", bool shadow = false,
-                                    double fontSize = 0, ShapeKind? shape = null, double zoom = 0, double amount = 0, MagnifyMode mode = MagnifyMode.Callout) =>
+                                    double fontSize = 0, ShapeKind? shape = null, double zoom = 0, double amount = 0, MagnifyMode mode = MagnifyMode.Callout,
+                                    double feather = 0, double glow = 0, double glowStrength = 0) =>
             new ToolPreset { Tool = t.ToString(), Name = name, Colour = colour, Stroke = stroke, Fill = fill, Font = "", FontSize = fontSize, Shadow = shadow, Shape = shape?.ToString() ?? "", Zoom = zoom, Amount = amount,
-                             Mode = mode == MagnifyMode.Callout ? "" : mode.ToString() };
+                             Mode = mode == MagnifyMode.Callout ? "" : mode.ToString(), Feather = feather, Glow = glow, GlowStrength = glowStrength };
 
         private static readonly Dictionary<Tool, ToolPreset[]> Defaults = new Dictionary<Tool, ToolPreset[]>
         {
@@ -120,25 +130,30 @@ namespace NoCap.Editor
             {
                 P(Tool.Arrow, "Red", "#E53935", 4), P(Tool.Arrow, "Bold red", "#E53935", 8, shadow: true), P(Tool.Arrow, "Blue", "#1E88E5", 4),
                 P(Tool.Arrow, "Green", "#43A047", 4), P(Tool.Arrow, "Thin black", "#212121", 2), P(Tool.Arrow, "White glow", "#FFFFFF", 6, shadow: true),
+                P(Tool.Arrow, "Neon blue", "#00E5FF", 4, glow: 16), P(Tool.Arrow, "Soft red", "#E53935", 5, feather: 3),
             },
             [Tool.Line] = new[]
             {
                 P(Tool.Line, "Red", "#E53935", 4), P(Tool.Line, "Thin black", "#212121", 2), P(Tool.Line, "Blue", "#1E88E5", 3), P(Tool.Line, "Yellow bold", "#FDD835", 8),
+                P(Tool.Line, "Laser red", "#FF1744", 3, glow: 14, glowStrength: 90), P(Tool.Line, "Lightsaber", "#39FF14", 6, glow: 24, glowStrength: 85),
             },
             [Tool.Rectangle] = new[]
             {
                 P(Tool.Rectangle, "Red outline", "#E53935", 4), P(Tool.Rectangle, "Bold red", "#E53935", 8, shadow: true),
                 P(Tool.Rectangle, "Blue note", "#1565C0", 3, "#E3F2FD", true), P(Tool.Rectangle, "Sticky note", "#5D4037", 2, "#FFF59D", true),
                 P(Tool.Rectangle, "Green outline", "#43A047", 4), P(Tool.Rectangle, "Solid redact", "#212121", 2, "#212121"),
+                P(Tool.Rectangle, "Neon pink", "#FF2BD6", 4, glow: 16), P(Tool.Rectangle, "Soft red", "#E53935", 5, feather: 3),
             },
             [Tool.Ellipse] = new[]
             {
                 P(Tool.Ellipse, "Red", "#E53935", 4), P(Tool.Ellipse, "Bold red", "#E53935", 8, shadow: true), P(Tool.Ellipse, "Blue", "#1E88E5", 3), P(Tool.Ellipse, "Yellow", "#FDD835", 6),
+                P(Tool.Ellipse, "Neon blue", "#00E5FF", 4, glow: 16), P(Tool.Ellipse, "Soft red", "#E53935", 5, feather: 3),
             },
             [Tool.Highlight] = new[]
             {
                 P(Tool.Highlight, "Yellow", "#FFEB3B", amount: 45), P(Tool.Highlight, "Green", "#76FF03", amount: 40), P(Tool.Highlight, "Pink", "#FF4081", amount: 35),
                 P(Tool.Highlight, "Blue", "#40C4FF", amount: 35), P(Tool.Highlight, "Strong yellow", "#FFEB3B", amount: 65),
+                P(Tool.Highlight, "Soft yellow", "#FFEB3B", amount: 50, feather: 6),
             },
             [Tool.Text] = new[]
             {
@@ -159,22 +174,25 @@ namespace NoCap.Editor
             [Tool.Pen] = new[]
             {
                 P(Tool.Pen, "Red", "#E53935", 4), P(Tool.Pen, "Blue", "#1E88E5", 3), P(Tool.Pen, "Fine black", "#212121", 2), P(Tool.Pen, "Marker", "#FDD835", 12),
+                P(Tool.Pen, "Neon pink", "#FF2BD6", 4, glow: 14), P(Tool.Pen, "Airbrush", "#E53935", 10, feather: 6),
             },
             [Tool.Blur] = new[]
             {
                 P(Tool.Blur, "Light", stroke: 3), P(Tool.Blur, "Medium", stroke: 6), P(Tool.Blur, "Heavy", stroke: 12),
                 P(Tool.Blur, "Frosted", stroke: 16, fill: "#73FFFFFF"), P(Tool.Blur, "Smoked", stroke: 12, fill: "#73000000"),
+                P(Tool.Blur, "Feathered", stroke: 8, feather: 12),
             },
             [Tool.Pixelate] = new[]
             {
                 P(Tool.Pixelate, "Fine", stroke: 3), P(Tool.Pixelate, "Medium", stroke: 6), P(Tool.Pixelate, "Coarse", stroke: 12),
                 P(Tool.Pixelate, "Blocky", stroke: 16), P(Tool.Pixelate, "Dark blocks", stroke: 12, fill: "#80000000"),
+                P(Tool.Pixelate, "Feathered", stroke: 8, feather: 12),
             },
             [Tool.Spotlight] = new[]
             {
                 P(Tool.Spotlight, "Soft oval", shape: ShapeKind.Ellipse, amount: 40), P(Tool.Spotlight, "Oval", shape: ShapeKind.Ellipse, amount: 60),
                 P(Tool.Spotlight, "Box", shape: ShapeKind.Rectangle, amount: 60), P(Tool.Spotlight, "Dark box", shape: ShapeKind.Rectangle, amount: 80),
-                P(Tool.Spotlight, "Rounded", shape: ShapeKind.Rounded, amount: 60),
+                P(Tool.Spotlight, "Rounded", shape: ShapeKind.Rounded, amount: 60), P(Tool.Spotlight, "Feathered oval", shape: ShapeKind.Ellipse, amount: 60, feather: 16),
             },
             [Tool.Magnify] = new[]
             {

@@ -114,6 +114,8 @@ namespace NoCap.Editor
             if (presetKind != null) AmountSection(first, presetKind.Value);
             if (kinds.Any(Annotation.TakesBorder)) BorderSection(first, kinds.First(Annotation.TakesBorder));
             else if (kinds.Any(Annotation.TakesOutlineStyle)) LineStyleSection("Outline style", first);
+            if (kinds.Any(Annotation.TakesGlow)) GlowSection(first);
+            if (kinds.Any(Annotation.TakesFeather)) FeatherSection(first);
             if (kinds.Any(IsEffectArea)) GuideSection();
             if (kinds.Contains(Tool.Stamp) && !(_selection.Count > 0 && _selection.All(a => a.IsPiece))) StampSection(first);
             if (_tool == Tool.Area && _selection.Count == 0) AreaSection();
@@ -456,6 +458,73 @@ namespace NoCap.Editor
             _borderLine = style;
             SaveToolStyle();
             ApplyToSelection(a => Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind), a => a.BorderLine = style);
+            RefreshPresetHighlight();
+            RefreshProperties();
+        }
+
+        internal static readonly double[] FeatherSizes = { 2, 4, 8, 12, 16, 24, 32 };
+
+        /// <summary>Soft edges: lines, arrows, pen, boxes and circles soften into the picture; blur, pixelate and spotlight fade at their edge.</summary>
+        private void FeatherSection(Annotation first)
+        {
+            var current = first != null && Annotation.TakesFeather(first.Kind) ? first.Feather : _feather;
+            var p = Section("Feather edges");
+            var combo = new ComboBox { Width = 120, ToolTip = "Softens the edge into the picture. Off keeps it sharp." };
+            combo.Items.Add(new ComboBoxItem { Content = "Off", Tag = 0.0 });
+            foreach (var f in FeatherSizes) combo.Items.Add(new ComboBoxItem { Content = f + " px", Tag = f });
+            combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().OrderBy(i => Math.Abs((double)i.Tag - current)).First();
+            AutomationName(combo, "Feather edges");
+            combo.SelectionChanged += (s, e) => SetFeather((double)((ComboBoxItem)combo.SelectedItem).Tag);
+            p.Children.Add(combo);
+        }
+
+        public void SetFeather(double px)
+        {
+            _feather = Math.Max(0, px);
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesFeather(a.Kind), a => a.Feather = _feather);
+            RefreshPresetHighlight();
+        }
+
+        internal static readonly (string Name, double Px)[] GlowSizes = { ("Off", 0), ("Small", 8), ("Medium", 16), ("Large", 28) };
+        internal static readonly (string Name, double Percent)[] GlowStrengths = { ("Soft", 45), ("Normal", 75), ("Bright", 100) };
+
+        /// <summary>Neon: the line colour glows round a white-hot core, like a laser or a lightsaber.</summary>
+        private void GlowSection(Annotation first)
+        {
+            var item = first != null && Annotation.TakesGlow(first.Kind) ? first : null;
+            double size = item?.Glow ?? _glow, strength = item?.GlowStrength ?? _glowStrength;
+            var p = Section("Neon glow");
+            foreach (var (name, px) in GlowSizes)
+            {
+                var v = px;
+                p.Children.Add(Choice(name, "Neon glow " + name.ToLowerInvariant(), px == 0 ? size <= 0 : size > 0 && GlowSizes.Where(g => g.Px > 0).OrderBy(g => Math.Abs(g.Px - size)).First().Px == px, () => SetGlow(v)));
+            }
+            if (size <= 0) return;
+            Hint("The line colour is the glow; the middle burns almost white.");
+            var q = Section("Glow strength");
+            if (strength <= 0) strength = 75;
+            foreach (var (name, pc) in GlowStrengths)
+            {
+                var v = pc;
+                q.Children.Add(Choice(name, "Glow strength " + name.ToLowerInvariant(), GlowStrengths.OrderBy(g => Math.Abs(g.Percent - strength)).First().Percent == pc, () => SetGlowStrength(v)));
+            }
+        }
+
+        public void SetGlow(double px)
+        {
+            _glow = Math.Max(0, px);
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesGlow(a.Kind), a => a.Glow = _glow);
+            RefreshPresetHighlight();
+            RefreshProperties();
+        }
+
+        public void SetGlowStrength(double percent)
+        {
+            _glowStrength = Math.Max(0, Math.Min(100, percent));
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesGlow(a.Kind), a => a.GlowStrength = _glowStrength);
             RefreshPresetHighlight();
             RefreshProperties();
         }

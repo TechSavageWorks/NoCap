@@ -53,10 +53,18 @@ namespace NoCap.Editor
         public LineStyle BorderLine;              // solid, dashed or dotted: the border, or the outline of a shape that already has one
         public double DashLength;                 // dashed: length of each dash in px (0 = 3 x the line width)
         public double DashGap;                    // dashed: space between dashes; dotted: dot centre to dot centre, in px (0 = 2 x the line width)
+        public double Feather;                    // soft edge in pixels (TakesFeather kinds); 0 = a sharp edge, as before v0.1.41
+        public double Glow;                       // neon glow size in pixels (TakesGlow kinds): the line colour glows round a white-hot core; 0 = off
+        public double GlowStrength;               // neon glow intensity in %, 0 = the usual (75)
+
+        // arrows: the stroke the head is sized for, so a neon arrow's core and glow share one head (0 = Stroke)
+        private double _headFor;
 
         // cached blur/pixelate patch; recomputed when the box, strength or base image changes
         private BitmapSource _patch;
         private object _patchKey;
+        private BitmapSource _mask;   // feathered blur/pixelate edge
+        private object _maskKey;
 
         public Rect Box => new Rect(A, B);
 
@@ -121,6 +129,17 @@ namespace NoCap.Editor
             string.IsNullOrEmpty(s) ? DefaultBorder(k) : s == "none" ? Colors.Transparent : ImageOps.ParseColour(s, DefaultBorder(k));
         /// <summary>The border width drawn: the chosen one, or the usual for the kind.</summary>
         public double BorderPx => BorderWidth > 0 ? BorderWidth : Kind == Tool.Step ? Math.Max(1.5, StepDiameter / 14) : 2;
+        /// <summary>Kinds whose edge can be feathered (softened into the picture).</summary>
+        public static bool TakesFeather(Tool k) => k == Tool.Line || k == Tool.Arrow || k == Tool.Pen || k == Tool.Rectangle || k == Tool.Ellipse
+                                                    || k == Tool.Highlight || k == Tool.Blur || k == Tool.Pixelate || k == Tool.Spotlight;
+        /// <summary>Drawn kinds that can glow like neon, a laser or a lightsaber.</summary>
+        public static bool TakesGlow(Tool k) => k == Tool.Line || k == Tool.Arrow || k == Tool.Pen || k == Tool.Rectangle || k == Tool.Ellipse;
+        public bool HasFeather => Feather > 0 && TakesFeather(Kind);
+        public bool HasGlow => Glow > 0 && TakesGlow(Kind);
+        /// <summary>The glow's intensity, 0..1.</summary>
+        public double GlowOpacity => (GlowStrength > 0 ? Math.Min(100, GlowStrength) : 75) / 100.0;
+        /// <summary>The neon core: the line colour run almost to white, so it looks white-hot inside its colour.</summary>
+        public Color GlowCore => Color.FromArgb(Colour.A, (byte)(Colour.R + (255 - Colour.R) * 0.8), (byte)(Colour.G + (255 - Colour.G) * 0.8), (byte)(Colour.B + (255 - Colour.B) * 0.8));
         /// <summary>Pixels lifted out of the picture with the Select area tool (a stamp carrying its own PNG).</summary>
         public bool IsPiece => Kind == Tool.Stamp && StampId == EditorWindow.PieceId && StampData != null;
 
@@ -251,11 +270,41 @@ namespace NoCap.Editor
         /// <summary>Builds the visual for this item. The base image is needed by blur, pixelate, spotlight and magnify.</summary>
         public UIElement Render(BitmapSource baseImage)
         {
-            var el = RenderCore(baseImage);
-            // callouts and magnifiers put the shadow on their outline only
-            if (Shadow && SupportsShadow && Kind != Tool.Callout && Kind != Tool.Magnify)
-                el.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 3, Direction = 315, Opacity = 0.5, Color = Colors.Black };
+            var el = HasGlow ? RenderNeon(baseImage) : RenderCore(baseImage);
+            // callouts and magnifiers put the shadow on their outline only; a glow takes the place of a shadow
+            bool shadow = Shadow && SupportsShadow && !HasGlow && Kind != Tool.Callout && Kind != Tool.Magnify;
+            // blur, pixelate and spotlight feather their own edge (a mask, or only the dimmed part); the rest soften the whole drawing
+            if (HasFeather && Kind != Tool.Blur && Kind != Tool.Pixelate && Kind != Tool.Spotlight)
+            {
+                el.Effect = Softened(Feather);
+                if (shadow) el = new Canvas { Children = { el } }; // one effect per element: the shadow goes on a holder
+            }
+            if (shadow) el.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 3, Direction = 315, Opacity = 0.5, Color = Colors.Black };
             return el;
+        }
+
+        private static BlurEffect Softened(double radius) => new BlurEffect { Radius = radius, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality };
+
+        /// <summary>Neon: a wide soft glow and a tight bright one in the line colour, under a thinner white-hot core.</summary>
+        private UIElement RenderNeon(BitmapSource baseImage)
+        {
+            var host = new Canvas();
+            double g = Glow, o = GlowOpacity;
+            Annotation Layer(Color c, double stroke, bool fill)
+            {
+                var l = Clone();
+                l.Glow = 0; l.Feather = 0; l.Shadow = false; l._headFor = Stroke;
+                l.Colour = c; l.Stroke = stroke;
+                if (!fill) l.Fill = Colors.Transparent;
+                return l;
+            }
+            var wide = Layer(Colour, Stroke + g, false).RenderCore(baseImage);
+            wide.Effect = Softened(g); wide.Opacity = o;
+            var tight = Layer(Colour, Stroke * 1.5 + g / 4, false).RenderCore(baseImage);
+            tight.Effect = Softened(Math.Max(2, g / 3)); tight.Opacity = Math.Min(1, o * 1.2);
+            var core = Layer(GlowCore, Math.Max(1, Stroke * 0.55), true).RenderCore(baseImage);
+            host.Children.Add(wide); host.Children.Add(tight); host.Children.Add(core);
+            return host;
         }
 
         public bool SupportsShadow => Kind != Tool.Blur && Kind != Tool.Pixelate && Kind != Tool.Spotlight && Kind != Tool.Highlight && Kind != Tool.Crop;
@@ -298,11 +347,14 @@ namespace NoCap.Editor
                     return RenderPatch(baseImage);
                 case Tool.Spotlight:
                     if (baseImage == null) return new Canvas();
+                    // a feathered dim reaches past the picture so only its inner edge softens (the picture's own edge clips it)
+                    double m = HasFeather ? Feather * 3 : 0;
                     var dim = new Path
                     {
                         Fill = Frozen(Color.FromArgb(Percent(Amount, 0x99), 0, 0, 0)), IsHitTestVisible = false,
-                        Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, baseImage.PixelWidth, baseImage.PixelHeight)), ShapeIn(Box)),
+                        Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-m, -m, baseImage.PixelWidth + 2 * m, baseImage.PixelHeight + 2 * m)), ShapeIn(Box)),
                     };
+                    if (HasFeather) dim.Effect = Softened(Feather);
                     if (!HasBorder) return dim;
                     var lit = new Canvas { IsHitTestVisible = false };
                     lit.Children.Add(dim);
@@ -360,12 +412,20 @@ namespace NoCap.Editor
             var img = new Image { Source = _patch, Stretch = Stretch.Fill, Width = r.Width, Height = r.Height, SnapsToDevicePixels = true };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
             FrameworkElement el = img;
-            if (HasFill || HasBorder)
+            if (HasFill || HasBorder || HasFeather)
             {
-                // a tint over the patch (frosted / smoked looks) and the border
+                // a tint over the patch (frosted / smoked looks), faded at a feathered edge, then the border
+                var patch = new Grid { Width = r.Width, Height = r.Height };
+                patch.Children.Add(img);
+                if (HasFill) patch.Children.Add(new Rectangle { Fill = Frozen(Fill) });
+                if (HasFeather)
+                {
+                    var maskKey = Tuple.Create(baseImage.PixelWidth, baseImage.PixelHeight, r.X, r.Y, r.Width, r.Height, Feather);
+                    if (_mask == null || !maskKey.Equals(_maskKey)) { _mask = ImageOps.FeatherMask(r, baseImage.PixelWidth, baseImage.PixelHeight, Feather); _maskKey = maskKey; }
+                    patch.OpacityMask = new ImageBrush(_mask) { Stretch = Stretch.Fill };
+                }
                 var g = new Grid { Width = r.Width, Height = r.Height };
-                g.Children.Add(img);
-                if (HasFill) g.Children.Add(new Rectangle { Fill = Frozen(Fill) });
+                g.Children.Add(patch);
                 if (HasBorder) g.Children.Add(Bordered(new Rectangle()));
                 el = g;
             }
@@ -563,7 +623,7 @@ namespace NoCap.Editor
                 else
                 {
                     dir.Normalize();
-                    double head = Math.Min(len * 0.6, Math.Max(10, Stroke * 3.2));
+                    double head = Math.Min(len * 0.6, Math.Max(10, (_headFor > 0 ? _headFor : Stroke) * 3.2));
                     var normal = new Vector(-dir.Y, dir.X);
                     var baseCentre = B - dir * head;
                     ctx.BeginFigure(A, false, false);
