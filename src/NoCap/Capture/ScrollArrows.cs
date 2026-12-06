@@ -30,6 +30,8 @@ namespace NoCap.Capture
         public string Chosen { get; private set; }
         /// <summary>True once the wheel was turned over an arrow (the turn is passed on to the page underneath).</summary>
         public bool WheelTurned { get; private set; }
+        internal IntPtr WheelTarget { get; private set; }
+        internal bool WheelPosted { get; private set; }
         /// <summary>True while the arrows are up.</summary>
         public bool Showing { get; private set; }
         /// <summary>True when Windows leaves the arrows out of screen captures (then they sit inside the area).</summary>
@@ -151,8 +153,9 @@ namespace NoCap.Capture
             // Reinjecting a global wheel event can route it to a different window after the arrow closes.
             long coordinate = lParam.ToInt64();
             var point = new Native.POINT { X = unchecked((short)coordinate), Y = unchecked((short)(coordinate >> 16)) };
-            var target = CaptureNative.WindowFromPoint(point);
-            if (target != IntPtr.Zero && !PostMessage(target, message, wParam, lParam))
+            WheelTarget = CaptureNative.WindowFromPoint(point);
+            WheelPosted = WheelTarget != IntPtr.Zero && PostMessage(WheelTarget, message, wParam, lParam);
+            if (WheelTarget != IntPtr.Zero && !WheelPosted)
                 Log.Warn("Could not forward the scroll arrow's wheel event to the window underneath.");
         }
 

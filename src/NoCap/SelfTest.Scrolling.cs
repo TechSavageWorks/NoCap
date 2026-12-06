@@ -493,7 +493,8 @@ namespace NoCap
             var stack = new StackPanel();
             for (int i = 0; i < 90; i++)
                 stack.Children.Add(new TextBlock { Text = "Row " + i + ": " + new string((char)('a' + i % 26), 4 + i % 30), Margin = new Thickness(12, 4, 12, 4), FontSize = 14 });
-            var sv = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+            // Give the viewport a hit-test surface between labels as well as over the text.
+            var sv = new ScrollViewer { Content = stack, Background = Brushes.White, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -603,7 +604,7 @@ namespace NoCap
                     CaptureNative.Wheel(-2, false);
                     // Windows sends the turn to the arrow, which hides the arrows and passes it on to the page
                     passedOn = ScPumpUntil(() => sv.VerticalOffset > 0 && !arrowsSeen.Showing, 3000);
-                    passDetail = "page at " + sv.VerticalOffset.ToString("0") + ", arrows " + (arrowsSeen.Showing ? "still up" : "gone") + ", the arrow " + (arrowsSeen.WheelTurned ? "got" : "never got") + " the wheel";
+                    passDetail = "page at " + sv.VerticalOffset.ToString("0") + ", arrows " + (arrowsSeen.Showing ? "still up" : "gone") + ", the arrow " + (arrowsSeen.WheelTurned ? "got" : "never got") + " the wheel; target " + Native.ClassName(arrowsSeen.WheelTarget) + " (" + Native.WindowText(arrowsSeen.WheelTarget) + "), posted " + arrowsSeen.WheelPosted;
                     CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
                     ScPress(0x1B);
                 }, "wheel over an arrow", arrows: true, waitOne: true);
