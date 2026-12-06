@@ -1,6 +1,8 @@
 # Development handoff
 
 ## Current state
+- PR #59 after the widget merge: Windows run 47702449839 failed Settings scrolling at 730 by 600 when the extra navigation row forced the sidebar into two columns. Capture look now opens from the existing Capture page, preserving the navigation size. Its UI test opens the page using that link.
+- In flight (PR #59): Capture look settings and themes. At 7263d84, Windows Checks run 47699819336 passed the picker checks but failed one automatic wheel capture on the Settings Hotkeys page. This branch now includes v0.1.69. Verify its Windows checks before merging.
 - v0.1.70 (PR #58): capture widget with Picture, Video and All-in-one modes. Windows Checks run 47700627726 passed at 14f2fed. Integrated the selection indicators and set the next release version.
 - v0.1.69 (PR #68): the editor recent strip and Library show an outline and checkmark on selected captures. Windows Checks run 47699846687 passed at 4c03d88. Reviewed the Windows self-test captures of both views in light and dark themes.
 - v0.1.66 (PR #66): guide Hide fill adds `GuideBox.Blur` and `GuideBox.Pixelate` (`GuideRender.Obscure`; effects read a copy with solid covers painted in, solid covers drawn last; older versions draw them as the dark cover). Recorder drops unnamed keys (`GuideStepWriter.Unnamed`, e.g. 0xFF) and number-only names on untyped parts. Checks in the Guide builder section.

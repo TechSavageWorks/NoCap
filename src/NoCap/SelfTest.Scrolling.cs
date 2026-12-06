@@ -426,7 +426,16 @@ namespace NoCap
         {
             var clock = Stopwatch.StartNew();
             long next = 900, atEnd = -1;
+            // wheel over the page itself, as a person would: when the sidebar wraps into two columns, the area's
+            // centre lands on the sidebar, which doesn't scroll
             var centre = ScCentre(area);
+            try
+            {
+                var mid = scroller.PointToScreen(new Point(scroller.ActualWidth / 2, scroller.ActualHeight / 2));
+                var onPage = new System.Drawing.Point((int)Math.Round(mid.X), (int)Math.Round(mid.Y));
+                if (area.Contains(onPage)) centre = onPage;
+            }
+            catch (InvalidOperationException) { }   // not on screen: keep the area's centre
             while (!run.IsCompleted && clock.ElapsedMilliseconds < 90000)
             {
                 Pump(); Thread.Sleep(10);

@@ -12,7 +12,7 @@
 ^src/NoCap/(Capture/RemoteKeyHook\.cs|NoCapApp\.(Hotkeys|Remote)\.cs|Hotkeys\.cs|SelfTest\.Shortcuts\.cs)$	Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons;Editor app, remote windows and scrolling
 ^src/NoCap/(Capture/(CaptureBarWindow|SettingsWindow\.CaptureBar|CaptureWidgetWindow|AllInOneChooser)\.cs|NoCapApp\.(CaptureBar|CaptureWidget)\.cs|SelfTest\.(CaptureBar|CaptureWidget)\.cs)$	Capture bar;Capture widget
 ^src/NoCap/(Capture/(CapturePipeline|CaptureModes)\.cs|Recording/RecordingSession\.cs|NoCapApp\.Recording\.cs)$	Capture widget
-^src/NoCap/(Capture/|NoCapApp\.CaptureModes\.cs|ScreenCapture\.cs|SelfTest\.CaptureModes\.cs|SelfTest\.Overlay\.cs)	Capture modes;Capture overlay
+^src/NoCap/(Capture/|NoCapApp\.CaptureModes\.cs|ScreenCapture\.cs|SelfTest\.CaptureModes\.cs|SelfTest\.Overlay\.cs|SelfTest\.PickerLook\.cs)	Capture modes;Capture overlay
 ^src/NoCap/(Editor/|NoCapApp\.EditorTools\.cs|SelfTest\.(Editor[A-Za-z]*|ColourPicker|Toolbar|FocusTools)\.cs)	Editor tools and effects;Round tools from the centre, more shapes, zoom styles;Editor icon and toolbar;Editor takes the shape of each capture;Editor app, remote windows and scrolling;Right-click menus, dragging captures out and the recent strip
 ^src/NoCap/Editor/Explorer	Windows 11 File Explorer menu
 ^src/NoCap/(app\.manifest|SelfTest\.ExplorerMenu\.cs)$	Windows 11 File Explorer menu

@@ -45,6 +45,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Point and click:** while you pick a region, pointing at a title bar highlights the whole window and pointing inside highlights just its content. Click once to take it, or turn the mouse wheel to step out to the screen or in to a single panel or button. Hold Ctrl or Shift to pick several icons, buttons or areas in one capture.
 - **Capture widget:** a small window to set up a capture and take it with one big Capture button: picture, video or all-in-one (pick an area, then choose picture, video or GIF), what to capture, an effect such as a border or shadow, where to send it, a delay and your presets.
 - **Capture bar:** a small tab at the top of the screen opens into a bar of capture buttons when you point at it: region, window, full screen, scrolling, video, GIF, a delay, your recent captures, the editor and the library. Drag it to any edge of any screen. **Settings > Capture** shows the bar, the widget, both or neither.
+- **Your look for the selector:** in **Settings > Capture > Capture look**, set the outline's colour, thickness and line (solid, dashed, dotted), handles, the crosshair, the dimming, the size label, the magnifier and the pointer, or pick one of nine themes (High contrast, Neon, Light and more) and save your own.
 - **Hotkeys you choose:** press a combination to record it. NoCap warns when another app already owns it, including Windows 11's Snipping Tool on PrtScn. Hold the region shortcut for a scrolling capture (or another capture you choose). Your shortcuts keep working inside ScreenConnect, Remote Desktop and other remote-access windows.
 - **Grab text:** copy the text out of any part of the screen (Windows 10 and newer).
 
@@ -185,6 +186,8 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 - **Scrolling the strip:** the mouse wheel scrolls the recent strip sideways (down goes to older captures), as do a tilt wheel and a touchpad swipe.
 
 ## Updates and settings
+
+**Settings > Capture > Capture look** changes how the region selector looks, with a live sample and themes you can save under your own name.
 
 NoCap checks GitHub for a new version a few seconds after it starts and every five minutes while it runs. It never downloads or restarts without you clicking **Download update** and then **Install and restart**, and it checks the download's hash and signature before installing. Your settings are kept. Turn checks off, or check now, in **Settings > App updates**.
 
