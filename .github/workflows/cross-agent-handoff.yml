@@ -1,0 +1,50 @@
+name: Cross-agent handoff
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-agent-handoff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checkpoint:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Save the PR checkpoint to the run summary
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const read = name => process.env[name] || '';
+          const root = new URL(read('GITHUB_SERVER_URL'));
+          const event = JSON.parse(fs.readFileSync(read('GITHUB_EVENT_PATH'), 'utf8'));
+          const repo = read('GITHUB_REPOSITORY');
+          const pr = event.pull_request;
+          if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !pr || !Number.isSafeInteger(pr.number) ||
+              !pr.head || !/^[0-9a-f]{40}$/i.test(pr.head.sha) || pr.head.repo?.full_name !== repo) {
+            throw new Error('Expected a same-repository pull request with a valid commit.');
+          }
+          const link = path => new URL('/' + repo + path, root).href;
+          const branch = String(pr.head.ref).replace(/[^0-9A-Za-z._/-]/g, '?');
+          const body = [
+            '## Cross-agent checkpoint',
+            '',
+            '- Pull request: [#' + pr.number + '](' + link('/pull/' + pr.number) + ')',
+            '- Branch: ' + branch,
+            '- Commit: [' + pr.head.sha + '](' + link('/commit/' + pr.head.sha) + ')',
+            '- [Checks for this commit](' + link('/commit/' + pr.head.sha + '/checks') + ')',
+            '- [Commits and checkpoint messages](' + link('/pull/' + pr.number + '/commits') + ')',
+            '',
+            'Resume from the PR branch, not the base branch. Read the PR checklist and check CI before changing anything.',
+            'This captures pushed work only. It does not read chats, start an AI task, or mark tests as passed.',
+            ''
+          ].join('\n');
+          fs.appendFileSync(read('GITHUB_STEP_SUMMARY'), body);
+          NODE
