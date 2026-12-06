@@ -24,6 +24,28 @@ namespace NoCap.Editor
     /// </summary>
     internal sealed partial class EditorWindow
     {
+        internal ContextMenu BuildTabMenu(EditorDocument tab)
+        {
+            var menu = NcMenu.Create("Editor tab menu");
+            int index = _docs.IndexOf(tab);
+            NcMenu.Item(menu, "closetab", "Close _tab", () => CloseTab(_docs.IndexOf(tab)), icon: EditorIcons.Close, enabled: index >= 0);
+            NcMenu.Item(menu, "closeother", "Close _other tabs", () => CloseTabs(_docs.Where(d => d != tab)), enabled: _docs.Count > 1);
+            NcMenu.Item(menu, "closeall", "Close _all tabs", Close, enabled: _docs.Count > 0);
+            NcMenu.Separator(menu);
+            NcMenu.Item(menu, "closeleft", "Close tabs to the _left", () => CloseTabs(_docs.Take(_docs.IndexOf(tab))), enabled: index > 0);
+            NcMenu.Item(menu, "closeright", "Close tabs to the _right", () => CloseTabs(_docs.Skip(_docs.IndexOf(tab) + 1)), enabled: index >= 0 && index < _docs.Count - 1);
+            return menu;
+        }
+
+        private void CloseTabs(IEnumerable<EditorDocument> tabs)
+        {
+            foreach (var tab in tabs.Reverse().ToArray())
+            {
+                int index = _docs.IndexOf(tab);
+                if (index >= 0 && !CloseTab(index)) break;
+            }
+        }
+
         private void InitMenusAndRecentScroll()
         {
             _surface.MouseRightButtonUp += OnCanvasRightClick;

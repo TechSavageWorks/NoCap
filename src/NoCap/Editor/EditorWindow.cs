@@ -807,6 +807,7 @@ namespace NoCap.Editor
         {
             if (index < 0 || index >= _docs.Count) return false;
             var d = _docs[index];
+            if (ask && d == _doc) CommitText();
             if (ask && d.Dirty)
             {
                 if (d != _doc) SwitchTo(d);
@@ -839,6 +840,7 @@ namespace NoCap.Editor
                 content.Children.Add(text); content.Children.Add(close);
                 var tab = new ToggleButton { Style = (Style)Application.Current.Resources["Nc.Tool"], Content = content, IsChecked = d == _doc, Margin = new Thickness(0, 0, 4, 4), ToolTip = d.SavedPath ?? d.ProjectPath ?? d.DisplayName };
                 AutomationName(tab, "Tab " + d.DisplayName);
+                tab.ContextMenu = BuildTabMenu(d);
                 tab.Click += (s, e) => { if (d != _doc) SwitchTo(d); else tab.IsChecked = true; };
                 tab.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { CloseTab(index); e.Handled = true; } };
                 _tabPanel.Children.Add(tab);
