@@ -29,6 +29,8 @@ namespace NoCap.Editor
         [DataMember(Order = 16)] public double Feather { get; set; }  // soft edge in px; 0/missing = sharp
         [DataMember(Order = 17)] public double Glow { get; set; }     // neon glow size in px; 0/missing = off
         [DataMember(Order = 18)] public double GlowStrength { get; set; } // neon intensity in %; 0 = the usual
+        [DataMember(Order = 19)] public double DashLength { get; set; } // dashed: px, 0 = the usual
+        [DataMember(Order = 20)] public double DashGap { get; set; }    // dashed gap or dotted spacing: px, 0 = the usual
         public ExtensionDataObject ExtensionData { get; set; }
 
         public ToolPreset Copy() => (ToolPreset)MemberwiseClone();
@@ -53,7 +55,7 @@ namespace NoCap.Editor
             if (k == Editor.Tool.Magnify) a.Mode = ModeValue;
             if (ToolPresets.UsesAmount(k)) a.Amount = Math.Max(0, Amount);
             if (Annotation.TakesBorder(k)) { a.BorderColour = Annotation.ParseBorder(k, Border); a.BorderWidth = Math.Max(0, BorderWidth); }
-            if (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) a.BorderLine = LineValue;
+            if (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) { a.BorderLine = LineValue; a.DashLength = Math.Max(0, DashLength); a.DashGap = Math.Max(0, DashGap); }
             if (Annotation.TakesFeather(k)) a.Feather = Math.Max(0, Feather);
             if (Annotation.TakesGlow(k)) { a.Glow = Math.Max(0, Glow); a.GlowStrength = Math.Max(0, GlowStrength); }
         }
@@ -80,6 +82,8 @@ namespace NoCap.Editor
                 Border = Annotation.TakesBorder(k) ? Annotation.BorderText(k, a.BorderColour) ?? "" : "",
                 BorderWidth = Annotation.TakesBorder(k) && a.HasBorder ? a.BorderWidth : 0,
                 Line = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : "",
+                DashLength = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine == LineStyle.Dashed ? a.DashLength : 0,
+                DashGap = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine != LineStyle.Solid ? a.DashGap : 0,
                 Feather = Annotation.TakesFeather(k) ? a.Feather : 0,
                 Glow = Annotation.TakesGlow(k) ? a.Glow : 0,
                 GlowStrength = Annotation.TakesGlow(k) && a.Glow > 0 ? a.GlowStrength : 0,
@@ -96,7 +100,8 @@ namespace NoCap.Editor
                 (p.Font ?? "").ToUpperInvariant(), p.FontSize.ToString("0.##", CultureInfo.InvariantCulture), p.Shadow, p.Shape, p.Zoom.ToString("0.##", CultureInfo.InvariantCulture),
                 p.Amount.ToString("0.##", CultureInfo.InvariantCulture), p.Mode ?? "", (p.Border ?? "").ToUpperInvariant(),
                 p.BorderWidth.ToString("0.##", CultureInfo.InvariantCulture), p.Line ?? "", p.Feather.ToString("0.##", CultureInfo.InvariantCulture),
-                p.Glow.ToString("0.##", CultureInfo.InvariantCulture), p.GlowStrength.ToString("0.##", CultureInfo.InvariantCulture));
+                p.Glow.ToString("0.##", CultureInfo.InvariantCulture), p.GlowStrength.ToString("0.##", CultureInfo.InvariantCulture), p.DashLength.ToString("0.##", CultureInfo.InvariantCulture),
+                p.DashGap.ToString("0.##", CultureInfo.InvariantCulture));
         }
     }
 

@@ -55,6 +55,9 @@ namespace NoCap.Guides
 
         public static void ShowHome() => GuidesHomeWindow.ShowFor();
 
+        /// <summary>Records a new guide from what you do (the recorder bar's Finish opens it). <paramref name="hide"/> is minimised meanwhile.</summary>
+        public static bool Record(Window hide = null) => GuideRecordingSession.Start(null, hide);
+
         /// <summary>Every template to start from: NoCap's own first, then the ones you saved.</summary>
         public static List<Guide> Templates()
         {
@@ -184,11 +187,17 @@ namespace NoCap.Guides
             var newGuide = new Button { Content = "New guide", Style = (Style)Application.Current.Resources["Nc.Primary"], VerticalAlignment = VerticalAlignment.Top };
             newGuide.ToolTip = "Start an empty guide. Every capture you take while it's open becomes the next step.";
             newGuide.Click += (s, e) => GuideHost.NewGuide();
-            DockPanel.SetDock(newGuide, Dock.Right);
-            head.Children.Add(newGuide);
+            var record = new Button { Content = "Record a guide", Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Top };
+            record.ToolTip = "Record what you do: each click, what you type, shortcuts and apps you open or close become numbered steps with pictures.";
+            record.Click += (s, e) => GuideHost.Record(this);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            buttons.Children.Add(record);
+            buttons.Children.Add(newGuide);
+            DockPanel.SetDock(buttons, Dock.Right);
+            head.Children.Add(buttons);
             var intro = new StackPanel();
             intro.Children.Add(new TextBlock { Text = "Guides", Style = (Style)Application.Current.Resources["Nc.Heading"], FontSize = 20 });
-            intro.Children.Add(new TextBlock { Text = "Step-by-step runbooks and tutorials. Start a guide, then capture as usual: each capture becomes the next numbered step. Export to Word, an interactive checklist page or Markdown, in an engineering or a client-facing version.", Style = (Style)Application.Current.Resources["Nc.Muted"], Margin = new Thickness(0, 4, 16, 0) });
+            intro.Children.Add(new TextBlock { Text = "Step-by-step runbooks and tutorials. Start a guide, then capture as usual: each capture becomes the next numbered step. Or press Record a guide and just do the task: NoCap writes the steps for you. Export to Word, an interactive checklist page or Markdown, in an engineering or a client-facing version.", Style = (Style)Application.Current.Resources["Nc.Muted"], Margin = new Thickness(0, 4, 16, 0) });
             head.Children.Add(intro);
             DockPanel.SetDock(head, Dock.Top);
             root.Children.Add(head);
