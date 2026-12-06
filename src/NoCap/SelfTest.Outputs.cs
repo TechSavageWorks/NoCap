@@ -349,6 +349,21 @@ namespace NoCap
             Check(missing.Count == 0, "Send to has print, email, Word, PowerPoint, OneNote and file actions" + (missing.Count == 0 ? "" : "; missing " + string.Join(", ", missing)));
             Check(EditorExtensions.SendTo.All(a => a.Run != null && !string.IsNullOrEmpty(a.Group)), "every Send to entry has an action and a group");
             Check(expected.Distinct().All(l => labels.Count(x => x == l) == 1), "each destination is registered once");
+            var builtIn = EditorExtensions.SendTo.Where(a => expected.Contains(a.Label) || a.Label == NoCapApp.GuideSendToLabel).ToList();
+            Check(builtIn.All(a => !string.IsNullOrEmpty(NoCap.Library.CaptureFiles.GlyphData(a.Glyph))), "every built-in Send to entry has an icon to fall back on (" + string.Join(", ", builtIn.Where(a => string.IsNullOrEmpty(NoCap.Library.CaptureFiles.GlyphData(a.Glyph))).Select(a => a.Label)) + ")");
+            Check(EditorExtensions.SendTo.Where(a => a.Group == Outputs.GroupOffice).All(a => a.Image != null), "the Office entries ask for the Office app's own icon");
+            string cmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+            Check(string.Equals(Office.ExeFromCommand("\"" + cmd + "\" /Automation"), cmd, StringComparison.OrdinalIgnoreCase) && string.Equals(Office.ExeFromCommand(cmd + " /Automation"), cmd, StringComparison.OrdinalIgnoreCase)
+                && Office.ExeFromCommand("C:\\nowhere\\x.exe /a") == null, "an Office program's file is read from its COM command line, with or without quotes");
+            Check(!Outputs.CoveredByOffice(new OpenWithProgram { Name = "Paint", Path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "mspaint.exe") }), "Open with keeps a program that isn't in the Office section");
+            if (LateCom.IsRegistered(Office.WordProgId))
+            {
+                string word = Office.ExePath(Office.WordProgId);
+                Check(word != null && AppCatalog.Icon(word, 32) != null, "Word's own icon is found for the Office section (" + (word ?? "no path") + ")");
+                Check(Outputs.CoveredByOffice(new OpenWithProgram { Name = "Word", Path = word ?? "WINWORD.EXE" }) && Outputs.CoveredByOffice(new OpenWithProgram { Name = "Microsoft Word", Path = "C:\\x\\other.exe" }),
+                    "Word added under Open with isn't listed a second time");
+            }
+            else Skip("Word isn't installed on this PC to check its icon and the duplicate check with");
 
             bool threw = false;
             foreach (var a in EditorExtensions.SendTo)
