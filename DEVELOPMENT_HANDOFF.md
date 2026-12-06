@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: capture the mouse pointer as a selectable image item and preserve it with capture edit history.
 - v0.1.78: upward scrolling capture from the current view, with a top arrow and manual wheel detection. Windows run 47717884730 passed live upward arrow and wheel checks. Verify the final pixel-order regression with distinct page rows.
 - v0.1.77 (PR #76): autosave edits to image files in the capture folder or Library, persist undo and redo in a companion archive, and sort Recents by the updated file time. The Windows editor test verifies pixels, ordering, reopen, undo, and redo.
 - v0.1.76 (PR #75): the capture widget opens on demand. The tray menu and window use a dedicated icon, and the tray item is between Editor and Library. Windows checks cover tray order and opening the widget.

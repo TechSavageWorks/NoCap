@@ -10,12 +10,13 @@ namespace NoCap.Editor
     {
         public static string PathFor(string imagePath) => imagePath + ".nocap-edit";
 
-        public static bool Supports(string path)
+        public static bool Supports(string path, bool stillGif = false)
         {
             switch (Path.GetExtension(path)?.ToLowerInvariant())
             {
                 case ".png": case ".jpg": case ".jpeg": case ".bmp": case ".tif": case ".tiff": case ".webp":
                     return true;
+                case ".gif": return stillGif || File.Exists(PathFor(path));
                 default:
                     return false;
             }

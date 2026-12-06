@@ -141,6 +141,7 @@ namespace NoCap.Editor
         /// <summary>The neon core: the line colour run almost to white, so it looks white-hot inside its colour.</summary>
         public Color GlowCore => Color.FromArgb(Colour.A, (byte)(Colour.R + (255 - Colour.R) * 0.8), (byte)(Colour.G + (255 - Colour.G) * 0.8), (byte)(Colour.B + (255 - Colour.B) * 0.8));
         /// <summary>Pixels lifted out of the picture with the Select area tool (a stamp carrying its own PNG).</summary>
+        public bool IsCapturedPointer => Kind == Tool.Stamp && StampId == NoCap.Capture.CapturedPointer.StampId && StampData != null;
         public bool IsPiece => Kind == Tool.Stamp && StampId == EditorWindow.PieceId && StampData != null;
 
         /// <summary>Resizes the item to a new box (handles on the selection).</summary>

@@ -122,6 +122,8 @@ The region magnifier switches sides near the edges of the monitor under your poi
 - **Capture bar:** point at the small tab at the top of the screen and the bar opens. Click a capture, or the clock first to wait 3, 5 or 10 seconds. **Recent** shows your latest captures (click one to edit it), and **More** has the other captures, **Dock at**, **Keep it open** and **Hide the capture bar**. Drag it by its dots to another edge or screen. It never takes the focus from the window you're working in, so **Window** captures that window, and it stays out of your captures.
 - **Tray menu:** right-click the NoCap icon for every capture type, Guides, Record a guide, settings and **Exit NoCap**.
 
+With the mouse pointer enabled in capture settings, new screenshots include a selectable **Mouse pointer** item. Use the Select tool to move, resize, or delete it. NoCap keeps the pointer editable when you reopen a saved capture.
+
 <details>
 <summary><b>Scrolling capture in detail</b></summary>
 

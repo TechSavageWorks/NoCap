@@ -379,7 +379,11 @@ namespace NoCap.Capture
             {
                 var fallback = Colors.Black;
                 try { fallback = (Color)ColorConverter.ConvertFromString(_s.EditorColor ?? "#000000"); } catch { }
-                x.Effect = img => Templates.Apply(img, t, fallback, out _);
+                x.Effect = img =>
+                {
+                    var picture = Templates.Apply(img, t, fallback, out var offset);
+                    return (picture, offset);
+                };
             }
             if (!string.IsNullOrEmpty(_s.CaptureWidgetShare))
             {

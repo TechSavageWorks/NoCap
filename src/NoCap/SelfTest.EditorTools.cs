@@ -50,7 +50,55 @@ namespace NoCap
                 EditorTemplates(editor, settings);
             }
             finally { editor.DiscardAndClose(); }
+            EditorPointer(settings, dir);
             EditorArgs(dir);
+        }
+
+        private static void EditorPointer(AppSettings settings, string dir)
+        {
+            var baseImage = Solid(160, 120, Colors.CornflowerBlue);
+            var basePixels = ReadPixels(baseImage);
+            var pointer = new Annotation
+            {
+                Kind = Tool.Stamp, StampId = CapturedPointer.StampId,
+                StampData = PixelArea.Png(Solid(18, 24, Colors.Black)),
+                A = new Point(5, 6), B = new Point(23, 30),
+            };
+            string path = Path.Combine(dir, "editable-pointer.png");
+            var editor = new EditorWindow(baseImage, null, "Pointer test", settings, null, pointer: pointer);
+            try
+            {
+                Check(editor.Items.Count == 1 && editor.Items[0].IsCapturedPointer
+                    && !ReadPixels(editor.RenderFinal()).SequenceEqual(basePixels), "screenshot draws the pointer as its own item");
+                editor.SetSelection(editor.Items);
+                editor.MoveSelection(new Vector(48, 32));
+                Check(editor.Items[0].A == new Point(53, 38) && editor.Items[0].B == new Point(71, 62), "the screenshot pointer moves independently");
+                editor.SaveImage(path);
+                var saved = CaptureEditHistory.Load(path, CaptureEditHistory.Fingerprint(path));
+                Check(saved?.Items.Count == 1 && saved.Items[0].IsCapturedPointer
+                    && ReadPixels(saved.Image).SequenceEqual(basePixels), "the saved capture preserves the pointer and the original screenshot pixels");
+                editor.DeleteSelection();
+                Check(editor.Items.Count == 0 && ReadPixels(editor.RenderFinal()).SequenceEqual(basePixels), "deleting the pointer reveals the unchanged screenshot");
+                editor.Undo();
+                Check(editor.Items.Count == 1 && editor.Items[0].IsCapturedPointer, "undo restores the deleted pointer");
+            }
+            finally { editor.DiscardAndClose(); }
+
+            if (Native.GetCursorPos(out var at))
+            {
+                var area = new System.Drawing.Rectangle(at.X - 64, at.Y - 64, 128, 128);
+                using (var image = new System.Drawing.Bitmap(area.Width, area.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    var cursor = CapturedPointer.Read(true);
+                    if (cursor != null)
+                    {
+                        Check(cursor.InCapture(image, area)?.IsCapturedPointer == true, "the visible Windows cursor becomes a transparent image item");
+                        var elsewhere = new System.Drawing.Rectangle(area.X + 500, area.Y + 500, area.Width, area.Height);
+                        Check(cursor.InCapture(image, elsewhere) == null && CapturedPointer.Read(false) == null, "screenshots exclude the cursor when it is outside the area or disabled");
+                    }
+                    else Skip("the test desktop did not expose a visible Windows cursor");
+                }
+            }
         }
 
         private static int Px(int[] px, int width, int x, int y) => px[y * width + x];

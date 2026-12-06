@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Media;
 using System.Threading.Tasks;
@@ -12,6 +13,8 @@ namespace NoCap
     internal sealed class CaptureResult
     {
         public BitmapSource Image;
+        public BitmapSource EditableImage;
+        public Annotation Pointer;
         public Rectangle Region;
         public string Title;
         public string SavedPath;
@@ -23,7 +26,7 @@ namespace NoCap
     internal sealed class CaptureExtras
     {
         /// <summary>Changes the picture before it's saved, copied or opened (a picture template).</summary>
-        public Func<BitmapSource, BitmapSource> Effect;
+        public Func<BitmapSource, (BitmapSource Image, System.Windows.Point Offset)> Effect;
         /// <summary>Runs last, with the saved capture (a Send to destination).</summary>
         public Action<CaptureResult> Share;
     }
@@ -86,18 +89,21 @@ namespace NoCap
         private CaptureResult Capture(CaptureAction action)
         {
             var s = Effective;
+            var pointer = CapturedPointer.Read(s.IncludeCursor);
+            IList<Rectangle> selected = null;
             Bitmap bmp = null; Rectangle region = Rectangle.Empty; string title = "";
             switch (action)
             {
                 case CaptureAction.Region:
                 {
-                    using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb, s.IncludeCursor))
+                    using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb))
                     using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
                     {
                         if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK || picker.SelectedImage == null) return null;
                         bmp = (Bitmap)picker.SelectedImage.Clone();
                         region = picker.SelectedRegion;
                         title = picker.SelectedTitle;
+                        selected = picker.SelectedRegions;
                     }
                     s.LastRegion = new[] { region.X, region.Y, region.Width, region.Height };
                     break;
@@ -108,25 +114,25 @@ namespace NoCap
                     if (lr == null || lr.Length != 4 || lr[2] < 2 || lr[3] < 2) return Capture(CaptureAction.Region);
                     region = Rectangle.Intersect(new Rectangle(lr[0], lr[1], lr[2], lr[3]), ScreenCapture.VirtualScreen);
                     if (region.Width < 2 || region.Height < 2) return Capture(CaptureAction.Region);
-                    bmp = ScreenCapture.CaptureRect(region, s.IncludeCursor);
+                    bmp = ScreenCapture.CaptureRect(region, false);
                     break;
                 }
                 case CaptureAction.FullScreen:
                     region = s.FullScreenScope == "AllMonitors" ? ScreenCapture.VirtualScreen : ScreenCapture.MonitorUnderCursor();
-                    bmp = ScreenCapture.CaptureRect(region, s.IncludeCursor);
+                    bmp = ScreenCapture.CaptureRect(region, false);
                     title = "Full screen";
                     break;
                 case CaptureAction.ActiveWindow:
                     region = ScreenCapture.ForegroundWindowBounds(out title);
                     if (region.Width < 2 || region.Height < 2) region = ScreenCapture.MonitorUnderCursor();
-                    bmp = ScreenCapture.CaptureRect(region, s.IncludeCursor);
+                    bmp = ScreenCapture.CaptureRect(region, false);
                     break;
             }
             if (bmp == null) return null;
             using (bmp)
             {
                 if (s.PlayCaptureSound) try { SystemSounds.Asterisk.Play(); } catch { }
-                return new CaptureResult { Image = ImageFiles.ToBitmapSource(bmp), Region = region, Title = title };
+                return new CaptureResult { Image = ImageFiles.ToBitmapSource(bmp), Region = region, Title = title, Pointer = pointer?.InCapture(bmp, region, selected) };
             }
         }
 
@@ -136,8 +142,27 @@ namespace NoCap
             var extras = _extras;
             if (extras?.Effect != null)
             {
-                try { r.Image = extras.Effect(r.Image) ?? r.Image; }
+                try
+                {
+                    var effect = extras.Effect(r.Image);
+                    if (effect.Image != null)
+                    {
+                        r.Image = effect.Image;
+                        if (r.Pointer != null)
+                        {
+                            r.Pointer.A += (System.Windows.Vector)effect.Offset;
+                            r.Pointer.B += (System.Windows.Vector)effect.Offset;
+                        }
+                    }
+                }
                 catch (Exception ex) { Log.Warn("Capture effect failed: " + ex.Message); }
+            }
+            if (r.Pointer != null)
+            {
+                r.EditableImage = r.Image;
+                var document = new EditorDocument { Image = r.EditableImage };
+                document.Items.Add(r.Pointer);
+                r.Image = EditorWindow.RenderDocument(document);
             }
             try { if (TakeCapture?.Invoke(r) == true) return; }
             catch (Exception ex) { Log.Warn("Guide capture hook failed: " + ex.Message); }
@@ -147,6 +172,16 @@ namespace NoCap
                 {
                     r.SavedPath = ImageFiles.NextCapturePath(s, DateTime.Now, r.Info);
                     ImageFiles.Write(r.Image, r.SavedPath, s.JpegQuality);
+                    if (r.Pointer != null && CaptureEditHistory.Supports(r.SavedPath, stillGif: true))
+                    {
+                        try
+                        {
+                            ProjectFile.Save(CaptureEditHistory.PathFor(r.SavedPath), r.EditableImage,
+                                new List<Annotation> { r.Pointer }, r.Info, r.Title,
+                                imageHash: CaptureEditHistory.Fingerprint(r.SavedPath));
+                        }
+                        catch (Exception ex) { Log.Warn("Could not save the editable pointer: " + ex.Message); }
+                    }
                     Log.Info("Saved capture " + r.Image.PixelWidth + "x" + r.Image.PixelHeight + " to " + r.SavedPath);
                 }
                 catch (Exception ex)
