@@ -53,6 +53,7 @@ namespace NoCap
         private string _page = "general";
         private ToggleButton _themeToggle;
         private ToggleButton _editorButton;
+        private ToggleButton _libraryButton;
         private UpdateCardView _updateCard;
         private TextBlock _updateInfo;
         private readonly Dictionary<CaptureAction, TextBlock> _hotkeyStatus = new Dictionary<CaptureAction, TextBlock>();
@@ -135,6 +136,20 @@ namespace NoCap
             AutomationProperties.SetName(_editorButton, "Open NoCap Editor");
             DockPanel.SetDock(_editorButton, Dock.Bottom);
 
+            // the library, with its own icon, just under the editor
+            var libraryContent = new StackPanel { Orientation = Orientation.Horizontal };
+            libraryContent.Children.Add(new Image { Source = AppIcons.LibraryIcon, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            libraryContent.Children.Add(new TextBlock { Text = "Open Library", VerticalAlignment = VerticalAlignment.Center });
+            _libraryButton = new ToggleButton
+            {
+                Style = (Style)Application.Current.Resources["Nc.Tool"], Content = libraryContent, HorizontalAlignment = HorizontalAlignment.Left,
+                HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 34, Margin = new Thickness(0, 4, 0, 0),
+                ToolTip = "Open the Library: every capture, with search, tags and favourites",
+            };
+            _libraryButton.Click += (s, e) => { _libraryButton.IsChecked = false; Library.LibraryWindow.ShowFor(_app); };
+            AutomationProperties.SetName(_libraryButton, "Open Library");
+            DockPanel.SetDock(_libraryButton, Dock.Bottom);
+
             AddNav("general", Icons.Gear, "General");
             AddNav("capture", Icons.Camera, "Capture");
             AddNav("output", SendToGlyph, "Send to");
@@ -148,6 +163,7 @@ namespace NoCap
 
             _nav.Children.Add(brand);
             _nav.Children.Add(_themeToggle);
+            _nav.Children.Add(_libraryButton); // docked at the bottom: later children sit higher, so this is under the editor
             _nav.Children.Add(_editorButton);
             _nav.Children.Add(_navItems);
             var navHost = new Border { Child = _nav, Padding = new Thickness(12, 16, 12, 12), BorderThickness = new Thickness(0, 0, 1, 0), Tag = "nav" };
@@ -161,6 +177,9 @@ namespace NoCap
 
         /// <summary>The sidebar's Open NoCap Editor button (test hook).</summary>
         internal ButtonBase EditorButton => _editorButton;
+
+        /// <summary>The sidebar's Open Library button, just under Open NoCap Editor (test hook).</summary>
+        internal ButtonBase LibraryButton => _libraryButton;
 
         private void AddNav(string key, string glyph, string text)
         {
