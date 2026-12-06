@@ -65,8 +65,22 @@ namespace NoCap
                     picker.Compose(new[] { new Drawing.Rectangle(0, 0, W, H) });
                     var outside = new Drawing.Point(50, 700);
                     Check(picker.BackPixel(outside.X, outside.Y).ToArgb() == frozen.GetPixel(outside.X, outside.Y).ToArgb(), "0% dimming leaves the screen as it is");
-                    Check(picker.BackPixel(600, 30).ToArgb() == frozen.GetPixel(600, 30).ToArgb(), "with the crosshair off, no line runs through the pointer");
                     Check(picker.Cursor == System.Windows.Forms.Cursors.Arrow, "the pointer follows the look (arrow)");
+                }
+                using (var sample = new Drawing.Bitmap(40, 40))
+                using (var graphics = Drawing.Graphics.FromImage(sample))
+                using (var hidden = new PickerPaint(bold))
+                using (var shown = new PickerPaint(new PickerLook { Crosshair = true, CrosshairLine = "Solid",
+                    CrosshairColour = "#FF0000", CrosshairWidth = 3, CrosshairOpacity = 100 }))
+                {
+                    var pointer = new Drawing.Point(20, 20);
+                    graphics.Clear(Drawing.Color.White);
+                    hidden.DrawCrosshair(graphics, pointer, sample.Width, sample.Height);
+                    bool blank = sample.GetPixel(20, 5).ToArgb() == Drawing.Color.White.ToArgb() &&
+                        sample.GetPixel(5, 20).ToArgb() == Drawing.Color.White.ToArgb();
+                    shown.DrawCrosshair(graphics, pointer, sample.Width, sample.Height);
+                    Check(blank && sample.GetPixel(20, 5).G < 100 && sample.GetPixel(5, 20).G < 100,
+                        "both crosshair lines are absent when off and visible when on");
                 }
                 var dim = new PickerLook { DimColour = "#FF0000", DimOpacity = 90 };
                 using (var picker = new RegionSelector(frozen, new Drawing.Rectangle(0, 0, W, H), showMagnifier: false, look: dim) { UseAutomation = false })
