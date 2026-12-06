@@ -304,12 +304,23 @@ namespace NoCap
         /// <summary>True (and a failed check naming the window) when another window covers the point the drag starts from.</summary>
         private static bool DragCovered(Point at, Window owner, string what)
         {
-            var hit = WindowFromPoint(new DoPoint { X = (int)at.X, Y = (int)at.Y });
-            var root = GetAncestor(hit, 2); // GA_ROOT
             var mine = new WindowInteropHelper(owner).Handle;
-            if (root == mine) return false;
-            var cls = new StringBuilder(256); GetClassName(root, cls, 256);
-            var title = new StringBuilder(256); GetWindowText(root, title, 256);
+            IntPtr root = IntPtr.Zero;
+            StringBuilder cls = null, title = null;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                var hit = WindowFromPoint(new DoPoint { X = (int)at.X, Y = (int)at.Y });
+                root = GetAncestor(hit, 2); // GA_ROOT
+                if (root == mine) return false;
+                cls = new StringBuilder(256); GetClassName(root, cls, 256);
+                title = new StringBuilder(256); GetWindowText(root, title, 256);
+                // The build machine's PrtScn can open Windows' Screen Snipping at any moment; close it and look again
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || Process.GetProcessesByName("ScreenClippingHost").Length == 0) break;
+                foreach (var p in Process.GetProcessesByName("ScreenClippingHost")) { try { p.Kill(); p.WaitForExit(2000); Line("  info closed Windows' Screen Snipping, which covered " + what); } catch (Exception) { } }
+                var sw = Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 600) { Pump(); Thread.Sleep(20); }
+                owner.Activate(); Pump();
+            }
             Fail(what + " is covered by another window (" + cls + " \"" + title + "\"), so a real drag can't start there");
             return true;
         }

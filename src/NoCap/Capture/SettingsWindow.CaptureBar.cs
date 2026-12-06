@@ -23,7 +23,7 @@ namespace NoCap
                 _app.SaveSettingsSoon();
                 _app.ApplyCaptureBar();
             };
-            var edgeRow = Row("Where it sits", "You can also drag it by its dots to any edge of any screen.", edge);
+            var edgeRow = Row("Where the bar sits", "You can also drag it by its dots to any edge of any screen.", edge);
 
             var delay = new ComboBox { MinWidth = 180 };
             foreach (var d in CaptureBarWindow.DelayChoices) delay.Items.Add(new ComboBoxItem { Content = d == 0 ? "No delay" : d + " seconds", Tag = d });
@@ -36,15 +36,31 @@ namespace NoCap
                 _app.SaveSettingsSoon();
                 _app.ApplyCaptureBar();
             };
-            var delayRow = Row("Delay before a capture", "Captures started from the bar wait this long. The bar's clock button changes it too.", delay);
+            var delayRow = Row("Bar delay", "Captures started from the bar wait this long. The bar's clock button changes it too.", delay);
 
-            var keep = Check("Keep it open", "Off: it folds into a small tab until the pointer comes near.", S.CaptureBarKeepOpen, v => { S.CaptureBarKeepOpen = v; _app.ApplyCaptureBar(); });
+            var keep = Check("Keep the bar open", "Off: it folds into a small tab until the pointer comes near.", S.CaptureBarKeepOpen, v => { S.CaptureBarKeepOpen = v; _app.ApplyCaptureBar(); });
             void Enable(bool on) { edgeRow.IsEnabled = delayRow.IsEnabled = keep.IsEnabled = on; }
-            var show = Check("Show the capture bar", "A small bar at the edge of the screen with every kind of capture, recording, a delay, your recent captures, the editor and the library.",
-                S.CaptureBar, v => { _app.SetCaptureBar(v); Enable(v); });
-            show.Tag = "capture-bar";
+
+            // which of the two: the bar at the screen edge, the capture widget window, both, or neither
+            var show = new ComboBox { MinWidth = 200, Tag = "capture-launchers" };
+            foreach (var (tag, text) in new[] { ("Both", "Both"), ("Bar", "The capture bar"), ("Widget", "The capture widget"), ("None", "Neither") })
+                show.Items.Add(new ComboBoxItem { Content = text, Tag = tag });
+            string now = S.CaptureBar && S.CaptureWidget ? "Both" : S.CaptureBar ? "Bar" : S.CaptureWidget ? "Widget" : "None";
+            show.SelectedItem = show.Items.OfType<ComboBoxItem>().First(i => (string)i.Tag == now);
+            AutomationProperties.SetName(show, "Show the capture bar or the capture widget");
+            show.SelectionChanged += (s, e) =>
+            {
+                if (!(show.SelectedItem is ComboBoxItem i)) return;
+                string v = (string)i.Tag;
+                _app.SetCaptureBar(v == "Both" || v == "Bar");
+                _app.SetCaptureWidget(v == "Both" || v == "Widget");
+                Enable(S.CaptureBar);
+            };
+            var openWidget = new Button { Content = "Open the capture widget", Style = (Style)Application.Current.Resources["Nc.Link"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 4) };
+            openWidget.Click += (s, e) => _app.ShowCaptureWidget(activate: true);
+            var showRow = Row("Show", "The bar is a small tab at the edge of the screen that opens into capture buttons. The widget is a small window to set up a capture (picture, video or all-in-one, effect, share, delay) with one big Capture button; it opens when NoCap starts.", show);
             Enable(S.CaptureBar);
-            return Card("Capture bar", show, edgeRow, delayRow, keep);
+            return Card("Capture bar and capture widget", showRow, openWidget, edgeRow, delayRow, keep);
         }
     }
 }
