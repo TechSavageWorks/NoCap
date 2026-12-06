@@ -462,6 +462,25 @@ namespace NoCap
             Check(editor.Items.Count == 2, "redo in the second tab");
             Check(editor.CloseTab(1, ask: false) && editor.Tabs.Count == 1 && editor.ActiveTab == 0, "closing a tab returns to the other");
 
+            editor.AddTab(Solid(40, 30, Colors.White), null, "Left tab", null);
+            editor.AddTab(Solid(40, 30, Colors.White), null, "Target tab", null);
+            var target = editor.Tabs[editor.ActiveTab];
+            editor.AddTab(Solid(40, 30, Colors.White), null, "Right tab", null);
+            var tabMenu = editor.BuildTabMenu(target);
+            Check(NcMenu.Ids(tabMenu).SequenceEqual(new[] { "closetab", "closeother", "closeall", "closeleft", "closeright" }),
+                "the editor tab menu offers single, group, and directional close actions");
+            Check(!MenusEnabled(editor.BuildTabMenu(editor.Tabs[0]), "closeleft") &&
+                  !MenusEnabled(editor.BuildTabMenu(editor.Tabs[editor.Tabs.Count - 1]), "closeright"),
+                "the editor tab menu disables directions without tabs");
+            var right = NcMenu.Find(tabMenu, "closeright");
+            right.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, right));
+            Check(editor.Tabs.Count == 3 && ReferenceEquals(editor.Tabs[editor.ActiveTab], target),
+                "closing tabs to the right keeps the clicked tab and selects it when the active tab closes");
+            var single = NcMenu.Find(editor.BuildTabMenu(target), "closetab");
+            single.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, single));
+            Check(editor.Tabs.Count == 2 && !editor.Tabs.Contains(target), "Close tab closes the menu's target");
+            editor.CloseTab(1, ask: false);
+
             editor.Show(); Pump();
             bool wasTabs = settings.EditorOpenInTabs;
             try
