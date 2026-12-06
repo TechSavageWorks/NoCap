@@ -488,6 +488,39 @@ namespace NoCap
             var grab = EditorExtensions.GrabText(image);
             Wait(grab, 30000);
             Check(grab.Result.Contains("192.0.2.10"), "editor Grab text returns the text");
+
+            var sampleVisual = new DrawingVisual();
+            using (var dc = sampleVisual.RenderOpen())
+            {
+                dc.DrawImage(RenderText("Inside", 600, 120, 36), new Rect(0, 0, 600, 120));
+                dc.DrawImage(RenderText("Outside", 600, 120, 36), new Rect(0, 120, 600, 120));
+            }
+            var sample = new RenderTargetBitmap(600, 240, 96, 96, PixelFormats.Pbgra32);
+            sample.Render(sampleVisual);
+            sample.Freeze();
+            var editor = new EditorWindow(sample, null, "Area OCR", new AppSettings(), null)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false,
+            };
+            try
+            {
+                editor.Show();
+                Pump();
+                var area = editor.TestDragArea(ShapeKind.Rectangle, new Point(0, 0), new Point(550, 120));
+                Check(area != null, "dragging over one OCR sample line marks an area");
+                Save(editor.AreaPicture(), Path.Combine(WorkDir("library"), "ocr-selected-area.png"));
+                var before = ReadPixels(editor.RenderFinal());
+                var selected = editor.GrabCurrentTextAsync(false);
+                Wait(selected, 30000);
+                var text = selected.Result?.Trim();
+                Check(string.Equals(text, "INSIDE", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Clipboard.GetText().Trim(), text, StringComparison.Ordinal),
+                    "Windows OCR copies the selected line only (" + text + ")");
+                Check(before.SequenceEqual(ReadPixels(editor.RenderFinal())) && ReferenceEquals(area, editor.Area),
+                    "copying OCR text leaves the picture and marked area intact");
+            }
+            finally { editor.Close(); }
+
         }
 
         private static BitmapSource RenderText(string text, int width, int height, double size)

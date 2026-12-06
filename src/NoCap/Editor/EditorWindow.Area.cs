@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -184,6 +185,9 @@ namespace NoCap.Editor
         /// <summary>The area as it looks (markup included), cut to its bounds; outside an ellipse or outline is see-through.</summary>
         internal BitmapSource AreaPicture() => HasArea ? PixelArea.Piece(RenderFinal(), _area) : null;
 
+        /// <summary>Read the marked shape only; a missing area never falls back to the whole image here.</summary>
+        internal Task<string> GrabAreaTextAsync(bool confirm = true) => ReadTextAsync(AreaPicture, confirm);
+
         /// <summary>Copies the area as it looks. Ctrl+V in NoCap pastes it back as a piece; other apps get the picture.</summary>
         public void CopyArea()
         {
@@ -330,6 +334,8 @@ namespace NoCap.Editor
                 act.Children.Add(b);
             }
             Add("Copy", Icons.Copy, "Copy the selected area (Ctrl+C)", CopyArea);
+            if (EditorExtensions.GrabText != null)
+                Add("Grab text", EditorIcons.GrabText, "Grab text from the selected area", async () => await GrabAreaTextAsync());
             Add("Cut", null, "Cut the selected area (Ctrl+X)", CutArea);
             Add("Clear", EditorIcons.Delete, "Clear the selected area (Del)", EraseArea);
             Add("Duplicate", EditorIcons.Duplicate, "Duplicate the selected area as a movable piece (Ctrl+D)", () => DuplicateArea());
@@ -343,6 +349,8 @@ namespace NoCap.Editor
         {
             var m = NcMenu.Create("Area menu");
             NcMenu.Item(m, "areacopy", "_Copy", CopyArea, "Ctrl+C", Icons.Copy);
+            if (EditorExtensions.GrabText != null)
+                NcMenu.Item(m, "areagrabtext", "Grab _text from selection", async () => await GrabAreaTextAsync(), null, EditorIcons.GrabText, HasArea);
             NcMenu.Item(m, "areacut", "Cu_t", CutArea, "Ctrl+X");
             NcMenu.Item(m, "areaclear", "C_lear", EraseArea, "Del", EditorIcons.Delete);
             NcMenu.Item(m, "areaduplicate", "D_uplicate as a piece", () => DuplicateArea(), "Ctrl+D", EditorIcons.Duplicate);
