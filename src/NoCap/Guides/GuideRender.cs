@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -74,27 +75,43 @@ namespace NoCap.Guides
         {
             int w = image.PixelWidth, h = image.PixelHeight;
             BitmapSource pixels = null;
+            BitmapSource Pixels() => pixels = pixels ?? (image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0));
+            var covers = new List<(Rect Area, Color Fill)>();
+            var effects = new List<(Rect Area, bool Pixelate)>();
             foreach (var b in step.Hidden)
             {
                 if (b.Width <= 0 || b.Height <= 0) continue;
                 var r = Rect.Intersect(new Rect(new Point(Math.Floor(b.X), Math.Floor(b.Y)),
                     new Point(Math.Ceiling(b.X + b.Width), Math.Ceiling(b.Y + b.Height))), new Rect(0, 0, w, h));
                 if (r.IsEmpty || r.Width <= 0 || r.Height <= 0) continue;
-                Color fill;
-                if (b.Fill == GuideBox.Blur || b.Fill == GuideBox.Pixelate)
-                {
-                    pixels = pixels ?? (image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0));
-                    dc.DrawImage(Obscure(pixels, r, b.Fill == GuideBox.Pixelate), r);
-                    continue;
-                }
-                if (b.Fill == GuideBox.Surrounding)
-                {
-                    pixels = pixels ?? (image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0));
-                    fill = Surrounding(pixels, r, step);
-                }
-                else fill = Opaque(b.Fill, Block);
-                dc.DrawRectangle(new SolidColorBrush(fill), null, r);
+                if (b.Fill == GuideBox.Blur || b.Fill == GuideBox.Pixelate) effects.Add((r, b.Fill == GuideBox.Pixelate));
+                else covers.Add((r, b.Fill == GuideBox.Surrounding ? Surrounding(Pixels(), r, step) : Opaque(b.Fill, Block)));
             }
+            if (effects.Count > 0)
+            {
+                // Blur and pixelate read a copy that already has the solid covers painted in, and each one reads what the
+                // earlier ones left, so an overlapping effect can never bring back pixels another cover hid.
+                int stride = w * 4;
+                var all = new byte[stride * h];
+                Pixels().CopyPixels(all, stride, 0);
+                foreach (var c in covers) Paint(all, w, c.Area, c.Fill);
+                foreach (var e in effects) Obscure(all, w, e.Area, e.Pixelate);
+                var done = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, all, stride);
+                done.Freeze();
+                foreach (var e in effects)
+                    dc.DrawImage(new CroppedBitmap(done, new Int32Rect((int)e.Area.X, (int)e.Area.Y, (int)e.Area.Width, (int)e.Area.Height)), e.Area);
+            }
+            foreach (var c in covers) dc.DrawRectangle(new SolidColorBrush(c.Fill), null, c.Area);
+        }
+
+        private static void Paint(byte[] all, int width, Rect r, Color fill)
+        {
+            for (int y = (int)r.Y; y < (int)(r.Y + r.Height); y++)
+                for (int x = (int)r.X; x < (int)(r.X + r.Width); x++)
+                {
+                    int at = (y * width + x) * 4;
+                    all[at] = fill.B; all[at + 1] = fill.G; all[at + 2] = fill.R; all[at + 3] = 255;
+                }
         }
 
         public static void DrawMarkers(DrawingContext dc, GuideStep step, int number, int w, int h)
@@ -145,11 +162,12 @@ namespace NoCap.Guides
         }
 
         /// <summary>The covered part, blurred or in big blocks, always opaque, so text under it can't be read back.</summary>
-        internal static BitmapSource Obscure(BitmapSource image, Rect r, bool pixelate)
+        /// <summary>Blurs or pixelates one area of a whole BGRA picture in place, always opaque, so text under it can't be read back.</summary>
+        internal static void Obscure(byte[] all, int width, Rect r, bool pixelate)
         {
             int x = (int)r.X, y = (int)r.Y, w = (int)r.Width, h = (int)r.Height, stride = w * 4;
             var bytes = new byte[stride * h];
-            image.CopyPixels(new Int32Rect(x, y, w, h), bytes, stride, 0);
+            for (int row = 0; row < h; row++) Buffer.BlockCopy(all, ((y + row) * width + x) * 4, bytes, row * stride, stride);
             if (pixelate)
             {
                 int block = Math.Max(8, Math.Min(40, Math.Min(w, h) / 2));
@@ -173,9 +191,7 @@ namespace NoCap.Guides
                 for (int pass = 0; pass < 3; pass++) { BoxBlur(bytes, w, h, radius, true); BoxBlur(bytes, w, h, radius, false); }
             }
             for (int i = 3; i < bytes.Length; i += 4) bytes[i] = 255;
-            var result = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, bytes, stride);
-            result.Freeze();
-            return result;
+            for (int row = 0; row < h; row++) Buffer.BlockCopy(bytes, row * stride, all, ((y + row) * width + x) * 4, stride);
         }
 
         // One running-sum box blur along rows or columns; the window is clamped at the area's edges.

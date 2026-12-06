@@ -204,6 +204,15 @@ namespace NoCap
                 Check(inside.All(p => (p >> 24 & 0xFF) == 0xFF) && spread < 90 && o[0] == striped[0] && o[39 * width + 40] == background && o[70 * width + 40] == background,
                     mode + " hides text-like stripes inside the area only (brightness spread " + spread + " of 255)");
             }
+            // A blur over a solid cover must not bring back the red block the cover hides.
+            step.Hidden.Clear();
+            var solid = g.NewHiddenArea(new Rect(0, 0, 36, 26)); solid.Fill = "#112233";
+            var over = g.NewHiddenArea(new Rect(0, 0, 60, 40)); over.Fill = GuideBox.Blur;
+            step.Hidden.Add(solid); step.Hidden.Add(over);
+            var layered = ReadPixels(GuideRender.Render(source, step, 1));
+            bool leaked = false;
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 60; x++) { int p = layered[y * width + x]; leaked |= (p >> 16 & 0xFF) > (p >> 8 & 0xFF); }
+            Check(!leaked && layered[0] == unchecked((int)0xFF112233), "a blur overlapping a solid cover never shows what the cover hides");
             step.Hidden.Clear();
             step.Hidden.Add(g.NewHiddenArea(new Rect(0, 0, width, height)));
             Check(ReadPixels(GuideRender.Render(source, step, 1)).All(p => p == unchecked((int)0xFF192334)), "covering the entire picture uses an opaque fallback");
