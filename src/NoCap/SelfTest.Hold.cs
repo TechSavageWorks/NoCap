@@ -49,6 +49,20 @@ namespace NoCap
             HoldKeyHook();
         }
 
+        /// <summary>
+        /// On the CI runner a real PrtScn (this file's hold check) opens Windows' Screen Snipping over everything, which
+        /// then covers the windows later sections click and drag on. Closes it there; does nothing on a person's desktop.
+        /// </summary>
+        private static void CloseScreenSnipping()
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("ScreenClippingHost"))
+            {
+                try { p.Kill(); p.WaitForExit(2000); Line("  info closed Windows' Screen Snipping, which the build machine's PrtScn opened"); }
+                catch (Exception ex) { Line("  info Screen Snipping not closed: " + ex.Message); }
+            }
+        }
+
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
         // v0.1.8: a real held PrtScn is seen. Windows never reports PrtScn as down to GetAsyncKeyState, so holding it always looked like a tap.
@@ -92,7 +106,13 @@ namespace NoCap
                     Check(released && hook.LastPressMs >= 150, "and its release ends the hold (" + hook.LastPressMs + " ms)");
                 }
             }
-            finally { hook.Dispose(); }
+            finally
+            {
+                hook.Dispose();
+                // Screen Snipping starts a moment after the PrtScn; give it time to appear, then close it
+                Thread.Sleep(700);
+                CloseScreenSnipping();
+            }
         }
     }
 }

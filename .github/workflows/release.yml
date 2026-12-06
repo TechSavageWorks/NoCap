@@ -198,10 +198,31 @@ jobs:
             const tag = process.env.TAG;
             const notesFile = `docs/releases/${tag}.md`;
             const hasNotes = fs.existsSync(notesFile);
+            let body;
+            if (hasNotes) {
+              // Versions merged to main but never published (e.g. 0.1.61 and 0.1.62 went out inside 0.1.63) would
+              // otherwise never be announced: fold their notes in, newest first.
+              const num = v => v.replace(/^v/, '').split('.').map(Number);
+              const cmp = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+              const { data: published } = await github.rest.repos.listReleases({ ...context.repo, per_page: 100 });
+              const last = published.filter(r => !r.draft && /^v\d+\.\d+\.\d+$/.test(r.tag_name)).map(r => r.tag_name).sort(cmp).pop();
+              const skipped = fs.readdirSync('docs/releases').map(f => f.replace(/\.md$/, ''))
+                .filter(v => /^v\d+\.\d+\.\d+$/.test(v) && cmp(v, tag) < 0 && (!last || cmp(v, last) > 0))
+                .filter(v => !published.some(r => r.tag_name === v)).sort(cmp).reverse();
+              const footer = 'Download `NoCap-Setup.exe` to install for your account, or `NoCap.exe` for the portable edition. Both are code-signed. Earlier versions offer this update in Settings > App updates.';
+              const strip = t => t.replace(/\s*Download `NoCap-Setup\.exe`[^\n]*\s*$/, '').trim();
+              body = strip(fs.readFileSync(notesFile, 'utf8'));
+              if (skipped.length) {
+                core.info(`also announcing unpublished ${skipped.join(', ')}`);
+                body += `\n\nAlso in this release (from ${skipped.map(v => v.slice(1)).join(', ')}, not published on their own):\n\n` +
+                  skipped.map(v => strip(fs.readFileSync(`docs/releases/${v}.md`, 'utf8'))).join('\n\n');
+              }
+              body += `\n\n${footer}\n`;
+            }
             // a draft first, so a failed upload never leaves a public release with missing files
             const { data: rel } = await github.rest.repos.createRelease({
               ...context.repo, tag_name: tag, target_commitish: context.sha, name: `NoCap ${tag}`, draft: true,
-              body: hasNotes ? fs.readFileSync(notesFile, 'utf8') : undefined, generate_release_notes: !hasNotes,
+              body, generate_release_notes: !hasNotes,
             });
             for (const name of ['NoCap.exe', 'NoCap-Setup.exe', 'SHA256SUMS']) {
               const data = fs.readFileSync(`dist/${name}`);
