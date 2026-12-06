@@ -143,7 +143,8 @@ namespace NoCap
         [DataMember(Order = 176)] public NoCap.Editor.EffectSettings EditorEffects { get; set; } // last Border, Drop shadow and Torn edges choices (null: defaults)
         [DataMember(Order = 180)] public List<NoCap.Editor.PictureTemplate> EditorPictureTemplates { get; set; } // the user's own picture templates (shipped ones aren't stored)
         [DataMember(Order = 181)] public List<NoCap.Editor.StyleSet> EditorStyleSets { get; set; }             // the user's own tool style sets
-        [DataMember(Order = 182)] public NoCap.Editor.ToolPreset EditorStampLook { get; set; }                  // the stamp tool's border (null: none)
+        [DataMember(Order = 182)] public NoCap.Editor.ToolPreset EditorStampLook { get; set; }
+        [DataMember(Order = 197)] public bool EditorSelectNewItems { get; set; } // select each item right after it is drawn (on by default)                  // the stamp tool's border (null: none)
         // ---- output (200-249) ----
         /// <summary>PDF page: "image" (the capture's size at 96 dpi), "a4" or "letter" (fitted and centred).</summary>
         [DataMember(Order = 200)] public string PdfPageSize { get; set; }
@@ -226,6 +227,7 @@ namespace NoCap
             EditorRedactStyle = "Pixelate";
             EditorEffectOutlines = false;
             EditorAutoCopy = true;
+            EditorSelectNewItems = true;
             RemoteShortcutsFirst = true;
             FileNamePattern = ImageFiles.DefaultNamePattern;
             DimOutsideCaptureArea = true;
