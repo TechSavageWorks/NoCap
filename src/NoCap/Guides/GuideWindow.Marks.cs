@@ -91,14 +91,17 @@ namespace NoCap.Guides
             string fill = target == null ? Guide.HideFill ?? GuideBox.Surrounding : target.Fill;
             var dialog = new OptionsDialog(this, "Hide fill", "Apply",
                 target == null ? "Choose how new hidden areas are filled in this guide." : "Choose the fill for the selected hidden area.");
-            var mode = dialog.AddChoice("Fill", new[] { "Surrounding background", "Solid colour" }, fill == GuideBox.Surrounding ? 0 : 1);
-            var colour = dialog.AddColour("Solid colour", GuideRender.Opaque(fill == GuideBox.Surrounding ? null : fill, GuideRender.Block),
+            var modes = new[] { GuideBox.Surrounding, null, GuideBox.Blur, GuideBox.Pixelate };
+            int current = Array.IndexOf(modes, fill);
+            if (current < 0) current = 1;
+            var mode = dialog.AddChoice("Fill", new[] { "Surrounding background", "Solid colour", "Blur", "Pixelate" }, current);
+            var colour = dialog.AddColour("Solid colour", GuideRender.Opaque(current == 1 ? fill : null, GuideRender.Block),
                 _settings.EditorSavedColours, _saveSettings);
             colour.IsEnabled = mode.SelectedIndex == 1;
             mode.SelectionChanged += (s, e) => colour.IsEnabled = mode.SelectedIndex == 1;
             var useDefault = target == null ? null : dialog.AddCheck("Also use for new hidden areas in this guide", false);
             if (dialog.ShowDialog() != true) return;
-            string value = mode.SelectedIndex == 0 ? GuideBox.Surrounding : ImageOps.Hex(colour.Colour);
+            string value = mode.SelectedIndex == 1 ? ImageOps.Hex(colour.Colour) : modes[Math.Max(0, mode.SelectedIndex)];
             if (target != null) target.Fill = value;
             if (target == null || useDefault.IsChecked == true) Guide.HideFill = value;
             RefreshMarks(); Changed();

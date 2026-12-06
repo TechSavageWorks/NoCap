@@ -88,5 +88,91 @@ namespace NoCap
             Check(!GuideExport.Html(g, GuideVariant.Engineering, steps).Contains("class=\"brand\"") &&
                 GuideJson.Read<Guide>("{\"Title\":\"Older guide\"}").Branding == null, "existing unbranded guides keep the original layout");
         }
+
+        /// <summary>Default branding for new guides, the font, the header strip and Markdown branding.</summary>
+        private static void TestGuideBrandingDefaults(AppSettings settings, string work)
+        {
+            var store = new GuideStore(Path.Combine(work, "BrandDefaults", "Guides"), Path.Combine(work, "BrandDefaults", "GuideTemplates"));
+            Check(GuideBranding.LoadDefault(store) == null && store.Create("No default yet").Branding == null, "without a default branding, new guides are unbranded");
+            var brand = SampleGuideBrand();
+            brand.Font = "Georgia";
+            GuideBranding.SaveDefault(store, brand);
+            Check(File.Exists(GuideBranding.DefaultPath(store)) && !GuideBranding.DefaultPath(store).StartsWith(store.GuidesRoot, StringComparison.OrdinalIgnoreCase),
+                "the default branding is kept beside the guides folder, not inside it");
+            var made = store.Create("Branded by default");
+            var reopened = GuideStore.Load(store.FolderFor(made));
+            Check(reopened.Branding != null && reopened.Branding.Company == brand.Company && reopened.Branding.Font == "Georgia" && reopened.Branding.ReadLogo() != null,
+                "a new guide gets the default branding, logo and font, and keeps it after a save");
+            var fromTemplate = store.Copy(GuideStarterTemplates.Find("builtin-bug"), asTemplate: false, keepImages: false, title: "From a template");
+            var asTemplate = store.Copy(made, asTemplate: true, keepImages: false, title: "Template copy");
+            var own = new GuideBranding { Company = "Other team" };
+            made.Branding = own; store.Save(made);
+            var copyOfOwn = store.Copy(made, asTemplate: false, keepImages: false, title: "Copy keeps its own");
+            Check(fromTemplate.Branding?.Company == brand.Company && asTemplate.Branding?.Company == brand.Company && copyOfOwn.Branding?.Company == "Other team",
+                "a guide from an unbranded template gets the default; a guide's own branding is never replaced");
+
+            var g = new Guide { Title = "Font check", Branding = brand };
+            g.Steps.Add(new GuideStep { Title = "Open the panel", Text = "Use the side menu." });
+            var steps = GuideExport.Prepare(g, null, GuideVariant.Engineering);
+            Check(GuideExport.Html(g, GuideVariant.Engineering, steps).Contains("body{font-family:\"Georgia\""), "HTML uses the branding's font");
+            using (var ms = new MemoryStream())
+            {
+                GuideExport.WriteDocx(g, GuideVariant.Engineering, steps, ms);
+                ms.Position = 0;
+                using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+                using (var r = new StreamReader(zip.GetEntry("word/styles.xml").Open()))
+                {
+                    string styles = r.ReadToEnd();
+                    Check(styles.Contains("w:ascii=\"Georgia\"") && !styles.Contains("w:ascii=\"Calibri\"") && styles.Contains("Consolas"), "Word body text uses the branding's font, commands stay Consolas");
+                }
+            }
+            g.Branding = new GuideBranding { Company = "Field & Lab", Font = "x\";}</style><script>" };
+            string evil = GuideExport.Html(g, GuideVariant.Engineering, steps);
+            int styleEnd = evil.IndexOf("</style>", StringComparison.Ordinal);
+            Check(styleEnd >= 0 && evil.IndexOf("</style>", styleEnd + 1, StringComparison.Ordinal) < 0 &&
+                evil.IndexOf("<script>", StringComparison.Ordinal) > styleEnd &&
+                evil.IndexOf("<script>", StringComparison.Ordinal) == evil.LastIndexOf("<script>", StringComparison.Ordinal),
+                "a stray font name can\x27t break out of the HTML style block");
+            g.Branding = brand;
+
+            string md = Path.Combine(work, "BrandDefaults", "Branded guide.md");
+            string folder = GuideExport.WriteMarkdown(g, GuideVariant.Engineering, steps, md);
+            string text = File.ReadAllText(md);
+            Check(File.Exists(Path.Combine(folder, "brand.png")) && text.StartsWith("![Field & Lab logo](Branded-guide-images/brand.png)") &&
+                text.Contains("**Field & Lab**  \nService procedures") && text.TrimEnd().EndsWith("_Field & Lab | Internal copy_"),
+                "Markdown puts the logo, company and header above the title and the footer at the end");
+            g.Branding = null;
+            Check(!GuideExport.Markdown(g, GuideVariant.Engineering, steps, "x").Contains("brand.png") && GuideExport.Markdown(g, GuideVariant.Engineering, steps, "x").StartsWith("# Font check"),
+                "unbranded Markdown is unchanged");
+
+            var w = new GuideWindow(reopened, store, settings, null) { Width = 1000, Height = 700, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false };
+            try
+            {
+                w.Show(); Pump();
+                Check(w.BrandStripText == "Field & Lab +logo", "the guide window shows the guide's logo and company beside its title");
+                var dlg = w.ShowBrandingDialogForTest();
+                try
+                {
+                    Pump(); Pump();
+                    var shot = Render(dlg);
+                    var boxes = FindAll<System.Windows.Controls.ComboBox>(dlg);
+                    var ticks = FindAll<System.Windows.Controls.CheckBox>(dlg);
+                    Check(boxes.Any(c => (c.SelectedItem as string) == "Georgia") && ticks.Any(c => c.IsChecked == true && (c.Content as string) == "Use for every new guide") && shot.PixelHeight > 300,
+                        "the branding dialog shows the font and that this guide's branding is the default");
+                    string images = Path.Combine(_dir, "images");
+                    Directory.CreateDirectory(images);
+                    Save(shot, Path.Combine(images, "guide-branding.png"));
+                }
+                finally { dlg.Close(); Pump(); }
+            }
+            finally { w.Close(); Pump(); }
+            var plain = store.Create("Plain");
+            GuideBranding.SaveDefault(store, null);
+            Check(GuideBranding.LoadDefault(store) == null && store.Create("After clearing").Branding == null, "clearing the default stops branding new guides");
+            plain.Branding = null; store.Save(plain);
+            var w2 = new GuideWindow(plain, store, settings, null) { Width = 1000, Height = 700, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false };
+            try { w2.Show(); Pump(); Check(w2.BrandStripText == "", "an unbranded guide shows no brand strip"); }
+            finally { w2.Close(); Pump(); }
+        }
     }
 }
