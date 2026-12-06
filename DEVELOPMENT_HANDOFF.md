@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: make the capture widget open on demand, give it its own icon, and place it between Editor and Library in the tray.
 - v0.1.75 (PR #74): editor tab menu offers Close tab, Close other tabs, Close all tabs, and directional closing. Group actions use the existing unsaved changes prompts. Windows editor self-test exercises the menu and closing behavior.
 - PR #69: test the editor’s selected-area OCR on Windows. Run 47708170086 passed the build and all but the real OCR sample. Use two individually rendered lines at known pixel coordinates to test the exact crop.
 - In flight: make selected images obvious in Recents and Library in light and dark themes. Preserve tile geometry, favourite buttons, and selection gestures. Verify the selected appearance and state transitions in the Windows editor self-test.
