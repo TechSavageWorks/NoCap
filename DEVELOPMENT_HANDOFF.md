@@ -36,6 +36,8 @@
 - Repository: https://github.com/TechSavage1989/NoCap (public). Update feed: this repo's GitHub Releases.
 - Spec and feature matrix: the "Screenshot app spec and build plan" Claude Doc in the owner's no-cap channel.
 
+- v0.1.65 finishes guide branding (James: logos and branding on guides). `GuideBranding.Font` (Order 7; Word replaces Calibri in docDefaults, HTML sets `body{font-family}` with quotes and style breakers stripped; PDF stays Helvetica). Default branding: `GuideBranding.LoadDefault/SaveDefault(store)` in `GuideBranding.json` beside the Guides folder; `GuideStore.Create` uses it, and `Copy` uses it for an unbranded non-template copy. Dialog: Font, Use for every new guide, Use my default. Header brand strip (`GuideWindow.Branding.cs` `ShowBrand`, click edits). Markdown: `brand.png` in the images folder, company and header above the title, footer at the end. Self-test `TestGuideBrandingDefaults` in the Guide builder section.
+
 ## Built so far
 Everything planned for phase 1 (the owner moved all of phase 2 in on Dec 5 2026). Each area is a folder plus a `NoCapApp.<Area>.cs` partial and a `SelfTest.<Area>.cs` partial; areas plug in through `NoCapApp.ActionHandlers`, `EditorExtensions` and `CapturePipeline.Captured`.
 
