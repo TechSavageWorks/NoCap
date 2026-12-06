@@ -12,6 +12,9 @@ namespace NoCap
 
         public void StopRecording() => _recording?.Stop();
 
+        /// <summary>Records a video or GIF of an area already chosen (capture widget, All-in-one).</summary>
+        public void RecordArea(RecordingKind kind, System.Drawing.Rectangle area) => _recording?.Start(kind, area);
+
         partial void InitRecording()
         {
             _recording = new RecordingController(this);

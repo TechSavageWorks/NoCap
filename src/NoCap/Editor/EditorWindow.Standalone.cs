@@ -21,6 +21,8 @@ namespace NoCap.Editor
         public static Action<CaptureAction> StartCapture { get; set; }
         /// <summary>Opens (or brings forward) the Library window (set by NoCapApp; the toolbar's Library button).</summary>
         public static Action OpenLibrary { get; set; }
+        /// <summary>Opens the capture widget (set by NoCapApp; the Capture menu's last item).</summary>
+        public static Action OpenCaptureWidget { get; set; }
         /// <summary>True while a capture is being taken (set by NoCapApp).</summary>
         public static Func<bool> CaptureBusy { get; set; }
 
@@ -130,6 +132,7 @@ namespace NoCap.Editor
             m.Item("Scrolling capture", () => CaptureFromHere(CaptureAction.Scrolling));
             var other = NoCap.Capture.CaptureModesTray.OtherScrollAction(_settings);
             m.Item(HotkeyManager.Describe(other), () => CaptureFromHere(other));
+            if (OpenCaptureWidget != null) { m.Separator(); m.Item("Capture widget...", () => OpenCaptureWidget(), CaptureBarWindow.RegionGlyph, null); }
             m.Show();
         }
 
