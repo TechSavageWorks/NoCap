@@ -195,7 +195,10 @@ namespace NoCap.Editor
         public void RaiseChanged() { _changeTimer.Stop(); _changeTimer.Start(); }
 
         /// <summary>Raises <see cref="Changed"/> now (the self-test reads the preview straight after a change).</summary>
-        internal void FlushChanged() { if (!_changeTimer.IsEnabled) return; _changeTimer.Stop(); Changed?.Invoke(); }
+        internal void FlushChanged() { if (!_changeTimer.IsEnabled) return; _changeTimer.Stop(); FireChanged(); }
+
+        /// <summary>Tells the caller, then draws the live preview again.</summary>
+        private void FireChanged() { Changed?.Invoke(); _zoomPreview?.Refresh(); }
 
         /// <summary>The dialog most recently shown (for the self-test).</summary>
         internal static OptionsDialog LastOpened { get; private set; }
@@ -230,13 +233,13 @@ namespace NoCap.Editor
             footer.Children.Add(buttons); footer.Children.Add(_extra);
             root.Children.Add(footer);
             _changeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-            _changeTimer.Tick += (s, e) => { _changeTimer.Stop(); Changed?.Invoke(); };
+            _changeTimer.Tick += (s, e) => { _changeTimer.Stop(); FireChanged(); };
             Content = root;
             SourceInitialized += (s, e) => ThemeManager.ApplyTitleBar(this);
             LastOpened = this;
             Loaded += (s, e) =>
             {
-                Changed?.Invoke();
+                FireChanged();
                 var first = FirstInput(_rows);
                 (first ?? (UIElement)_ok).Focus();
                 if (first is TextBox tb) tb.SelectAll();
@@ -256,7 +259,11 @@ namespace NoCap.Editor
         /// <summary>Every field by its label (tick boxes in a row as "Label Name"), for the self-test.</summary>
         internal readonly Dictionary<string, FrameworkElement> Fields = new Dictionary<string, FrameworkElement>();
 
-        internal Image Preview { get; private set; }
+        internal Image Preview => _zoomPreview?.Image;
+
+        /// <summary>The zoomable live preview, when the form has one.</summary>
+        internal ZoomPreview PreviewBox => _zoomPreview;
+        private ZoomPreview _zoomPreview;
 
         internal T Field<T>(string label) where T : FrameworkElement => Fields.TryGetValue(label, out var f) ? f as T : null;
 
@@ -307,17 +314,14 @@ namespace NoCap.Editor
         /// <summary>Any control on a labelled row.</summary>
         public T AddRow<T>(string label, T control, string suffix = null) where T : FrameworkElement => Row(label, control, suffix);
 
-        /// <summary>A live preview at the top of the form, on a checkerboard so transparent parts show.</summary>
-        public Image AddPreview(double width = 360, double height = 170)
+        /// <summary>A live preview at the top of the form, on a checkerboard so transparent parts show. It zooms and pans;
+        /// give it the picture and how to draw the effect with <see cref="ZoomPreview.SetPicture"/>, and it redraws after every change.</summary>
+        public ZoomPreview AddPreview(double width = 360, double height = 170)
         {
-            var img = new Image { Stretch = Stretch.Uniform, MaxWidth = width, MaxHeight = height, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
-            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            AutomationProperties.SetName(img, "Preview");
-            var frame = new Border { Height = height + 16, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 8), Background = Checkerboard(), Child = img, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1) };
-            frame.SetResourceReference(Border.BorderBrushProperty, "Nc.Line");
-            _rows.Children.Insert(0, frame);
-            Preview = img;
-            return img;
+            var box = new ZoomPreview(width, height) { Background = Checkerboard() };
+            _rows.Children.Insert(0, box);
+            _zoomPreview = box;
+            return box;
         }
 
         private static Brush Checkerboard()
@@ -356,6 +360,9 @@ namespace NoCap.Editor
             Row(label, field);
             return field;
         }
+
+        /// <summary>Any element across the whole width of the form (a gallery of templates).</summary>
+        public void AddWide(UIElement element) => _rows.Children.Add(element);
 
         /// <summary>A plain button at the left of the footer (e.g. "Tear again", "Defaults").</summary>
         public Button AddFooterButton(string text, Action click)
