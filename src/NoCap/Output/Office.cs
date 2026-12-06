@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using Microsoft.Win32;
 using System.Security;
 using System.Text;
 using System.Windows.Media.Imaging;
@@ -13,6 +15,112 @@ namespace NoCap.Output
         public const string OutlookProgId = "Outlook.Application", WordProgId = "Word.Application",
             PowerPointProgId = "PowerPoint.Application", OneNoteProgId = "OneNote.Application";
         private const int MsoTrue = -1, MsoFalse = 0, PpLayoutBlank = 12, OlMailItem = 0;
+
+        private static readonly Dictionary<string, string> ExeCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The program file an Office ProgID starts (its COM LocalServer32, else App Paths), or null. Cached; used for menu icons and to spot the same app twice.</summary>
+        public static string ExePath(string progId)
+        {
+            if (string.IsNullOrEmpty(progId)) return null;
+            lock (ExeCache)
+                if (ExeCache.TryGetValue(progId, out var cached)) return cached;
+            string found = null;
+            try
+            {
+                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                {
+                    found = FromComServer(progId, view);
+                    if (found != null) break;
+                }
+                if (found == null && ExeNames.TryGetValue(progId, out var name)) found = FromAppPaths(name);
+            }
+            catch (Exception ex) { Log.Warn("No program path for " + progId + ": " + ex.Message); }
+            lock (ExeCache) ExeCache[progId] = found;
+            return found;
+        }
+
+        /// <summary>Usual file names, for App Paths and for matching an Open with entry when the registry lookup finds nothing.</summary>
+        internal static readonly Dictionary<string, string> ExeNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { WordProgId, "WINWORD.EXE" }, { PowerPointProgId, "POWERPNT.EXE" }, { OneNoteProgId, "ONENOTE.EXE" }, { OutlookProgId, "OUTLOOK.EXE" },
+        };
+
+        /// <summary>The default mail program's file (Windows' Clients\Mail registration), or null.</summary>
+        public static string DefaultMailExe()
+        {
+            lock (ExeCache)
+                if (ExeCache.TryGetValue("mail:", out var cached)) return cached;
+            string found = null;
+            try
+            {
+                foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                {
+                    string client;
+                    using (var k = hive.OpenSubKey(@"Software\Clients\Mail")) client = k?.GetValue(null) as string;
+                    if (string.IsNullOrWhiteSpace(client)) continue;
+                    foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                        using (var c = root.OpenSubKey(@"Software\Clients\Mail\" + client + @"\shell\open\command"))
+                        {
+                            found = ExeFromCommand(c?.GetValue(null) as string);
+                            if (found != null) break;
+                        }
+                    if (found != null) break;
+                }
+            }
+            catch (Exception ex) { Log.Warn("No default mail program: " + ex.Message); }
+            lock (ExeCache) ExeCache["mail:"] = found;
+            return found;
+        }
+
+        private static string FromComServer(string progId, RegistryView view)
+        {
+            using (var cr = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, view))
+            {
+                string clsid;
+                using (var k = cr.OpenSubKey(progId + @"\CLSID")) clsid = k?.GetValue(null) as string;
+                if (string.IsNullOrEmpty(clsid))
+                {
+                    string cur;
+                    using (var k = cr.OpenSubKey(progId + @"\CurVer")) cur = k?.GetValue(null) as string;
+                    if (!string.IsNullOrEmpty(cur))
+                        using (var k = cr.OpenSubKey(cur + @"\CLSID")) clsid = k?.GetValue(null) as string;
+                }
+                if (string.IsNullOrEmpty(clsid)) return null;
+                using (var k = cr.OpenSubKey(@"CLSID\" + clsid + @"\LocalServer32"))
+                    return ExeFromCommand(k?.GetValue(null) as string);
+            }
+        }
+
+        private static string FromAppPaths(string exe)
+        {
+            foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                using (var k = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + exe))
+                {
+                    string p = ExeFromCommand(k?.GetValue(null) as string);
+                    if (p != null) return p;
+                }
+            return null;
+        }
+
+        /// <summary>The program file at the start of a command line ("C:\x\a.exe" /Automation), if it exists.</summary>
+        internal static string ExeFromCommand(string command)
+        {
+            if (string.IsNullOrWhiteSpace(command)) return null;
+            string c = Environment.ExpandEnvironmentVariables(command.Trim());
+            string path;
+            if (c.StartsWith("\""))
+            {
+                int end = c.IndexOf('"', 1);
+                path = end > 1 ? c.Substring(1, end - 1) : null;
+            }
+            else
+            {
+                int i = c.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+                path = i > 0 ? c.Substring(0, i + 4) : c;
+            }
+            try { return path != null && File.Exists(path) ? path : null; }
+            catch (ArgumentException) { return null; }
+        }
 
         /// <summary>New Outlook message with the file attached, shown for the user to address and send. Never sends.</summary>
         public static void OutlookMail(string file, string subject)
