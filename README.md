@@ -119,6 +119,8 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 By default you scroll the page yourself with the mouse wheel and NoCap joins the pieces as you go; press Enter when done. To have NoCap scroll for you instead, pick **NoCap scrolls automatically** in **Settings > Capture > Scrolling capture**; it scrolls down, right, or both, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
 
 Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured; **Cancel** throws it away, and Esc throws it away and lets you pick the area again (Esc once more cancels).
+
+The stitcher follows small fixed controls to the edge of the capture. Arrows inside a screenshot move with the page and stay in that screenshot.
 </details>
 
 ### In the editor
