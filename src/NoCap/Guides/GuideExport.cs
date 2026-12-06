@@ -117,8 +117,8 @@ namespace NoCap.Guides
                     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
                     "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:defaultTabStop w:val=\"720\"/>" +
                     "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>");
-                Entry(zip, "word/styles.xml", brand == null ? Styles : Regex.Replace(Styles, "1765C5|52657D",
-                    m => (m.Value == "1765C5" ? brand.PrimaryHex : brand.SecondaryHex).Substring(1)));
+                Entry(zip, "word/styles.xml", brand == null ? Styles : WordFont(Regex.Replace(Styles, "1765C5|52657D",
+                    m => (m.Value == "1765C5" ? brand.PrimaryHex : brand.SecondaryHex).Substring(1)), brand));
 
                 var rels = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
                     "<Relationship Id=\"rIdStyles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>" +
@@ -405,6 +405,14 @@ namespace NoCap.Guides
         public static string Markdown(Guide g, GuideVariant v, IList<ExportStep> steps, string imagesFolder)
         {
             var b = new StringBuilder();
+            var brand = g.Branding;
+            if (brand != null)
+            {
+                // the branding above the title: logo (brand.png in the images folder), company and header line
+                if (!string.IsNullOrEmpty(brand.LogoPng)) b.Append("![").Append(MdLine(string.IsNullOrWhiteSpace(brand.Company) ? "Logo" : brand.Company + " logo")).Append("](").Append(imagesFolder).Append("/brand.png)\n\n");
+                if (!string.IsNullOrWhiteSpace(brand.Company)) b.Append("**").Append(MdLine(brand.Company)).Append("**").Append(string.IsNullOrWhiteSpace(brand.Header) ? "" : "  \n" + MdLine(brand.Header)).Append("\n\n");
+                else if (!string.IsNullOrWhiteSpace(brand.Header)) b.Append(MdLine(brand.Header)).Append("\n\n");
+            }
             b.Append("# ").Append(MdLine(g.DisplayTitle)).Append("\n\n_").Append(VariantName(v)).Append("_\n\n");
             foreach (var p in Paragraphs(g.Summary)) b.Append(string.Join("  \n", p)).Append("\n\n");
             if (steps.Count > 0)
@@ -435,6 +443,7 @@ namespace NoCap.Guides
                 }
                 if (e.Png != null) b.Append("![Screenshot for step ").Append(e.Number).Append("](").Append(imagesFolder).Append("/step-").Append(e.Number.ToString("00")).Append(".png)\n\n");
             }
+            if (!string.IsNullOrWhiteSpace(brand?.Footer)) b.Append("---\n\n_").Append(MdLine(brand.Footer)).Append("_\n");
             return b.ToString();
         }
 
@@ -445,11 +454,14 @@ namespace NoCap.Guides
         {
             string folderName = MarkdownImagesFolder(mdPath);
             string folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mdPath)), folderName);
-            if (steps.Any(s => s.Png != null))
+            byte[] logo = null;
+            try { if (!string.IsNullOrEmpty(g.Branding?.LogoPng)) logo = Convert.FromBase64String(g.Branding.LogoPng); } catch (FormatException) { }
+            if (steps.Any(s => s.Png != null) || logo != null)
             {
                 Directory.CreateDirectory(folder);
                 foreach (var old in Directory.GetFiles(folder, "step-*.png")) { try { File.Delete(old); } catch { } }
                 foreach (var e in steps.Where(s => s.Png != null)) File.WriteAllBytes(Path.Combine(folder, "step-" + e.Number.ToString("00") + ".png"), e.Png);
+                if (logo != null) File.WriteAllBytes(Path.Combine(folder, "brand.png"), logo);
             }
             File.WriteAllText(mdPath, Markdown(g, v, steps, folderName), new UTF8Encoding(false));
             return folder;
