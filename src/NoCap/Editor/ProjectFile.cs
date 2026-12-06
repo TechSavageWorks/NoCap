@@ -139,6 +139,10 @@ namespace NoCap.Editor
             // v0.1.11: written only when not the default, so a project without them opens exactly as before
             Mode = a.Kind == Tool.Magnify && a.Mode != MagnifyMode.Callout ? a.Mode.ToString() : null,
             Outline = a.Outline?.SelectMany(p => new[] { Math.Round(p.X, 5), Math.Round(p.Y, 5) }).ToArray(),
+            // v0.1.36: borders; missing = the kind's usual (a white ring on steps, none elsewhere)
+            Border = Annotation.TakesBorder(a.Kind) ? Annotation.BorderText(a.Kind, a.BorderColour) : null,
+            BorderWidth = Annotation.TakesBorder(a.Kind) ? a.BorderWidth : 0,
+            Line = a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : null,
         };
 
         private static Annotation FromDto(ItemDto d)
@@ -152,6 +156,9 @@ namespace NoCap.Editor
             };
             if (Enum.TryParse(d.Shape, out ShapeKind shape)) a.Shape = shape;
             if (!string.IsNullOrEmpty(d.Mode) && Enum.TryParse(d.Mode, out MagnifyMode mode)) a.Mode = mode;
+            a.BorderColour = Annotation.TakesBorder(kind) ? Annotation.ParseBorder(kind, d.Border) : Colors.Transparent;
+            a.BorderWidth = Math.Max(0, d.BorderWidth);
+            if (!string.IsNullOrEmpty(d.Line) && Enum.TryParse(d.Line, out LineStyle line)) a.BorderLine = line;
             if (d.Outline != null && d.Outline.Length >= 6)
             {
                 a.Outline = new List<Point>();
@@ -215,6 +222,9 @@ namespace NoCap.Editor
         [DataMember(Name = "amount", Order = 19, EmitDefaultValue = false)] public double Amount { get; set; }
         [DataMember(Name = "mode", Order = 20, EmitDefaultValue = false)] public string Mode { get; set; }        // magnifier: "InPlace"; missing = Callout
         [DataMember(Name = "outline", Order = 21, EmitDefaultValue = false)] public double[] Outline { get; set; } // freeform lasso, x,y pairs 0..1 in the item's box
+        [DataMember(Name = "border", Order = 22, EmitDefaultValue = false)] public string Border { get; set; }      // "#RRGGBB", "none", or missing = the kind's usual
+        [DataMember(Name = "borderWidth", Order = 23, EmitDefaultValue = false)] public double BorderWidth { get; set; } // 0 = the usual
+        [DataMember(Name = "line", Order = 24, EmitDefaultValue = false)] public string Line { get; set; }          // "Dashed" or "Dotted"; missing = solid
     }
 
     [DataContract]

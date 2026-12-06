@@ -14,7 +14,7 @@ using Drawing = System.Drawing;
 
 namespace NoCap
 {
-    // v0.1.31: the capture bar, a small bar at the edge of the screen with every kind of capture (Capture/CaptureBarWindow.cs).
+    // v0.1.37: the capture bar, a small bar at the edge of the screen with every kind of capture (Capture/CaptureBarWindow.cs).
     internal static partial class SelfTest
     {
         private static void TestCaptureBar(AppSettings settings)

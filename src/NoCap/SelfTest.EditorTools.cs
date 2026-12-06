@@ -37,6 +37,7 @@ namespace NoCap
                 EditorUi(editor, settings);
                 EditorPresets(editor, settings);
                 EditorOutlines(editor, settings);
+                EditorBorders(editor, settings);
                 EditorFit(editor);
                 EditorAutoCopy(editor, settings);
                 EditorResize(editor, settings);
