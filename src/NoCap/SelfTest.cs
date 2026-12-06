@@ -122,6 +122,7 @@ namespace NoCap
             Section("Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons", () => TestShortcutFixes(settings));
             Section("Windows 11 File Explorer menu", () => TestExplorerMenu(settings));
             Section("Round tools from the centre, more shapes, zoom styles", () => TestFocusTools(settings));
+            Section("Capture bar", () => TestCaptureBar(settings));
             Section("Windows and screenshots", () => TestWindows(app, settings, updates));
 
             if (_only != null)
