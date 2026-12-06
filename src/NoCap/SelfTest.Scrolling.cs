@@ -548,7 +548,7 @@ namespace NoCap
                 var off = Run(false, false, p => ScPress(0x1B), "no preview");
                 Check(off != null && off.Cancelled, "Esc still cancels with the preview turned off (" + off?.StopReason + ")");
 
-                // v0.1.48: the capture starts with direction arrows; a click scrolls that way to the end by itself
+                // v0.1.50: the capture starts with direction arrows; a click scrolls that way to the end by itself
                 DRect downAt = DRect.Empty, rightAt = DRect.Empty; bool excluded = false, goneAfterClick = false;
                 var clicked = Run(false, true, p =>
                 {
