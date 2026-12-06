@@ -110,7 +110,12 @@ namespace NoCap
                         picker.TestDrag(new Point(20, 20), new Point(119, 89), add: true);
                         PkKey(0x1B, 0, 0, UIntPtr.Zero); PkKey(0x1B, 0, 2, UIntPtr.Zero);
                         PkPump(300);
-                        if (picker.Picked.Count == 1 && Open()) Line("  info the real Esc didn't reach the keyboard state here (no input desktop); key checks skipped");
+                        if (picker.Picked.Count == 1 && Open())
+                        {
+                            Line("  info the real Esc didn't reach the keyboard state here (no input desktop); key checks skipped");
+                            picker.Escape();   // drop the area picked for the key check, so the next Esc has nothing selected
+                            Check(picker.Picked.Count == 0 && Open(), "Esc drops the picked area again before cancelling");
+                        }
                         else
                         {
                             Check(picker.Picked.Count == 0 && Open(), "a real Esc with another window in front drops the picked areas (picker stays open)");
