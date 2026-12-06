@@ -499,7 +499,7 @@ namespace NoCap
             for (int y = 0; y < rw.Height; y++) if (rw.Pixels[y * HvW + 252] == unchecked((int)0xFF404858)) chipRows++;
             chipOnce = chipRows == 24;
             Check(chipOnce, "scroll floating: and so does the chip (" + chipRows + " rows of it, expected 24)");
-            // v0.1.65: a chat's "newest" arrow fades out as the end comes near (and fades in when you scroll away from
+            // v0.1.66: a chat's "newest" arrow fades out as the end comes near (and fades in when you scroll away from
             // it): the half-faded views don't stay put, so they weren't found, and a faint arrow stayed in the picture
             foreach (bool fadeIn in new[] { false, true })
             {
