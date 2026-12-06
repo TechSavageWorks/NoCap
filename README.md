@@ -68,6 +68,8 @@ In a guide step, drag a click marker to reposition it. Choose **Marker style** t
 
 ## Screenshots
 
+Choose **More > Guide branding** in the guide editor to add a logo, company name, colours, header and footer to PDF, Word and HTML exports. Saving the guide as a template keeps its branding for the next guide.
+
 <table>
   <tr>
     <td width="50%" align="center"><b>Library: every capture with where it came from</b><br><img src="docs/images/library.png" alt="NoCap library window, dark theme, a grid of captures with details and tags"></td>

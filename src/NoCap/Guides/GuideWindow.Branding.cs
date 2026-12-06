@@ -17,6 +17,8 @@ namespace NoCap.Guides
             var company = dlg.AddText("Company", brand.Company);
             var heading = dlg.AddText("Header", brand.Header);
             var footer = dlg.AddText("Footer", brand.Footer);
+            company.MaxLength = 100;
+            heading.MaxLength = footer.MaxLength = 220;
             var primary = dlg.AddColour("Primary colour", GuideRender.Opaque(brand.PrimaryHex, GuideRender.Accent), _settings.EditorSavedColours, _saveSettings);
             var secondary = dlg.AddColour("Secondary colour", GuideRender.Opaque(brand.SecondaryHex, GuideRender.Block), _settings.EditorSavedColours, _saveSettings);
 

@@ -33,6 +33,7 @@ namespace NoCap
                 TestGuideClickPoints();
                 TestGuideRender();
                 TestGuideMarkup();
+                TestGuideBranding();
                 TestGuideExports(store, g, work);
                 TestGuideTemplates(store, g);
                 TestGuideStarterTemplates(store, settings);
@@ -311,6 +312,7 @@ namespace NoCap
             Check(GuideSanitizer.Sanitize("Click Next, then Finish.", ref n) == "Click Next, then Finish." && n == 0, "plain instructions are left alone");
 
             var src = GuideJson.Clone(g); src.Folder = store.FolderFor(g);
+            src.Branding = SampleGuideBrand();
             src.Steps[0].Text += " The server is 192.0.2.20.";
             var t = store.Copy(src, asTemplate: true, keepImages: false, title: "Domain join template");
             int replaced = GuideSanitizer.Sanitize(t);
@@ -327,6 +329,8 @@ namespace NoCap
 
             var fresh = store.Copy(listed, asTemplate: false, keepImages: true, title: "Join WS-042");
             var reloaded = GuideStore.Load(store.FolderFor(fresh));
+            Check(reloaded.Branding?.LogoPng == src.Branding.LogoPng && reloaded.Branding?.Company == src.Branding.Company &&
+                reloaded.Branding?.Accent == src.Branding.Accent, "a template without step pictures carries the embedded logo and brand into a new guide");
             Check(!reloaded.IsTemplate && reloaded.FromTemplate == listed.Id && reloaded.Title == "Join WS-042" && reloaded.Steps.Count == listed.Steps.Count
                   && reloaded.Steps.Select(s => s.Title).SequenceEqual(listed.Steps.Select(s => s.Title)), "a new guide from a template has its steps and remembers the template");
             Check(store.List(templates: false).Any(x => x.Id == fresh.Id) && !store.List(templates: true).Any(x => x.Id == fresh.Id), "the new guide is listed with guides, not templates");
