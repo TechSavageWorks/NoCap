@@ -47,7 +47,14 @@ namespace NoCap
             }
         }
 
-        private readonly ScrollViewer _scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+        // Wheel input should also reach the page when the pointer is in the empty space beside or between its controls.
+        private readonly ScrollViewer _scroller = new ScrollViewer
+        {
+            Background = Brushes.Transparent,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
         private readonly Dictionary<string, ToggleButton> _navButtons = new Dictionary<string, ToggleButton>();
         private readonly Dictionary<string, Func<FrameworkElement>> _pages = new Dictionary<string, Func<FrameworkElement>>();
         private string _page = "general";
