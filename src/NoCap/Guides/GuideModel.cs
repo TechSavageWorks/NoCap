@@ -30,6 +30,7 @@ namespace NoCap.Guides
         [DataMember(Order = 9)] public List<GuideStep> Steps { get; set; }
         [DataMember(Order = 10, EmitDefaultValue = false)] public GuideMarkerStyle MarkerDefault { get; set; }
         [DataMember(Order = 11, EmitDefaultValue = false)] public string HideFill { get; set; }
+        [DataMember(Order = 12, EmitDefaultValue = false)] public GuideBranding Branding { get; set; }
 
         public GuideMarker NewMarker(double x, double y) => new GuideMarker
         {
@@ -265,6 +266,12 @@ namespace NoCap.Guides
             int n = 0;
             g.Title = Sanitize(g.Title, ref n);
             g.Summary = Sanitize(g.Summary, ref n);
+            if (g.Branding != null)
+            {
+                g.Branding.Company = Sanitize(g.Branding.Company, ref n);
+                g.Branding.Header = Sanitize(g.Branding.Header, ref n);
+                g.Branding.Footer = Sanitize(g.Branding.Footer, ref n);
+            }
             foreach (var s in g.Steps)
             {
                 s.Title = Sanitize(s.Title, ref n);

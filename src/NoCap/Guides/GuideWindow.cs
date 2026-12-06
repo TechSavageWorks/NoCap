@@ -1035,6 +1035,7 @@ namespace NoCap.Guides
         private void ShowMoreMenu(UIElement anchor)
         {
             var m = new PopupMenu(anchor);
+            m.Item("Guide branding", EditBranding);
             m.Item("Save as template…", SaveAsTemplate);
             if (EditorExtensions.SmartRedact != null) m.Item("Hide client details in every picture", async () => await AutoRedactAsync(Guide.Steps));
             m.Item("Replace client details in text with placeholders", SanitizeText);
