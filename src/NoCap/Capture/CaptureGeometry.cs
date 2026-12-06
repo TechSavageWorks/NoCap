@@ -43,6 +43,27 @@ namespace NoCap.Capture
             return monitors.OrderBy(m => DistanceSquared(p, m)).First();
         }
 
+        /// <summary>Place the entire lens and its readout beside the pointer on one physical monitor.</summary>
+        public static Rectangle PlaceMagnifier(Point pointer, Size natural, Rectangle screen)
+        {
+            if (natural.Width <= 0 || natural.Height <= 0 || screen.Width <= 0 || screen.Height <= 0) return Rectangle.Empty;
+            int margin = Math.Min(4, (Math.Min(screen.Width, screen.Height) - 1) / 2);
+            screen.Inflate(-margin, -margin);
+            double scale = Math.Min(1, Math.Min((double)screen.Width / natural.Width, (double)screen.Height / natural.Height));
+            int w = Math.Max(1, (int)Math.Floor(natural.Width * scale));
+            int h = Math.Max(1, (int)Math.Floor(natural.Height * scale));
+            int Position(int p, int start, int end, int length)
+            {
+                const int gap = 24;
+                int after = p + gap, before = p - gap - length;
+                if (after + length <= end) return Math.Max(start, after);
+                if (before >= start) return Math.Min(end - length, before);
+                return end - p >= p - start ? end - length : start;
+            }
+            return new Rectangle(Position(pointer.X, screen.Left, screen.Right, w),
+                Position(pointer.Y, screen.Top, screen.Bottom, h), w, h);
+        }
+
         private static long DistanceSquared(Point p, Rectangle r)
         {
             long dx = p.X < r.Left ? r.Left - p.X : p.X >= r.Right ? p.X - r.Right + 1 : 0;

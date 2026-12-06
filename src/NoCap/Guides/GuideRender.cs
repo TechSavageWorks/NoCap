@@ -1,9 +1,11 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using NoCap.Editor;
 
 namespace NoCap.Guides
 {
@@ -23,7 +25,7 @@ namespace NoCap.Guides
             using (var dc = dv.RenderOpen())
             {
                 dc.DrawImage(image, new Rect(0, 0, w, h));
-                DrawMarks(dc, step, number, w, h);
+                DrawMarks(dc, step, number, image);
             }
             var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             rtb.Render(dv);
@@ -31,32 +33,134 @@ namespace NoCap.Guides
             return rtb;
         }
 
-        public static void DrawMarks(DrawingContext dc, GuideStep step, int number, int w, int h)
+        public static Color Opaque(string value, Color fallback)
         {
-            var block = new SolidColorBrush(Block); block.Freeze();
+            var colour = ImageOps.ParseColour(value, fallback);
+            return Color.FromRgb(colour.R, colour.G, colour.B);
+        }
+
+        public static double Radius(GuideMarker marker, int w, int h) =>
+            MarkerRadius(w, h) * (marker.Style?.Scale ?? 100) / 100.0;
+
+        private static Point Badge(GuideMarker marker, double radius, int w, int h)
+        {
+            double br = radius * 0.62;
+            double side = marker.Style?.Shape == "Arrow" ? -0.95 : 0.95;
+            return new Point(Math.Max(0, Math.Min(w - br - 1, Math.Max(br + 1, marker.X + radius * side))),
+                Math.Max(0, Math.Min(h - br - 1, Math.Max(br + 1, marker.Y - radius * 0.95))));
+        }
+
+        public static bool HitMarker(GuideMarker marker, Point p, int w, int h)
+        {
+            var c = new Point(marker.X, marker.Y);
+            double r = Radius(marker, w, h);
+            if (marker.Style?.HideNumber != true && (p - Badge(marker, r, w, h)).Length <= r * 0.62 + 2) return true;
+            var d = p - c;
+            switch (marker.Style?.Shape)
+            {
+                case "Arrow": return d.X >= -3 && d.Y <= 3 && d.X <= r * 1.6 + 3 && -d.Y <= r * 1.6 + 3 && Math.Abs(d.X + d.Y) <= r * 0.7 + 3;
+                case "Square": return Math.Max(Math.Abs(d.X), Math.Abs(d.Y)) <= r + 3;
+                default: return d.Length <= r + 3;
+            }
+        }
+
+        public static void DrawMarks(DrawingContext dc, GuideStep step, int number, BitmapSource image)
+        {
+            DrawHidden(dc, step, image);
+            DrawMarkers(dc, step, number, image.PixelWidth, image.PixelHeight);
+        }
+
+        public static void DrawHidden(DrawingContext dc, GuideStep step, BitmapSource image)
+        {
+            int w = image.PixelWidth, h = image.PixelHeight;
+            BitmapSource pixels = null;
             foreach (var b in step.Hidden)
             {
-                var r = Rect.Intersect(new Rect(b.X, b.Y, b.Width, b.Height), new Rect(0, 0, w, h));
-                if (!r.IsEmpty) dc.DrawRectangle(block, null, r);
+                if (b.Width <= 0 || b.Height <= 0) continue;
+                var r = Rect.Intersect(new Rect(new Point(Math.Floor(b.X), Math.Floor(b.Y)),
+                    new Point(Math.Ceiling(b.X + b.Width), Math.Ceiling(b.Y + b.Height))), new Rect(0, 0, w, h));
+                if (r.IsEmpty || r.Width <= 0 || r.Height <= 0) continue;
+                Color fill;
+                if (b.Fill == GuideBox.Surrounding)
+                {
+                    pixels = pixels ?? (image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0));
+                    fill = Surrounding(pixels, r, step);
+                }
+                else fill = Opaque(b.Fill, Block);
+                dc.DrawRectangle(new SolidColorBrush(fill), null, r);
             }
-            double radius = MarkerRadius(w, h);
-            var accent = new SolidColorBrush(Accent); accent.Freeze();
-            var ring = new Pen(accent, Math.Max(2.5, radius / 6)); ring.Freeze();
-            var halo = new Pen(Brushes.White, ring.Thickness + 3); halo.Freeze();
+        }
+
+        public static void DrawMarkers(DrawingContext dc, GuideStep step, int number, int w, int h)
+        {
             foreach (var m in step.Markers)
             {
+                double radius = Radius(m, w, h);
+                var accent = new SolidColorBrush(Opaque(m.Style?.Colour, Accent));
+                var ring = new Pen(accent, Math.Max(2, radius / 6)) { LineJoin = PenLineJoin.Round };
+                var halo = new Pen(Brushes.White, ring.Thickness + 3) { LineJoin = PenLineJoin.Round };
                 var c = new Point(m.X, m.Y);
-                dc.DrawEllipse(null, halo, c, radius, radius);
-                dc.DrawEllipse(null, ring, c, radius, radius);
-                dc.DrawEllipse(accent, null, c, radius / 5, radius / 5);
-                // numbered badge above and right of the ring, kept inside the picture
+                var geometry = Outline(m.Style?.Shape, c, radius);
+                dc.DrawGeometry(null, halo, geometry);
+                dc.DrawGeometry(null, ring, geometry);
+                dc.DrawEllipse(accent, null, c, Math.Max(1, radius / 5), Math.Max(1, radius / 5));
+                if (m.Style?.HideNumber == true) continue;
                 double br = radius * 0.62;
-                var bc = new Point(Math.Min(w - br - 1, Math.Max(br + 1, c.X + radius * 0.95)), Math.Min(h - br - 1, Math.Max(br + 1, c.Y - radius * 0.95)));
+                var bc = Badge(m, radius, w, h);
                 dc.DrawEllipse(accent, new Pen(Brushes.White, 2), bc, br, br);
+                var ink = (accent.Color.R * 299 + accent.Color.G * 587 + accent.Color.B * 114) > 160000 ? Brushes.Black : Brushes.White;
                 var text = new FormattedText(number.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), br * 1.15, Brushes.White, 1.0);
+                    new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), br * 1.15, ink, 1.0);
+                if (text.Width > br * 1.7) text.SetFontSize(br * 1.15 * br * 1.7 / text.Width);
                 dc.DrawText(text, new Point(bc.X - text.Width / 2, bc.Y - text.Height / 2));
             }
+        }
+
+        private static Geometry Outline(string shape, Point c, double r)
+        {
+            if (shape == "Square") return new RectangleGeometry(new Rect(c.X - r, c.Y - r, 2 * r, 2 * r));
+            if (shape == "Crosshair") return new GeometryGroup { Children = {
+                new LineGeometry(new Point(c.X - r, c.Y), new Point(c.X + r, c.Y)),
+                new LineGeometry(new Point(c.X, c.Y - r), new Point(c.X, c.Y + r)) } };
+            if (shape == "Arrow")
+            {
+                var path = new StreamGeometry();
+                using (var ctx = path.Open())
+                {
+                    ctx.BeginFigure(new Point(c.X + 1.6 * r, c.Y - 1.6 * r), false, false);
+                    ctx.LineTo(c, true, false);
+                    ctx.LineTo(new Point(c.X + 0.75 * r, c.Y - 0.15 * r), true, false);
+                    ctx.BeginFigure(c, false, false);
+                    ctx.LineTo(new Point(c.X + 0.15 * r, c.Y - 0.75 * r), true, false);
+                }
+                return path;
+            }
+            return new EllipseGeometry(c, r, r);
+        }
+
+        // Read the four outside edges only. A masked or transparent neighbour cannot contribute to the fill.
+        private static Color Surrounding(BitmapSource image, Rect r, GuideStep step)
+        {
+            int x = (int)r.X, y = (int)r.Y, w = (int)r.Width, h = (int)r.Height;
+            long red = 0, green = 0, blue = 0;
+            int count = 0;
+            void Sample(int left, int top, int width, int height)
+            {
+                if (left < 0 || top < 0 || left + width > image.PixelWidth || top + height > image.PixelHeight) return;
+                int stride = width * 4;
+                var bytes = new byte[stride * height];
+                image.CopyPixels(new Int32Rect(left, top, width, height), bytes, stride, 0);
+                for (int i = 0; i < width * height; i++)
+                {
+                    int at = i * 4, sx = left + i % width, sy = top + i / width;
+                    if (bytes[at + 3] != 255 || step.Hidden.Any(b => sx + 1 > b.X && sx < b.X + b.Width &&
+                        sy + 1 > b.Y && sy < b.Y + b.Height)) continue;
+                    blue += bytes[at]; green += bytes[at + 1]; red += bytes[at + 2]; count++;
+                }
+            }
+            Sample(x, y - 1, w, 1); Sample(x, y + h, w, 1);
+            Sample(x - 1, y, 1, h); Sample(x + w, y, 1, h);
+            return count == 0 ? Block : Color.FromRgb((byte)(red / count), (byte)(green / count), (byte)(blue / count));
         }
 
         public static byte[] Png(BitmapSource image)

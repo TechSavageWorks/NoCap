@@ -58,7 +58,16 @@ namespace NoCap.Editor
                     Icon = Icons.Camera,
                     Run = () => { g.SetCollecting?.Invoke(!target.Collecting); Flash(target.Collecting ? "New captures go the usual way again" : "New captures become steps of " + title); },
                 });
+                if (g.Record != null && !(g.Recording?.Invoke() ?? false))
+                    list.Add(new GuideMenuEntry { Label = "Record more steps into this guide", Icon = Icons.Camera, Run = () => RunGuide(() => g.Record(true, this)) });
                 list.Add(new GuideMenuEntry());
+            }
+            if (g.Record != null)
+            {
+                bool recording = g.Recording?.Invoke() ?? false;
+                list.Add(recording
+                    ? new GuideMenuEntry { Label = "Finish recording the guide", Icon = Icons.Camera, Run = () => RunGuide(() => g.FinishRecording?.Invoke()) }
+                    : new GuideMenuEntry { Label = "Record a guide (do the task, NoCap writes the steps)", Icon = Icons.Camera, Run = () => RunGuide(() => g.Record(false, this)) });
             }
             list.Add(new GuideMenuEntry { Label = "Start a new guide with this picture", Icon = Icons.Step, Run = () => RunGuide(() => g.NewGuideWith?.Invoke(BuildContext())) });
             List<EditorGuideTemplate> templates = null;

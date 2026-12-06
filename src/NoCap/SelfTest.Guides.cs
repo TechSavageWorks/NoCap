@@ -32,6 +32,8 @@ namespace NoCap
                 var g = TestGuideModel(store);
                 TestGuideClickPoints();
                 TestGuideRender();
+                TestGuideMarkup();
+                TestGuideBranding();
                 TestGuideExports(store, g, work);
                 TestGuideTemplates(store, g);
                 TestGuideStarterTemplates(store, settings);
@@ -69,8 +71,8 @@ namespace NoCap
             g.Steps.Add(Step("Restart the workstation", "Click Restart now. Sign in with a domain account afterwards.", "Restart-Computer -Force", commandEngineer: false));
             g.Steps.Add(Step("Move the computer object", "In Active Directory Users and Computers, move the computer to the Workstations OU.", "Get-ADComputer WS01 | Move-ADObject -TargetPath 'OU=Workstations,DC=corp,DC=example,DC=com'", engineerOnly: true));
             store.SetImage(g, g.Steps[0], SampleImage(900, 560));
-            g.Steps[0].Markers.Add(new GuideMarker { X = 232, Y = 140 });
-            g.Steps[0].Hidden.Add(new GuideBox { X = 640, Y = 394, Width = 220, Height = 24 });
+            g.Steps[0].Markers.Add(new GuideMarker { X = 232, Y = 140, Style = new GuideMarkerStyle { Shape = "Arrow", Colour = "#9A4015", SizePercent = 115 } });
+            g.Steps[0].Hidden.Add(g.NewHiddenArea(new Rect(640, 394, 220, 24)));
             store.SetImage(g, g.Steps[2], SampleImage(450, 280));
             store.Save(g);
 
@@ -118,6 +120,40 @@ namespace NoCap
             return g;
         }
 
+        /// <summary>Checks a guide PDF without a PDF library: header, cross-reference offsets, pages, pictures and the text it shows.</summary>
+        private static void CheckPdf(string path, string name, Guide g, GuideVariant variant, int pictures)
+        {
+            var bytes = File.ReadAllBytes(path);
+            string raw = Encoding.GetEncoding(28591).GetString(bytes);
+            Check(raw.StartsWith("%PDF-1.4") && raw.TrimEnd().EndsWith("%%EOF"), name + " .pdf starts with a PDF header and ends with %%EOF (" + bytes.Length / 1024 + " KB)");
+            var startxref = Regex.Match(raw, @"startxref\s+(\d+)\s+%%EOF\s*$");
+            bool xrefOk = false;
+            int objects = 0;
+            if (startxref.Success)
+            {
+                int at = int.Parse(startxref.Groups[1].Value);
+                var head = Regex.Match(raw.Substring(at), @"^xref\s+0 (\d+)\s+");
+                if (head.Success)
+                {
+                    objects = int.Parse(head.Groups[1].Value) - 1;
+                    var entries = Regex.Matches(raw.Substring(at + head.Length), @"(\d{10}) (\d{5}) ([nf]) ?\r?\n").Cast<Match>().Take(objects + 1).ToList();
+                    xrefOk = entries.Count == objects + 1 && entries.Skip(1).Select((m, i) => (Offset: int.Parse(m.Groups[1].Value), Number: i + 1))
+                        .All(e => raw.Substring(e.Offset, Math.Min(20, raw.Length - e.Offset)).StartsWith(e.Number + " 0 obj", StringComparison.Ordinal));
+                }
+            }
+            Check(xrefOk && objects > 6, name + " .pdf cross-reference table points at every object (" + objects + ")");
+            int pages = Regex.Matches(raw, @"/Type /Page\b").Count;
+            Check(pages >= 1 && raw.Contains("/Count " + pages + " "), name + " .pdf has " + pages + " pages");
+            Check(Regex.Matches(raw, @"/Subtype /Image").Count == pictures && Regex.Matches(raw, @"/Filter /FlateDecode").Count == pictures, name + " .pdf embeds each picture once, compressed (" + pictures + ")");
+            Check(raw.Contains("/BaseFont /Helvetica ") && raw.Contains("/BaseFont /Courier ") && raw.Contains("/Title (" + g.Title + ")"), name + " .pdf uses the standard fonts and carries the guide's title");
+            string text = string.Concat(Regex.Matches(raw, @"\(((?:\\.|[^\\)])*)\) Tj").Cast<Match>().Select(m => Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1") + "\n"));
+            Check(text.Contains(g.Title) && text.Contains("Step 1. Open System Properties") && text.Contains("sysdm.cpl") && text.Contains("Restart-Computer -Force") && text.Contains("Page 1 of " + pages),
+                name + " .pdf shows the title, numbered steps, commands and page numbers");
+            bool engineer = text.Contains("Get-DnsClientServerAddress") && text.Contains("DHCP option 6") && text.Contains("Move the computer object");
+            Check(variant == GuideVariant.Engineering ? engineer : !text.Contains("Get-DnsClientServerAddress") && !text.Contains("DHCP option 6") && !text.Contains("Move the computer object") && !text.Contains("engineer only"),
+                variant == GuideVariant.Engineering ? "engineering .pdf has engineer-only commands, notes and steps" : "client-facing .pdf leaves out engineer-only commands, notes and steps");
+        }
+
         private static void TestGuideClickPoints()
         {
             var region = new System.Drawing.Rectangle(100, 200, 400, 300);
@@ -128,6 +164,48 @@ namespace NoCap
             Check(GuideSession.ClickPoint(region, 400, 300, new System.Drawing.Point(499, 499), "Region") == null, "the end of a dragged rectangle (its corner) gets no marker");
             Check(GuideSession.ClickPoint(region, 400, 300, new System.Drawing.Point(50, 50), "Region") == null, "a pointer outside the capture gets no marker");
             Check(GuideSession.ClickPoint(region, 400, 300, new System.Drawing.Point(300, 350), "Scrolling") == null, "scrolling captures get no marker");
+        }
+
+        private static void TestGuideMarkup()
+        {
+            const int width = 120, height = 90;
+            int background = unchecked((int)0xFFE0E7EE), secret = unchecked((int)0xFFB30719);
+            var pixels = Enumerable.Repeat(background, width * height).ToArray();
+            for (int y = 0; y < 26; y++)
+                for (int x = 0; x < 36; x++) pixels[y * width + x] = secret;
+            var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+            var g = new Guide();
+            var step = new GuideStep();
+            g.Steps.Add(step);
+            var cover = g.NewHiddenArea(new Rect(0, 0, 35.2, 25.9));
+            step.Hidden.Add(cover);
+            var masked = ReadPixels(GuideRender.Render(source, step, 1));
+            Check(cover.Fill == GuideBox.Surrounding && cover.Width == 36 && cover.Height == 26 &&
+                masked.All(p => p == background), "automatic fill uses only exterior pixels, including at the picture edge");
+            Check(ReadPixels(source)[0] == secret, "applying a cover leaves the source picture intact");
+            cover.Fill = "#30112233";
+            Check(ReadPixels(GuideRender.Render(source, step, 1))[0] == unchecked((int)0xFF112233), "custom hidden-area colour is always opaque");
+            step.Hidden.Clear();
+            step.Hidden.Add(g.NewHiddenArea(new Rect(0, 0, width, height)));
+            Check(ReadPixels(GuideRender.Render(source, step, 1)).All(p => p == unchecked((int)0xFF192334)), "covering the entire picture uses an opaque fallback");
+
+            step.Hidden.Clear();
+            var rendered = new List<int[]>();
+            foreach (string shape in GuideMarkerStyle.Shapes)
+            {
+                g.MarkerDefault = new GuideMarkerStyle { Shape = shape, SizePercent = 150, Colour = "#D05012", HideNumber = true };
+                var marker = g.NewMarker(55, 50);
+                step.Markers.Clear(); step.Markers.Add(marker);
+                var a = ReadPixels(GuideRender.Render(source, step, 1));
+                Check(a[50 * width + 55] == unchecked((int)0xFFD05012) && rendered.All(prev => !prev.SequenceEqual(a)), shape + " draws its chosen colour and distinct shape");
+                rendered.Add(a);
+                marker.Style.HideNumber = false;
+                Check(g.MarkerDefault.HideNumber && !ReadPixels(GuideRender.Render(source, step, 2)).SequenceEqual(a), shape + " can show its number without changing guide defaults");
+            }
+            var saved = GuideJson.Clone(g);
+            var last = saved.Steps[0].Markers.Single();
+            Check(last.Style.Shape == "Arrow" && last.Style.Scale == 150 && !last.Style.HideNumber && saved.MarkerDefault.HideNumber &&
+                GuideRender.HitMarker(last, new Point(81, 24), width, height), "marker options and arrow hit area survive saving the guide");
         }
 
         private static void TestGuideRender()
@@ -187,6 +265,16 @@ namespace NoCap
                 catch (InvalidDataException ex) { Fail(name + " .docx is a valid zip: " + ex.Message); }
             }
 
+            // ---- PDF (v0.1.50) ----
+            foreach (var (variant, steps, name) in new[] { (GuideVariant.Engineering, eng, "engineering"), (GuideVariant.ClientFacing, cli, "client") })
+            {
+                string path = Path.Combine(work, "guide-" + name + ".pdf");
+                GuidePdf.Write(g, variant, steps, path);
+                CheckPdf(path, name, g, variant, steps.Count(e => e.Png != null));
+            }
+            Check(GuidePdf.PdfString("a (b) \\ é") == "(a \\(b\\) \\\\ \\351)" && GuidePdf.PdfString("日") == "(?)", "PDF text escapes brackets and backslashes, writes accents in WinAnsi and shows other scripts as ?");
+            Check(Math.Abs(GuidePdf.Measure("Hello", "F1", 10) - 22.78) < 0.01 && Math.Abs(GuidePdf.Measure("abc", "F3", 10) - 18) < 0.01, "PDF text is measured with Helvetica and Courier widths");
+
             // ---- HTML checklist ----
             string html = GuideExport.Html(g, GuideVariant.Engineering, eng);
             string chtml = GuideExport.Html(g, GuideVariant.ClientFacing, cli);
@@ -224,6 +312,7 @@ namespace NoCap
             Check(GuideSanitizer.Sanitize("Click Next, then Finish.", ref n) == "Click Next, then Finish." && n == 0, "plain instructions are left alone");
 
             var src = GuideJson.Clone(g); src.Folder = store.FolderFor(g);
+            src.Branding = SampleGuideBrand();
             src.Steps[0].Text += " The server is 192.0.2.20.";
             var t = store.Copy(src, asTemplate: true, keepImages: false, title: "Domain join template");
             int replaced = GuideSanitizer.Sanitize(t);
@@ -240,6 +329,8 @@ namespace NoCap
 
             var fresh = store.Copy(listed, asTemplate: false, keepImages: true, title: "Join WS-042");
             var reloaded = GuideStore.Load(store.FolderFor(fresh));
+            Check(reloaded.Branding?.LogoPng == src.Branding.LogoPng && reloaded.Branding?.Company == src.Branding.Company &&
+                reloaded.Branding?.Accent == src.Branding.Accent, "a template without step pictures carries the embedded logo and brand into a new guide");
             Check(!reloaded.IsTemplate && reloaded.FromTemplate == listed.Id && reloaded.Title == "Join WS-042" && reloaded.Steps.Count == listed.Steps.Count
                   && reloaded.Steps.Select(s => s.Title).SequenceEqual(listed.Steps.Select(s => s.Title)), "a new guide from a template has its steps and remembers the template");
             Check(store.List(templates: false).Any(x => x.Id == fresh.Id) && !store.List(templates: true).Any(x => x.Id == fresh.Id), "the new guide is listed with guides, not templates");
@@ -345,6 +436,26 @@ namespace NoCap
                 Check(n == 7 && w.Guide.Steps.Count == 7 && w.Guide.Steps[6].Source == "Guide button" && w.PictureSize.Width == 320, "Add as step 7 adds the editor's picture to the open guide (" + n + ")");
                 Check(editor.GuideMenuEntries().Any(e => e.Label == "Add as step 8"), "the menu then offers the next step");
 
+                // record a guide from the editor (James, Dec 6: "it should be an option in the editor")
+                var rec = editor.GuideMenuEntries();
+                var recordEntry = rec.FirstOrDefault(e => e.Label != null && e.Label.StartsWith("Record a guide", StringComparison.Ordinal));
+                Check(recordEntry != null && rec.Any(e => e.Label == "Record more steps into this guide"), "the Guide menu offers Record a guide and Record more steps into this guide");
+                if (recordEntry != null)
+                {
+                    GuideRecordingSession.Quiet = true;
+                    try
+                    {
+                        recordEntry.Run();
+                        Pump();
+                        Check(GuideRecordingSession.Active && editor.WindowState == WindowState.Minimized, "Record a guide from the editor starts recording and tucks the editor away");
+                        Check(editor.GuideMenuEntries().Any(e => e.Label == "Finish recording the guide"), "while recording, the Guide menu offers Finish recording the guide");
+                        GuideRecordingSession.Cancel(ask: false);
+                        Pump();
+                        Check(!GuideRecordingSession.Active && editor.WindowState == WindowState.Normal, "throwing the recording away brings the editor back");
+                    }
+                    finally { if (GuideRecordingSession.Active) GuideRecordingSession.Cancel(ask: false); GuideRecordingSession.Quiet = false; }
+                }
+
                 int before = store.List(templates: false).Count;
                 started = GuideHost.NewGuideFromEditor(editor.BuildContext());
                 Pump();
@@ -392,6 +503,14 @@ namespace NoCap
                     w.SetMarker(new Point(120, 80), add: false);
                     w.HideArea(new Rect(10, 10, 60, 20));
                     Check(w.Guide.Steps[4].Markers.Count == 1 && w.Guide.Steps[4].Markers[0].X == 120 && w.Guide.Steps[4].Hidden.Count == 1, "placing a marker and hiding an area on the picture");
+                    w.SetMarker(new Point(90, 80), add: true);
+                    var original = w.Selected.Markers[0];
+                    w.MoveMarker(original, new Point(500, -10));
+                    w.SaveNow();
+                    var reopened = GuideStore.Load(store.FolderFor(w.Guide)).Steps[4];
+                    Check(reopened.Markers.Count == 2 && reopened.Markers[0].X == 399 && reopened.Markers[0].Y == 0 &&
+                        reopened.Markers[1].X == 90 && reopened.Hidden[0].Fill == GuideBox.Surrounding,
+                        "moving a marker clamps it to the picture, keeps the other marker and saves the cover mode");
 
                     // reorder, duplicate and delete through the window
                     var moved = w.Selected;
@@ -429,6 +548,9 @@ namespace NoCap
                     string out1 = Path.Combine(WorkDir("guides"), "from-window.docx");
                     w.Export(GuideWindow.ExportFormat.Word, GuideVariant.ClientFacing, out1);
                     Check(new FileInfo(out1).Length > 1000, "exporting from the builder writes the file");
+                    string out2 = Path.Combine(WorkDir("guides"), "from-window.pdf");
+                    w.Export(GuideWindow.ExportFormat.Pdf, GuideVariant.Engineering, out2);
+                    Check(File.Exists(out2) && File.ReadAllText(out2).StartsWith("%PDF-", StringComparison.Ordinal), "exporting a PDF from the builder writes the file");
 
                     GuideSession.SetCollector(w, false);
                     Check(!w.Collecting && GuideSession.Collector == null && !GuideSession.TryTake(r, false), "turning collecting off sends captures the usual way again");

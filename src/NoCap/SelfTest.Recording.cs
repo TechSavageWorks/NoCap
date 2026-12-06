@@ -502,6 +502,12 @@ namespace NoCap
             bar.Left = -20000; Pump();
             var shot = Render(bar);
             Check(bar.IsVisible && shot.PixelWidth > 150 && bar.SystemAudioOn && !bar.MicrophoneOn, "recorder control bar opens off-screen (" + shot.PixelWidth + " x " + shot.PixelHeight + ")");
+            // Esc on the bar throws the take away and picks the area again (v0.1.56); Cancel still cancels outright
+            int again = 0, cancels = 0;
+            bar.PickAgainRequested += () => again++;
+            bar.CancelRequested += () => cancels++;
+            bar.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(bar), 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+            Check(again == 1 && cancels == 0, "Esc on the recorder bar asks to pick the area again, not to cancel (" + again + ", " + cancels + ")");
             bar.Close(); Pump();
             Check(!bar.IsVisible, "recorder control bar closes");
 
