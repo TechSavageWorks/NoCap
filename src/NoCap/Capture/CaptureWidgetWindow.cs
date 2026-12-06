@@ -84,7 +84,7 @@ namespace NoCap.Capture
             _host = host;
             Title = "NoCap capture";
             Style = (Style)Application.Current.Resources["NcWindow"];
-            Icon = AppIcons.WindowIcon;
+            Icon = AppIcons.CaptureWidgetIcon;
             ResizeMode = ResizeMode.CanMinimize;
             SizeToContent = SizeToContent.WidthAndHeight;
             ShowActivated = false;

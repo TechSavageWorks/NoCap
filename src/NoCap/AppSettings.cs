@@ -122,7 +122,6 @@ namespace NoCap
         [DataMember(Order = 128)] public NoCap.Capture.PickerLook PickerLook { get; set; }          // null: the usual NoCap blue look
         [DataMember(Order = 129)] public List<NoCap.Capture.PickerTheme> PickerThemes { get; set; } // looks the user saved by name
         // capture widget (Capture/CaptureWidgetWindow.cs): the small capture window
-        [DataMember(Order = 140)] public bool CaptureWidget { get; set; }           // opens when NoCap starts
         [DataMember(Order = 141)] public string CaptureWidgetMode { get; set; }     // "Picture", "Video" or "AllInOne"
         [DataMember(Order = 142)] public string CaptureWidgetSelection { get; set; } // a CaptureAction name for pictures
         [DataMember(Order = 143)] public string CaptureWidgetEffect { get; set; }   // a picture template's name; empty = none
@@ -245,7 +244,6 @@ namespace NoCap
             CaptureBar = true;
             CaptureBarEdge = "Top";
             CaptureBarPosition = 0.5;
-            CaptureWidget = true;
             CaptureWidgetMode = "Picture";
             CaptureWidgetSelection = nameof(CaptureAction.Region);
             CaptureWidgetDelay = 3;
