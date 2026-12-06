@@ -10,6 +10,7 @@
 ^src/NoCap/(Capture/(ContentAreas|ChromiumAccess)\.cs|SelfTest\.(ContentAreas|RealEdge)\.cs)$	Window and content in apps with their own title bar;Window and content in a real Edge window
 ^src/NoCap/(Capture/(HoldWatcher|KeyHoldHook)\.cs|SelfTest\.Hold\.cs)$	Hold to capture
 ^src/NoCap/(Capture/RemoteKeyHook\.cs|NoCapApp\.(Hotkeys|Remote)\.cs|Hotkeys\.cs|SelfTest\.Shortcuts\.cs)$	Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons;Editor app, remote windows and scrolling
+^src/NoCap/(Capture/(CaptureBarWindow|SettingsWindow\.CaptureBar)\.cs|NoCapApp\.CaptureBar\.cs|SelfTest\.CaptureBar\.cs)$	Capture bar
 ^src/NoCap/(Capture/|NoCapApp\.CaptureModes\.cs|ScreenCapture\.cs|SelfTest\.CaptureModes\.cs|SelfTest\.Overlay\.cs)	Capture modes;Capture overlay
 ^src/NoCap/(Editor/|NoCapApp\.EditorTools\.cs|SelfTest\.(Editor[A-Za-z]*|ColourPicker|Toolbar|FocusTools)\.cs)	Editor tools and effects;Round tools from the centre, more shapes, zoom styles;Editor icon and toolbar;Editor takes the shape of each capture;Editor app, remote windows and scrolling;Right-click menus, dragging captures out and the recent strip
 ^src/NoCap/Editor/Explorer	Windows 11 File Explorer menu

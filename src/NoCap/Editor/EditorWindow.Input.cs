@@ -56,7 +56,7 @@ namespace NoCap.Editor
             foreach (var kv in _toolButtons) kv.Value.IsChecked = kv.Key == t;
             if (t != Tool.Select) _selection.Clear();
             if (t != Tool.Area) { _area = null; _areaDraft = null; _areaPath = null; }
-            _surface.Cursor = t == Tool.Select ? Cursors.Arrow : t == Tool.Text ? Cursors.IBeam : t == Tool.Eyedropper ? Cursors.Pen : Cursors.Cross;
+            _surface.Cursor = ToolCursor(t);
             DrawSelection();
             RefreshProperties();
         }
@@ -95,6 +95,7 @@ namespace NoCap.Editor
             var p = ImagePoint(e);
             _dragStart = p; _moveOrigin = p; _moved = false;
             bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
+            if (GrabSelected(p, add, e.ClickCount)) { e.Handled = true; return; }
             switch (_tool)
             {
                 case Tool.Select:
@@ -133,7 +134,7 @@ namespace NoCap.Editor
                     BeginEdit(NewItem(Tool.Text, p), true);
                     break;
                 case Tool.Step:
-                    AddAnnotation(NewItem(Tool.Step, p));
+                    PlaceNew(NewItem(Tool.Step, p));
                     break;
                 case Tool.Eyedropper:
                     SetColour(ImageOps.Sample(_doc.Image, (int)p.X, (int)p.Y));
@@ -145,6 +146,45 @@ namespace NoCap.Editor
                     break;
             }
             e.Handled = true;
+        }
+
+        private static Cursor ToolCursor(Tool t) => t == Tool.Select ? Cursors.Arrow : t == Tool.Text ? Cursors.IBeam : t == Tool.Eyedropper ? Cursors.Pen : Cursors.Cross;
+
+        /// <summary>A drawing tool, as opposed to Select, Select area or the colour picker.</summary>
+        internal static bool DrawingTool(Tool t) => t != Tool.Select && t != Tool.Area && t != Tool.Eyedropper;
+
+        /// <summary>Adds an item the mouse just drew and, when the setting is on, selects it so it can be moved, resized,
+        /// restyled or deleted straight away without switching to Select.</summary>
+        private void PlaceNew(Annotation a)
+        {
+            AddAnnotation(a);
+            if (_settings.EditorSelectNewItems && _doc.Items.Contains(a)) SetSelection(new[] { a });
+        }
+
+        /// <summary>With a drawing tool and something selected (the item just drawn, or pasted shapes): a press on its
+        /// handle resizes it and a press on a selected item moves it. Anywhere else drops the selection and draws as usual.</summary>
+        private bool GrabSelected(Point p, bool add, int clicks = 1)
+        {
+            if (!DrawingTool(_tool) || _selection.Count == 0) return false;
+            if (!add && _selection.Count == 1 && HitHandle(_selection[0], p, out _handle))
+            {
+                _handleStartBox = _selection[0].HandleBox;
+                _handleStartSource = _selection[0].SourceRect;
+                StartDrag(DragMode.Handle);
+                return true;
+            }
+            // a freehand stroke often starts on the last one (handwriting), so the pen only grabs by the handles
+            var hit = add || _tool == Tool.Pen ? null : _selection.LastOrDefault(a => a.Hit(p));
+            if (hit != null)
+            {
+                if (clicks == 2 && hit.HasText) { SetSelection(new[] { hit }); BeginEdit(hit, false); return true; }
+                StartDrag(DragMode.Move);
+                return true;
+            }
+            _selection.Clear();
+            DrawSelection();
+            RefreshProperties();
+            return false;
         }
 
         private void StartDrag(DragMode mode)
@@ -159,6 +199,12 @@ namespace NoCap.Editor
             {
                 if (_tool == Tool.Select && _selection.Count == 1)
                     _surface.Cursor = HitHandle(_selection[0], ImagePoint(e), out _) ? Cursors.SizeAll : Cursors.Arrow;
+                else if (DrawingTool(_tool))
+                {
+                    var at = ImagePoint(e);
+                    bool grab = _selection.Count > 0 && ((_selection.Count == 1 && HitHandle(_selection[0], at, out _)) || (_tool != Tool.Pen && _selection.Any(a => a.Hit(at))));
+                    _surface.Cursor = grab ? Cursors.SizeAll : ToolCursor(_tool);
+                }
                 var over = _tool == Tool.Select ? _doc.Items.LastOrDefault(i => i.Hit(ImagePoint(e))) : null;
                 if (over != _hover) { _hover = over; DrawSelection(); }
                 if (_tool == Tool.Area)
@@ -260,7 +306,7 @@ namespace NoCap.Editor
                 case Tool.Pen:
                     if (d.Points.Count == 1) d.Points.Add(d.Points[0] + new Vector(0.5, 0.5));
                     var pb = d.PointsBox(); d.A = pb.TopLeft; d.B = pb.BottomRight;
-                    AddAnnotation(d);
+                    PlaceNew(d);
                     return;
                 case Tool.Crop:
                     if (tiny) Redraw(); else Crop(d.Box);
@@ -278,7 +324,7 @@ namespace NoCap.Editor
                         d.B = d.A + new Vector(size.Width, size.Height);
                     }
                     else { var r = d.Box; d.A = r.TopLeft; d.B = r.BottomRight; }
-                    AddAnnotation(d);
+                    PlaceNew(d);
                     return;
                 case Tool.Callout:
                     PlaceCallout(d, tiny);
@@ -286,12 +332,12 @@ namespace NoCap.Editor
                     return;
                 case Tool.Magnify:
                     PlaceMagnifier(d, tiny);
-                    AddAnnotation(d);
+                    PlaceNew(d);
                     return;
             }
             if (tiny) { Redraw(); return; }
             if (d.Kind != Tool.Arrow && d.Kind != Tool.Line) { var r = d.Box; d.A = r.TopLeft; d.B = r.BottomRight; }
-            AddAnnotation(d);
+            PlaceNew(d);
         }
 
         private void CancelDrag()
@@ -319,6 +365,30 @@ namespace NoCap.Editor
             var tail = new Point(box.X + box.Width * 0.25, box.Bottom + 46);
             if (tail.Y > ImageRect.Bottom) tail = new Point(box.X + box.Width * 0.25, box.Y - 46);
             d.Tail = new Point(Math.Max(0, Math.Min(ImageRect.Right, tail.X)), Math.Max(0, Math.Min(ImageRect.Bottom, tail.Y)));
+        }
+
+        /// <summary>Test hook: a left-button drag from a to b with the current tool, through the same press and release
+        /// steps as the mouse. Returns the item drawn, or null when the press grabbed the selection (moved or resized it).</summary>
+        internal Annotation TestDrag(Point a, Point b)
+        {
+            CommitText();
+            _dragStart = a; _moveOrigin = a; _moved = false;
+            if (GrabSelected(a, false))
+            {
+                BeginLiveChange();
+                if (_mode == DragMode.Move) foreach (var s in _selection) s.MoveBy(b - a);
+                else if (_mode == DragMode.Handle) DragHandle(_selection[0], _handle, b, false);
+                _mode = DragMode.None;
+                if (_surface.IsMouseCaptured) _surface.ReleaseMouseCapture();
+                Redraw();
+                return null;
+            }
+            var d = NewItem(_tool, a);
+            _draft = d; _mode = DragMode.Draw;
+            DragDraft(b, ModifierKeys.None);
+            _draft = null; _mode = DragMode.None;
+            FinishDraft(d);
+            return d;
         }
 
         /// <summary>Test hook: a magnifier drag from a to b, as the mouse does it. Returns what the drag showed just before release and the item that was added.</summary>
@@ -581,7 +651,7 @@ namespace NoCap.Editor
             var a = edit.Target;
             if (edit.IsNew)
             {
-                if (text.Length > 0 || a.Kind == Tool.Callout) { a.Text = text; AddAnnotation(a); }
+                if (text.Length > 0 || a.Kind == Tool.Callout) { a.Text = text; PlaceNew(a); }
                 else Redraw();
                 return;
             }
@@ -603,7 +673,7 @@ namespace NoCap.Editor
             if (ctrl && key == Key.Z) Undo();
             else if (ctrl && key == Key.Y) Redo();
             else if (AreaKey(key, ctrl, shift)) { }
-            else if (ctrl && !shift && key == Key.C) { if (_selection.Count > 0) CopySelection(); else CopyToClipboard(); }
+            else if (ctrl && !shift && key == Key.C) { if (_selection.Count > 0 && !DrawingTool(_tool)) CopySelection(); else CopyToClipboard(); }
             else if (ctrl && !shift && key == Key.X) CutSelection();
             else if (ctrl && shift && key == Key.OemCloseBrackets) BringToFront();
             else if (ctrl && shift && key == Key.OemOpenBrackets) SendToBack();
