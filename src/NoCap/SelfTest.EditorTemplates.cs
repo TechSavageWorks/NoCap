@@ -121,12 +121,12 @@ namespace NoCap
                 editor.SelectTool(Tool.Arrow);
                 editor.SetSelection(new[] { box });
                 int changed = editor.ApplyStyleSet(ocean, wholePicture: false);
-                Check(changed == 1 && ImageOps.Hex(box.Colour) == "#1E88E5" && ImageOps.Hex(editor.Items.First(i => i.Kind == Tool.Arrow).Colour) == "#E53935", "a style set restyles the selected item only (" + changed + ")");
+                Check(changed == 1 && ImageOps.Hex(box.Colour) == "#1E88E5" && ImageOps.Hex(editor.Items.First(i => i.Kind == Tool.Arrow).Colour) == ImageOps.Hex(Colors.Red), "a style set restyles the selected item only (" + changed + ")");
                 Check(ToolPresets.Current(settings, Tool.Arrow).Colour == "#1E88E5" && ToolPresets.Current(settings, Tool.Callout).Fill == "#E3F2FD" && ToolPresets.Current(settings, Tool.Blur).LookKey() == blurLook,
                       "a style set becomes every drawing tool's look and leaves blur's");
                 Check(editor.CurrentLook(Tool.Arrow).Colour == "#1E88E5", "the tool in use takes the set's look straight away");
                 editor.Undo();
-                Check(editor.Items.Any(i => i.Kind == Tool.Rectangle && ImageOps.Hex(i.Colour) == "#E53935"), "undo puts the item's look back");
+                Check(editor.Items.Any(i => i.Kind == Tool.Rectangle && ImageOps.Hex(i.Colour) == ImageOps.Hex(Colors.Red)), "undo puts the item's look back");
 
                 editor.SetSelection(new Annotation[0]);
                 editor.PromptStyleSets(d =>
