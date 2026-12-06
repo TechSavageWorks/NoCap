@@ -524,9 +524,9 @@ namespace NoCap
                 CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
 
                 ScrollArrows arrowsSeen = null;
-                ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000)
+                ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000, double startOffset = 0)
                 {
-                    sv.ScrollToTop(); ScPumpFor(200);
+                    sv.ScrollToVerticalOffset(startOffset); ScPumpFor(200);
                     ScUncover(hwnd, area);
                     ScrollPreview seen = null;
                     arrowsSeen = null;
@@ -576,6 +576,27 @@ namespace NoCap
                 Check(goneAfterClick, "scroll arrows: clicking the down arrow picks down and the arrows go");
                 Check(clicked != null && !clicked.Cancelled && !clicked.Manual && clicked.Direction == "Down" && clicked.Stitch != null && clicked.Stitch.Height > area.Height * 3 && sv.VerticalOffset >= sv.ScrollableHeight - 1,
                     "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0") + ")");
+
+                var clickedUp = Run(false, true, p =>
+                {
+                    var at = arrowsSeen?.BoundsOf("Up") ?? DRect.Empty;
+                    Check(!at.IsEmpty && at.Top < area.Top + area.Height / 2, "scroll arrows: Up is shown near the top");
+                    if (!at.IsEmpty) ScClick(ScCentre(at));
+                }, "up arrow click", arrows: true, waitOne: true, startOffset: 240);
+                Check(clickedUp?.Direction == "Up" && !clickedUp.Manual && clickedUp.Stitch?.Height > area.Height && sv.VerticalOffset <= 1,
+                    "scroll arrows: Up captures from the current position to the top (" + clickedUp?.StopReason + ")");
+
+                var manualUp = Run(true, true, p =>
+                {
+                    var at = ScCentre(area);
+                    CaptureNative.SetCursorPos(at.X, at.Y);
+                    ScPumpFor(80);
+                    CaptureNative.Wheel(2, false);
+                    ScPumpUntil(() => p != null && p.ShownFrames >= 2, 3000);
+                    ScPress(0x0D);
+                }, "manual upward wheel", startOffset: 240);
+                Check(manualUp?.Direction == "Up" && manualUp.Manual && manualUp.Stitch?.Height > area.Height,
+                    "manual scrolling: the first upward movement sets the capture direction (" + manualUp?.StopReason + ")");
 
                 // scrolling with the wheel instead: the arrows go and it's scroll-it-yourself, Enter finishes
                 bool goneAfterWheel = false;

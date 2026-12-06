@@ -11,7 +11,7 @@ namespace NoCap.Capture
     /// <summary>
     /// Scrolls a window or element step by step, captures each step and stitches the frames (see <see cref="ScrollStitcher"/>).
     /// Scrolls with UI Automation's ScrollPattern when the element offers it, otherwise with mouse-wheel input at the
-    /// area. Down, right, or both (down each column, then across, for pages that are wide and tall). In the manual mode
+    /// area. Up, down, right, or both (down each column, then across, for pages that are wide and tall). In the manual mode
     /// the user scrolls and NoCap joins the frames as they go. Every frame waits for the page to stop moving first, and a
     /// frame that can't be lined up is never appended: NoCap looks again, then scrolls back and takes a smaller step, and
     /// stops if even that can't be placed, so nothing is repeated or guessed. The area stays outlined (and the rest of the
@@ -36,7 +36,7 @@ namespace NoCap.Capture
             public bool PickAgain;
             /// <summary>True when the person scrolled (no arrow was clicked, or none was offered in a manual run).</summary>
             public bool Manual;
-            /// <summary>The way it went: Down, Right or Both.</summary>
+            /// <summary>The way it went: Up, Down, Right or Both.</summary>
             public string Direction = "";
         }
 
@@ -65,9 +65,9 @@ namespace NoCap.Capture
             public ScrollWarning Warning; // "scrolled too far", while it's up
 
             /// <summary>Puts up the bold "scrolled too far" banner in the area (once; it stays until a view joins).</summary>
-            public void Warn(Rectangle area, bool horizontal)
+            public void Warn(Rectangle area, bool horizontal, bool up)
             {
-                if (Warning == null || Warning.IsDisposed) Warning = new ScrollWarning(area, horizontal);
+                if (Warning == null || Warning.IsDisposed) Warning = new ScrollWarning(area, horizontal, up);
                 if (!Warning.Visible) { Warning.Show(); try { WarningShown?.Invoke(Warning); } catch (Exception ex) { Log.Warn("Scroll warning hook: " + ex.Message); } }
             }
 
@@ -121,12 +121,12 @@ namespace NoCap.Capture
             public string Reason => Cancel ? "cancelled" : "stopped with Enter or Stop";
 
             /// <summary>Progress: in the preview when it's shown, otherwise in the note.</summary>
-            public void Show(ScrollStitcher stitcher, bool horizontal, string label, string hint)
+            public void Show(ScrollStitcher stitcher, bool horizontal, string label, string hint, bool up = false)
             {
                 if (Preview != null && !Preview.IsDisposed)
                 {
                     if (hint != null) Preview.SetHint(hint);
-                    if (stitcher != null) Preview.UpdateFrom(stitcher, horizontal, label);
+                    if (stitcher != null) Preview.UpdateFrom(stitcher, horizontal, label, up);
                     return;
                 }
                 Toast?.SetText(null, label + (stitcher != null ? ": " + stitcher.Frames : "") + (hint != null ? " · " + hint : ""));
@@ -142,7 +142,7 @@ namespace NoCap.Capture
             public Point Center;              // where the wheel turns
             public List<Point> OtherSpots = new List<Point>();   // where else to try when the wheel there moves nothing
             public readonly HashSet<Point> Tried = new HashSet<Point>();   // spots tried since the last frame that moved
-            public bool Horizontal;
+            public bool Horizontal, Up;
             public ScrollPattern Pattern;
             public bool PatternUnproven;
             public int Notches = 3;
@@ -175,8 +175,8 @@ namespace NoCap.Capture
             else if (!manual && window != IntPtr.Zero)
             {
                 if (direction != "Right") { var f = await FindPatternAsync(window, spots, false); vertical = f.Pattern; if (f.Pattern != null) center = f.At; }
-                if (direction != "Down") horizontal = (await FindPatternAsync(window, direction == "Right" ? spots : new List<Point> { center }, true)).Pattern;
-                Note("area " + area + "; scroll pattern " + (vertical != null ? "found at " + center : "not found") + (direction != "Down" ? ", sideways " + (horizontal != null ? "found" : "not found") : ""));
+                if (direction == "Right" || direction == "Both") horizontal = (await FindPatternAsync(window, direction == "Right" ? spots : new List<Point> { center }, true)).Pattern;
+                Note("area " + area + "; scroll pattern " + (vertical != null ? "found at " + center : "not found") + ((direction == "Right" || direction == "Both") ? ", sideways " + (horizontal != null ? "found" : "not found") : ""));
             }
             if (window != IntPtr.Zero) Native.SetForegroundWindow(window);
 
@@ -188,7 +188,7 @@ namespace NoCap.Capture
                 var preview = new ScrollPreview();
                 if (preview.PlaceBeside(area))
                 {
-                    preview.SetHint(offerArrows ? ArrowsHint : manual ? (direction == "Right" ? "Scroll right yourself · Enter finishes · Esc picks again" : "Scroll down yourself · Enter finishes · Esc picks again") : "Enter stops · Esc picks again");
+                    preview.SetHint(offerArrows ? ArrowsHint : manual ? ManualHint(direction == "Right", direction == "Up") : "Enter stops · Esc picks again");
                     preview.Show();
                     control.Preview = preview;
                     try { PreviewShown?.Invoke(preview); } catch (Exception ex) { Log.Warn("Scroll preview hook: " + ex.Message); }
@@ -206,16 +206,15 @@ namespace NoCap.Capture
                     return;
                 }
                 bool h = dir == "Right";
-                var pass = new Pass { Area = area, Center = center, Horizontal = h, Pattern = h ? horizontal : vertical, Delay = delay, StartCursor = startCursor, Control = control };
+                var pass = new Pass { Area = area, Center = center, Horizontal = h, Up = dir == "Up", Pattern = h ? horizontal : vertical, Delay = delay, StartCursor = startCursor, Control = control };
                 pass.OtherSpots.AddRange(spots.Where(p => p != center));
-                if (pass.Pattern != null)
+                if (pass.Pattern != null && !pass.Up)
                 {
                     await Task.Run(() => TryScrollToStart(pass.Pattern, h));
                     await Task.Delay(delay);
                 }
                 var r = await AutoPassAsync(pass, maxLength, outcome);
-                if (h) TurnBack(r);
-                outcome.Stitch = r;
+                outcome.Stitch = OrientResult(r, h, pass.Up);
             }
             try
             {
@@ -234,10 +233,10 @@ namespace NoCap.Capture
                         if (v != null || hz != null) arrows.Offer(v != null, hz != null, v != null && hz != null);
                         Note("arrows: " + (v != null ? "down " : "") + (hz != null ? "right" : ""));
                     }, ui);
-                    var r = await ManualAsync(area, direction == "Right", maxLength, control, outcome);
+                    var r = await ManualAsync(area, direction, maxLength, control, outcome);
                     if (r != null || arrows.Chosen == null)
                     {
-                        outcome.Stitch = r; outcome.Manual = true; outcome.Direction = direction == "Right" ? "Right" : "Down";
+                        outcome.Stitch = r; outcome.Manual = true;
                     }
                     else
                     {
@@ -254,8 +253,8 @@ namespace NoCap.Capture
                 }
                 else if (manual)
                 {
-                    var r = await ManualAsync(area, direction == "Right", maxLength, control, outcome);
-                    outcome.Stitch = r; outcome.Manual = true; outcome.Direction = direction == "Right" ? "Right" : "Down";
+                    var r = await ManualAsync(area, direction, maxLength, control, outcome);
+                    outcome.Stitch = r; outcome.Manual = true;
                 }
                 else await Auto(direction);
             }
@@ -363,6 +362,7 @@ namespace NoCap.Capture
                 c.Poll();
                 if (c.Cancel || (c.Stop && stitcher.Frames > 0)) { outcome.StopReason = c.Reason; break; }
                 var px = await GrabSettledAsync(p.Area, p.Horizontal);
+                if (p.Up) px = ReverseRows(px, p.Area.Width, p.Area.Height);
                 StitchStep step = null;
                 if (backedOff)
                 {
@@ -395,7 +395,7 @@ namespace NoCap.Capture
                         + (step.IsEnd ? "unchanged, the end" : step.Rejected ? "rejected, " + step.Detail : step.Detail)
                         + " | header " + stitcher.Header + ", footer " + stitcher.Footer + ", columns " + stitcher.BandLeft + "-" + stitcher.BandRight + ", length " + stitcher.Length);
                     if (step.IsEnd) { outcome.StopReason = "reached the end"; break; }
-                    if (step.Truncated) { c.Show(stitcher, p.Horizontal, p.Label, null); outcome.StopReason = "reached the " + maxLength + " pixel limit"; break; }
+                    if (step.Truncated) { c.Show(stitcher, p.Horizontal, p.Label, null, p.Up); outcome.StopReason = "reached the " + maxLength + " pixel limit"; break; }
                     if (step.Rejected)
                     {
                         if (!looked)
@@ -419,7 +419,7 @@ namespace NoCap.Capture
                     backoffs = 0; looked = false; settled = false;
                     p.Tried.Clear();
                 }
-                c.Show(stitcher, p.Horizontal, p.Label, step != null && step.Shift > 0 ? "Enter stops · Esc picks again" : null);
+                c.Show(stitcher, p.Horizontal, p.Label, step != null && step.Shift > 0 ? "Enter stops · Esc picks again" : null, p.Up);
                 if (frame + 1 >= MaxFrames) { outcome.StopReason = "took " + MaxFrames + " steps"; break; }
                 if (c.Poll()) { outcome.StopReason = c.Reason; break; }
 
@@ -443,7 +443,11 @@ namespace NoCap.Capture
                     else if (moreHelped && step.Shift > body * 0.8 && p.Notches > 1)
                         p.Notches = Math.Max(1, (int)Math.Floor(body * 0.65 * lastNotches / step.Shift));
                 }
-                lastByPattern = await ScrollAsync(p, p.Notches, null, () => !stitcher.IsUnmoved(Grab(p.Area, p.Horizontal)));
+                lastByPattern = await ScrollAsync(p, p.Notches, null, () =>
+                {
+                    var framePixels = Grab(p.Area, p.Horizontal);
+                    return !stitcher.IsUnmoved(p.Up ? ReverseRows(framePixels, p.Area.Width, p.Area.Height) : framePixels);
+                });
                 lastNotches = p.Notches;
                 if (await WaitOrInterrupt(c, p.Delay)) { outcome.StopReason = c.Reason; break; }
             }
@@ -473,6 +477,7 @@ namespace NoCap.Capture
                 foreach (int quarter in new[] { 2, 1, 3 })
                 {
                     int along = stitcher.Header + stitcher.BodyHeight * quarter / 4;
+                    if (p.Up) along = p.Area.Height - 1 - along;
                     foreach (int across in new[] { stitcher.BandLeft + 6, (stitcher.BandLeft + stitcher.BandRight) / 2, stitcher.BandRight - 6 })
                         options.Add(p.Horizontal ? new Point(p.Area.X + along, p.Area.Y + across) : new Point(p.Area.X + across, p.Area.Y + along));
                 }
@@ -495,6 +500,7 @@ namespace NoCap.Capture
         /// </summary>
         private static async Task<bool> ScrollAsync(Pass p, int notches, bool? byPattern, Func<bool> moved = null)
         {
+            if (p.Up) notches = -notches;
             bool usePattern = p.Pattern != null && byPattern != false;
             if (usePattern && await Task.Run(() => TryScrollPattern(p.Pattern, p.Horizontal, notches))) return true;
             if (byPattern == null) { p.Pattern = null; p.PatternUnproven = false; }   // fall back to the wheel for the rest
@@ -517,12 +523,27 @@ namespace NoCap.Capture
         /// (a view part way through a smooth scroll lines up like any other). Enter (or Stop) finishes, Esc (or Cancel) cancels.
         /// "Jumped too far" shows only when views have kept failing to line up for a moment after a real scroll.
         /// </summary>
-        private static async Task<StitchResult> ManualAsync(Rectangle area, bool horizontal, int maxLength, RunControl c, Outcome outcome)
+        private static string ManualHint(bool horizontal, bool up) =>
+            (horizontal ? "Scroll right yourself" : up ? "Scroll up yourself" : "Scroll up or down yourself") + " · Enter finishes · Esc picks again";
+
+        private static async Task<StitchResult> ManualAsync(Rectangle area, string direction, int maxLength, RunControl c, Outcome outcome)
         {
-            var stitcher = NewStitcher(area, horizontal, Options(area, horizontal, maxLength));
-            stitcher.Add(await GrabSettledAsync(area, horizontal, c), PointerRow(area, horizontal));
-            string hint = (horizontal ? "Scroll right yourself" : "Scroll down yourself") + " · Enter finishes · Esc picks again";
-            c.Show(stitcher, horizontal, "Scrolling capture", c.Arrows != null && c.Arrows.Showing ? ArrowsHint : hint);
+            bool horizontal = direction == "Right", up = direction == "Up";
+            var options = Options(area, horizontal, maxLength);
+            var stitcher = NewStitcher(area, horizontal, options);
+            var initial = await GrabSettledAsync(area, horizontal, c);
+            int initialPointer = PointerRow(area, horizontal);
+            int ReversePointer(int row) => row < 0 ? -1 : area.Height - 1 - row;
+            stitcher.Add(up ? ReverseRows(initial, area.Width, area.Height) : initial,
+                up ? ReversePointer(initialPointer) : initialPointer);
+            ScrollStitcher upward = null;
+            if (!up && !horizontal)
+            {
+                upward = NewStitcher(area, false, options);
+                upward.Add(ReverseRows(initial, area.Width, area.Height), ReversePointer(initialPointer));
+            }
+            string hint = ManualHint(horizontal, up);
+            c.Show(stitcher, horizontal, "Scrolling capture", c.Arrows != null && c.Arrows.Showing ? ArrowsHint : hint, up);
             bool joinedAny = false;
             var started = DateTime.UtcNow;
             bool warned = false;
@@ -543,29 +564,45 @@ namespace NoCap.Capture
                 {
                     // a still view still doesn't line up with what's joined: the scroll went past the end of the last view
                     warned = true;
-                    c.Show(null, horizontal, "Scrolling capture", horizontal ? "Scrolled too far: scroll back left a little" : "Scrolled too far: scroll back up a little");
-                    c.Warn(area, horizontal);
+                    c.Show(null, horizontal, "Scrolling capture", horizontal ? "Scrolled too far: scroll back left a little" : up ? "Scrolled too far: scroll back down a little" : "Scrolled too far: scroll back up a little");
+                    c.Warn(area, horizontal, up);
                     Note("warning: scrolled too far");
                 }
                 if (lastTried != null && px.SequenceEqual(lastTried)) continue;     // looked at this one already
-                if (stitcher.IsUnmoved(px))                                          // nothing scrolled (an animation, a caret), or back where it joined last
+                var oriented = up ? ReverseRows(px, area.Width, area.Height) : px;
+                if (stitcher.IsUnmoved(oriented))                                          // nothing scrolled (an animation, a caret), or back where it joined last
                 {
                     lastTried = px;
-                    if (warned) { warned = false; failingSince = null; c.Unwarn(); c.Show(stitcher, horizontal, "Scrolling capture", hint); }
+                    if (warned) { warned = false; failingSince = null; c.Unwarn(); c.Show(stitcher, horizontal, "Scrolling capture", hint, up); }
                     continue;
                 }
                 // the pointer is over the page while you scroll: a hover highlight or tooltip under it isn't a scroll
                 int pointer = PointerRow(area, horizontal);
-                if (stitcher.ChangedOnlyNearPointer(px, pointer)) { lastTried = px; continue; }
-                var step = stitcher.Add(px, pointer, settled);
-                if (step.Truncated) { c.Show(stitcher, horizontal, "Scrolling capture", null); outcome.StopReason = "reached the " + maxLength + " pixel limit"; break; }
+                if (up) pointer = ReversePointer(pointer);
+                if (stitcher.ChangedOnlyNearPointer(oriented, pointer)) { lastTried = px; continue; }
+                var step = stitcher.Add(oriented, pointer, settled);
+                if (step.Rejected && upward != null)
+                {
+                    var reverseStep = upward.Add(ReverseRows(px, area.Width, area.Height), ReversePointer(pointer), settled);
+                    if (!reverseStep.Rejected && reverseStep.Shift > 0)
+                    {
+                        stitcher = upward;
+                        up = true;
+                        c.Warning?.Dispose();
+                        c.Warning = null;
+                        hint = ManualHint(false, true);
+                        step = reverseStep;
+                    }
+                }
+                if (step.Truncated) { c.Show(stitcher, horizontal, "Scrolling capture", null, up); outcome.StopReason = "reached the " + maxLength + " pixel limit"; break; }
                 if (!step.Rejected)
                 {
                     // you scrolled: the arrows go, it's scroll-it-yourself from here
                     if (!joinedAny) c.Arrows?.Hide();
                     joinedAny = true;
+                    upward = null;
                     lastTried = px;
-                    c.Show(stitcher, horizontal, "Scrolling capture", hint);
+                    c.Show(stitcher, horizontal, "Scrolling capture", hint, up);
                     warned = false; failingSince = null;
                     c.Unwarn();
                     continue;
@@ -576,9 +613,8 @@ namespace NoCap.Capture
                 // joins for a while, the scroll went past the end of the last view (shown at the top of the loop)
                 if (failingSince == null) { failingSince = DateTime.UtcNow; Log.Info("Scrolling capture (manual): frame not joined, " + step.Detail); }
             }
-            var r = stitcher.Finish();
-            if (horizontal) TurnBack(r);
-            return r;
+            outcome.Direction = horizontal ? "Right" : up ? "Up" : "Down";
+            return OrientResult(stitcher.Finish(), horizontal, up);
         }
 
         /// <summary>
@@ -689,10 +725,29 @@ namespace NoCap.Capture
             return r;
         }
 
-        private static void TurnBack(StitchResult r)
+        internal static StitchResult OrientResult(StitchResult result, bool horizontal, bool up)
         {
-            r.Pixels = ScrollStitcher.Transpose(r.Pixels, r.Width, r.Height);
-            int w = r.Height; r.Height = r.Width; r.Width = w;
+            if (result == null) return null;
+            if (horizontal)
+            {
+                result.Pixels = ScrollStitcher.Transpose(result.Pixels, result.Width, result.Height);
+                (result.Width, result.Height) = (result.Height, result.Width);
+            }
+            else if (up)
+            {
+                result.Pixels = ReverseRows(result.Pixels, result.Width, result.Height);
+                (result.Header, result.Footer) = (result.Footer, result.Header);
+                result.Shifts.Reverse();
+            }
+            return result;
+        }
+
+        internal static int[] ReverseRows(int[] pixels, int width, int height)
+        {
+            var reversed = new int[pixels.Length];
+            for (int row = 0; row < height; row++)
+                Array.Copy(pixels, row * width, reversed, (height - 1 - row) * width, width);
+            return reversed;
         }
 
         /// <summary>

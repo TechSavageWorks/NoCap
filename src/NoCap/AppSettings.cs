@@ -104,7 +104,7 @@ namespace NoCap
         [DataMember(Order = 112)] public bool RemoteShortcutsFirst { get; set; }   // NoCap's shortcuts win over remote-access windows
         [DataMember(Order = 113)] public List<string> RemoteApps { get; set; }      // process names counted as remote-access windows
         [DataMember(Order = 114)] public string FileNamePattern { get; set; }       // capture file names, see ImageFiles.NameFromPattern
-        [DataMember(Order = 115)] public string ScrollDirection { get; set; }       // "Down", "Right" or "Both"; null = from ScrollHorizontal
+        [DataMember(Order = 115)] public string ScrollDirection { get; set; }       // "Up", "Down", "Right" or "Both"; null = from ScrollHorizontal
         [DataMember(Order = 116)] public bool DimOutsideCaptureArea { get; set; }   // scrolling, video and GIF: dim the rest of the screen
         [DataMember(Order = 117)] public bool PickSmallestPart { get; set; }        // picker: highlight the control under the pointer instead of the window's content
         [DataMember(Order = 118)] public bool HoldTipShown { get; set; }            // "holding PrtScn can't work on this keyboard" was shown once
@@ -326,7 +326,7 @@ namespace NoCap
 
         /// <summary>Which way a scrolling capture scrolls: Down, Right, or Both (down each column, then across).</summary>
         public string EffectiveScrollDirection =>
-            ScrollDirection == "Right" || ScrollDirection == "Both" || ScrollDirection == "Down" ? ScrollDirection : (ScrollHorizontal ? "Right" : "Down");
+            ScrollDirection == "Up" || ScrollDirection == "Right" || ScrollDirection == "Both" || ScrollDirection == "Down" ? ScrollDirection : (ScrollHorizontal ? "Right" : "Down");
 
         public static readonly IReadOnlyDictionary<CaptureAction, string> DefaultHotkeys = new Dictionary<CaptureAction, string>
         {

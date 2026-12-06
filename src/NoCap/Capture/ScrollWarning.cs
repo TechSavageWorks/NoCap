@@ -17,18 +17,19 @@ namespace NoCap.Capture
         public static readonly Size SizeDip = new Size(420, 92);
         public const int GapDip = 12;
 
-        private readonly bool _horizontal;
+        private readonly bool _horizontal, _up;
         private readonly float _s;
         private static readonly Color Back = Color.FromArgb(0xB9, 0x1C, 0x1C), Fore = Color.White, Soft = Color.FromArgb(0xFE, 0xE2, 0xE2);
 
         /// <summary>True when Windows leaves the banner out of screen captures (then it sits inside the area).</summary>
         public bool Excluded { get; private set; }
         public string Title => "Scrolled too far";
-        public string Detail => _horizontal ? "Scroll back left a little until this goes away" : "Scroll back up a little until this goes away";
+        public string Detail => _horizontal ? "Scroll back left a little until this goes away" : _up ? "Scroll back down a little until this goes away" : "Scroll back up a little until this goes away";
 
-        public ScrollWarning(Rectangle area, bool horizontal)
+        public ScrollWarning(Rectangle area, bool horizontal, bool up = false)
         {
             _horizontal = horizontal;
+            _up = up;
             _s = (float)Math.Max(1.0, NoCap.Ui.Dpi.Scale);
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
@@ -111,7 +112,7 @@ namespace NoCap.Capture
             using (var circle = new SolidBrush(Fore)) g.FillEllipse(circle, pad, pad, icon, icon);
             var st = g.Save();
             g.TranslateTransform(pad + icon / 2, pad + icon / 2);
-            g.RotateTransform(_horizontal ? -90 : 0);
+            g.RotateTransform(_horizontal ? -90 : _up ? 180 : 0);
             using (var pen = new Pen(Back, icon / 9f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
             {
                 float a = icon * 0.24f;

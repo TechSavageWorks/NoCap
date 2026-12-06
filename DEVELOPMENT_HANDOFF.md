@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: support upward scrolling capture from the current view, with a top arrow and manual wheel detection. Check orientation, fixed bars, and actual Windows scrolling.
 - v0.1.77 (PR #76): autosave edits to image files in the capture folder or Library, persist undo and redo in a companion archive, and sort Recents by the updated file time. The Windows editor test verifies pixels, ordering, reopen, undo, and redo.
 - v0.1.76 (PR #75): the capture widget opens on demand. The tray menu and window use a dedicated icon, and the tray item is between Editor and Library. Windows checks cover tray order and opening the widget.
 - v0.1.75 (PR #74): editor tab menu offers Close tab, Close other tabs, Close all tabs, and directional closing. Group actions use the existing unsaved changes prompts. Windows editor self-test exercises the menu and closing behavior.

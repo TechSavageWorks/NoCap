@@ -140,6 +140,15 @@ namespace NoCap
             Check(rb.NoOverlapCount == 0 && rb.Footer > SfFooter && bButtons == 1 && bLabels == 1 && boxes == 1,
                 "scroll frames: a floating box joins the footer and neither it nor the sidebar's button repeats (footer " + rb.Footer + ", buttons " + bButtons + ", boxes " + boxes + ")");
 
+            var ascending = frames.AsEnumerable().Reverse().Select(f => ScrollingCapture.ReverseRows(f, SfW, SfH)).ToList();
+            var reverseOptions = SfOptions();
+            reverseOptions.AppendWithoutOverlap = false;
+            var ru = ScrollingCapture.OrientResult(ScrollStitcher.Stitch(ascending, SfW, SfH, reverseOptions), false, true);
+            Check(ru.Height == expectH && ru.NoOverlapCount == 0 && ru.Header == r.Header && ru.Footer == r.Footer
+                && Enumerable.Range(SfHeader, expectH - SfHeader - SfFooter).All(y =>
+                    Enumerable.Range(SfSide, SfW - SfSide - SfBar).All(x => ru.Pixels[y * SfW + x] == r.Pixels[y * SfW + x])),
+                "scroll frames: capturing up keeps page rows in reading order with the header and footer in place");
+
             // ---- the same pages, scrolling right (frames turned on their side) ----
             var sideways = frames.Select(f => ScrollStitcher.Transpose(f, SfW, SfH)).ToList();
             var rh = ScrollStitcher.Stitch(sideways, SfH, SfW, SfOptions(), horizontal: true);
