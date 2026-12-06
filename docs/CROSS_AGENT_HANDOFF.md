@@ -11,3 +11,5 @@ GitHub Actions writes the pushed branch, commit, and CI links in **Cross-agent h
 Takeover prompt: “Continue this PR from its latest pushed branch. Read the existing handoff, verify CI for the exact commit, and pick up at the next step.”
 
 To reuse, copy this guide and `.github/workflows/cross-agent-handoff.yml` and link it in shared repo instructions. Verify a same-repo draft PR and a subsequent push before relying on it.
+
+Validation: in the PR, open the newest **Cross-agent handoff** run. Confirm its commit matches the PR head and its checks link points to that same commit. A successful checkpoint is not a successful application build.
