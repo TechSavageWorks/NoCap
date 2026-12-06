@@ -432,7 +432,7 @@ namespace NoCap
             Check(Math.Abs(scroller.HorizontalOffset - now) < 0.5 && Math.Abs(editor.Zoom - zoom) < 1e-9, "a tilt elsewhere in the editor leaves the strip and the zoom alone");
         }
 
-        /// <summary>Favourites from the recent strip: the menu item and the star in each thumbnail's corner (v0.1.31).</summary>
+        /// <summary>Favourites from the recent strip: the menu item and the star in each thumbnail's corner (v0.1.35).</summary>
         private static void MenusRecentFavourites(EditorWindow editor, List<string> files)
         {
             string newest = files.Last(), older = files[files.Count - 2];
@@ -493,7 +493,7 @@ namespace NoCap
             Pump();
         }
 
-        /// <summary>Favourites in the library: the menu item and the star on each tile (v0.1.31).</summary>
+        /// <summary>Favourites in the library: the menu item and the star on each tile (v0.1.35).</summary>
         private static void MenusLibraryFavourites(LibraryWindow w, LibraryIndex index)
         {
             var first = w.Results[0];

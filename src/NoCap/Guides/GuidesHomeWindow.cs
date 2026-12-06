@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -54,6 +55,32 @@ namespace NoCap.Guides
 
         public static void ShowHome() => GuidesHomeWindow.ShowFor();
 
+        /// <summary>Every template to start from: NoCap's own first, then the ones you saved.</summary>
+        public static List<Guide> Templates()
+        {
+            var list = GuideStarterTemplates.All();
+            try { list.AddRange(Store.List(templates: true)); }
+            catch (Exception ex) { Log.Warn("Listing guide templates failed: " + ex.Message); }
+            return list;
+        }
+
+        /// <summary>Puts an editable copy of a built-in template among your own templates.</summary>
+        public static Guide CopyToMyTemplates(Guide template)
+        {
+            try { return Store.Copy(template, asTemplate: true, keepImages: false, title: template.Title + " (my copy)"); }
+            catch (Exception ex) { Log.Error("Copy template failed", ex); NcDialog.Error(null, "Couldn't copy the template", "The details below are also in the log.", ex); return null; }
+        }
+
+        /// <summary>Starts a guide from a template with the editor's picture in its first step. It collects, so the next captures fill the next steps.</summary>
+        public static GuideWindow FromTemplateWithPicture(Guide template, EditorContext ctx)
+        {
+            var w = FromTemplate(template);
+            if (w == null || ctx?.Image == null) return w;
+            w.AddCapture(ctx.Image, null, SourceOf(ctx));
+            Bring(w);
+            return w;
+        }
+
         /// <summary>Editor Send to: adds the finished picture as the next step of the open guide, or starts a guide with it.</summary>
         public static void AddFromEditor(EditorContext ctx)
         {
@@ -86,6 +113,12 @@ namespace NoCap.Guides
             ShowTarget = () => { var w = GuideSession.Target; if (w != null) Bring(w); else ShowHome(); },
             SetCollecting = on => { var w = GuideSession.Target; if (w != null) GuideSession.SetCollector(w, on); },
             ShowAll = ShowHome,
+            Templates = () => Templates().Select(t => new EditorGuideTemplate { Id = t.Id, Title = t.DisplayTitle, BuiltIn = GuideStarterTemplates.IsBuiltIn(t) }).ToList(),
+            FromTemplate = (id, ctx) =>
+            {
+                var t = Templates().FirstOrDefault(x => x.Id == id);
+                if (t != null) FromTemplateWithPicture(t, ctx);
+            },
         };
 
         /// <summary>Adds the editor's picture as the open guide's next step without taking the editor's place; the step's number, or 0.</summary>
@@ -180,7 +213,11 @@ namespace NoCap.Guides
         }
 
         public int GuideCount => _guides.Children.OfType<Border>().Count();
-        public int TemplateCount => _templates.Children.OfType<Border>().Count();
+        /// <summary>Your own templates listed (not the built-in ones).</summary>
+        public int TemplateCount => _templates.Children.OfType<Border>().Count(b => !(b.Tag is string tag && tag == BuiltInTag));
+        /// <summary>Built-in templates listed.</summary>
+        public int BuiltInTemplateCount => _templates.Children.OfType<Border>().Count(b => b.Tag is string tag && tag == BuiltInTag);
+        private const string BuiltInTag = "builtin";
 
         private static Border Card(string title, StackPanel list)
         {
@@ -209,6 +246,7 @@ namespace NoCap.Guides
                     ("Open", "Open " + g.DisplayTitle, () => GuideHost.Open(guide, collect: false), true),
                     ("Delete", "Delete " + g.DisplayTitle, () => Delete(guide), false)));
             }
+            _templates.Children.Add(SubHeading("Your templates", first: true));
             foreach (var t in templates)
             {
                 var template = t;
@@ -216,8 +254,26 @@ namespace NoCap.Guides
                     ("Use", "Start a guide from " + t.DisplayTitle, () => GuideHost.FromTemplate(template), true),
                     ("Delete", "Delete the template " + t.DisplayTitle, () => Delete(template), false)));
             }
-            if (guides.Count == 0) _guides.Children.Add(Muted("No guides yet. Press New guide, then capture each step as you work."));
-            if (templates.Count == 0) _templates.Children.Add(Muted("No templates yet. In a guide, More > Save as template keeps its steps for next time, with client details swapped for placeholders."));
+            if (templates.Count == 0) _templates.Children.Add(Muted("None yet. In a guide, More > Save as template keeps its steps for next time, with client details swapped for placeholders."));
+            _templates.Children.Add(SubHeading("Built into NoCap", first: false));
+            foreach (var t in GuideStarterTemplates.All())
+            {
+                var template = t;
+                var row = Row(t, StepCount(t) + " · " + t.Summary,
+                    ("Use", "Start a guide from " + t.DisplayTitle, () => GuideHost.FromTemplate(template), true),
+                    ("Copy", "Copy " + t.DisplayTitle + " to your templates to change it", () => { if (GuideHost.CopyToMyTemplates(template) != null) Refresh(); }, false));
+                row.ToolTip = t.Summary;
+                row.Tag = BuiltInTag;
+                _templates.Children.Add(row);
+            }
+            if (guides.Count == 0) _guides.Children.Add(Muted("No guides yet. Press New guide, then capture each step as you work, or start from a template."));
+        }
+
+        private static TextBlock SubHeading(string text, bool first)
+        {
+            var t = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, first ? 0 : 12, 0, 6) };
+            t.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
+            return t;
         }
 
         private static TextBlock Muted(string text) => new TextBlock { Text = text, Style = (Style)Application.Current.Resources["Nc.Muted"] };

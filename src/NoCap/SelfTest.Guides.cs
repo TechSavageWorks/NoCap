@@ -34,6 +34,7 @@ namespace NoCap
                 TestGuideRender();
                 TestGuideExports(store, g, work);
                 TestGuideTemplates(store, g);
+                TestGuideStarterTemplates(store, settings);
                 TestGuideWindows(store, settings);
             }
             finally { GuideHost.Store = oldStore; }
@@ -245,6 +246,79 @@ namespace NoCap
             store.Delete(fresh);
         }
 
+        // v0.1.28: templates that come with NoCap; a guide from a template fills its steps with captures in order
+        private static void TestGuideStarterTemplates(GuideStore store, AppSettings settings)
+        {
+            var all = GuideStarterTemplates.All();
+            Check(all.Count == 6 && all.Select(t => t.Id).Distinct().Count() == 6 && all.All(GuideStarterTemplates.IsBuiltIn)
+                  && all.All(t => t.IsTemplate && t.Title.Length > 0 && t.Summary.Length > 0 && t.Steps.Count >= 5 && t.Steps.All(x => !x.HasImage && x.Title.Length > 0 && x.Text.Length > 0)),
+                  "NoCap comes with 6 guide templates, each with a summary and titled steps (" + string.Join(", ", all.Select(t => t.Title)) + ")");
+            Check(!ReferenceEquals(GuideStarterTemplates.All()[0], all[0]) && GuideStarterTemplates.Find("builtin-runbook")?.Title == "IT runbook", "each call hands out fresh copies, found by id");
+            var runbook = GuideStarterTemplates.Find("builtin-runbook");
+            Check(runbook.Steps.Any(x => x.EngineerOnly) && runbook.Steps.Any(x => x.Command.Length > 0) && runbook.StepsFor(GuideVariant.ClientFacing).Count < runbook.Steps.Count,
+                  "the IT runbook has commands and an engineer-only rollback step");
+            var templates = GuideHost.Templates();
+            Check(templates.Take(6).Select(t => t.Id).SequenceEqual(all.Select(t => t.Id)) && templates.Skip(6).All(t => !GuideStarterTemplates.IsBuiltIn(t)) && templates.Count > 6,
+                  "the template list has NoCap's own first, then yours (" + templates.Count + ")");
+
+            var mine = GuideHost.CopyToMyTemplates(GuideStarterTemplates.Find("builtin-howto"));
+            Check(mine != null && !GuideStarterTemplates.IsBuiltIn(mine) && store.List(templates: true).Any(t => t.Id == mine.Id && t.Title == "How-to guide (my copy)" && t.Steps.Count == 6),
+                  "Copy puts an editable copy of a built-in template among your own");
+            if (mine != null) store.Delete(mine);
+
+            // a guide from a template: captures fill its steps in order, then go to the end
+            var fresh = store.Copy(GuideStarterTemplates.Find("builtin-bug"), asTemplate: false, keepImages: false, title: "Export button does nothing");
+            Check(fresh.FromTemplate == "builtin-bug" && fresh.Steps.Count == 6, "a guide started from a built-in template remembers it");
+            var w = new GuideWindow(fresh, store, settings, null) { Width = 1100, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false };
+            try
+            {
+                w.Show(); Pump();
+                var first = w.AddCapture(SampleImage(400, 260), null, "Sample app");
+                Pump();
+                Check(first == w.Guide.Steps[0] && w.Guide.Steps.Count == 6 && first.HasImage && first.Title == "Summary" && w.SelectedIndex == 0, "the first capture fills the template's step 1 instead of adding a step");
+                var second = w.AddCapture(SampleImage(400, 260), new Point(40, 30), "Sample app");
+                Check(second == w.Guide.Steps[1] && second.Markers.Count == 1 && w.Guide.Steps.Count == 6, "the next capture fills step 2, with its marker");
+                store.SetImage(w.Guide, w.Guide.Steps[4], SampleImage(200, 120)); // a picture added by hand further down
+                var third = w.AddCapture(SampleImage(400, 260), null, "Sample app");
+                Check(third == w.Guide.Steps[5], "a capture never fills a step above one that already has its picture (step 6, not 3)");
+                var fourth = w.AddCapture(SampleImage(400, 260), null, "Sample app");
+                Check(w.Guide.Steps.Count == 7 && fourth == w.Guide.Steps[6] && GuideStore.Load(store.FolderFor(fresh)).Steps.Count(x => x.HasImage) == 5,
+                      "once the template's steps are filled, captures are added at the end and saved");
+            }
+            finally { w.Close(); Pump(); store.Delete(fresh); }
+
+            // the editor's Guide menu starts a guide from a template with its picture
+            var oldHook = EditorExtensions.Guides;
+            EditorExtensions.Guides = GuideHost.ForEditor();
+            var editor = new EditorWindow(SampleImage(330, 200), null, "Template picture", settings, null) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Width = 1900, Height = 600, ShowActivated = false };
+            GuideWindow started = null;
+            try
+            {
+                editor.Show();
+                for (int i = 0; i < 4; i++) Pump();
+                var entries = editor.GuideMenuEntries();
+                var items = entries.Where(e => e.TemplateId != null).ToList();
+                Check(entries.Any(e => e.Header && e.Label == "Start from a template with this picture") && items.Count == templates.Count
+                      && items.Take(6).Select(e => e.TemplateId).SequenceEqual(all.Select(t => t.Id)) && items.Skip(6).All(e => e.Label.EndsWith("(yours)", StringComparison.Ordinal)),
+                      "the editor's Guide menu lists every template, yours marked (" + items.Count + ")");
+                int before = store.List(templates: false).Count;
+                EditorExtensions.Guides.FromTemplate("builtin-install", editor.BuildContext());
+                Pump();
+                started = GuideSession.Collector;
+                Check(started != null && started.Guide.FromTemplate == "builtin-install" && started.Guide.Steps.Count == 6 && started.Guide.Steps[0].HasImage
+                      && started.Guide.Steps[0].Source == "Template picture" && store.List(templates: false).Count == before + 1,
+                      "picking one starts that guide with the picture in step 1, collecting the next captures");
+                var next = new CaptureResult { Image = SampleImage(300, 200), Region = new System.Drawing.Rectangle(0, 0, 300, 200), Info = new CaptureInfo { AppName = "Installer", Mode = "Region" } };
+                Check(GuideSession.TryTake(next, markPointer: false) && started != null && started.Guide.Steps.Count == 6 && started.Guide.Steps[1].HasImage, "and the next capture fills step 2");
+            }
+            finally
+            {
+                if (started != null) { GuideSession.SetCollector(started, false); var gone = started.Guide; started.Close(); Pump(); try { store.Delete(gone); } catch { } }
+                EditorExtensions.Guides = oldHook;
+                editor.DiscardAndClose(); Pump();
+            }
+        }
+
         private static void TestEditorGuideButton(GuideWindow w, GuideStore store, AppSettings settings)
         {
             var oldHook = EditorExtensions.Guides;
@@ -366,7 +440,7 @@ namespace NoCap
 
             var home = new GuidesHomeWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, ShowActivated = false };
             home.Show(); Pump();
-            Check(home.GuideCount >= 1 && home.TemplateCount >= 1 && Render(home).PixelWidth > 500, "the guides window lists guides and templates (" + home.GuideCount + ", " + home.TemplateCount + ")");
+            Check(home.GuideCount >= 1 && home.TemplateCount >= 1 && home.BuiltInTemplateCount == 6 && Render(home).PixelWidth > 500, "the guides window lists guides, your templates and NoCap's own (" + home.GuideCount + ", " + home.TemplateCount + ", " + home.BuiltInTemplateCount + ")");
             home.Close();
             Pump();
         }

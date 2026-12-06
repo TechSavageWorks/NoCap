@@ -603,19 +603,39 @@ namespace NoCap.Guides
             catch (Exception ex) { NcDialog.Error(this, "Couldn't open it", file, ex); }
         }
 
-        /// <summary>Adds a picture as a new step after the selected one (or at the end while collecting), with an optional click marker.</summary>
+        /// <summary>
+        /// Adds a picture as the next step, with an optional click marker. Captures go to the end, the order they
+        /// happened in; in a guide started from a template they first fill the template's steps that have no picture
+        /// yet, in order (never one before a step that already has its picture).
+        /// </summary>
         public GuideStep AddCapture(BitmapSource image, Point? click, string source)
         {
-            var step = new GuideStep { Source = source ?? "" };
+            var step = NextTemplateStep();
+            bool filled = step != null;
+            if (!filled) step = new GuideStep();
+            step.Source = source ?? "";
+            step.Markers.Clear();
+            step.Hidden.Clear();
             Store.SetImage(Guide, step, image);
             if (click.HasValue) step.Markers.Add(new GuideMarker { X = click.Value.X, Y = click.Value.Y });
-            Guide.Steps.Add(step);  // captures always go to the end: that is the order they happened in
+            if (!filled) Guide.Steps.Add(step);
             RebuildRows();
             Select(step);
             SaveNow();
-            ShowStatus("Step " + Guide.Steps.Count + " added" + (Collecting ? ". New captures are added as steps" : ""));
+            int number = Guide.Steps.IndexOf(step) + 1;
+            ShowStatus(filled ? "Picture added to step " + number + ", " + StepName(step) : "Step " + number + " added" + (Collecting ? ". New captures are added as steps" : ""));
             return step;
         }
+
+        /// <summary>The template step the next capture fills: the first one without a picture after the last one with a picture. Null outside templates.</summary>
+        internal GuideStep NextTemplateStep()
+        {
+            if (string.IsNullOrEmpty(Guide.FromTemplate)) return null;
+            int last = Guide.Steps.FindLastIndex(x => x.HasImage);
+            return Guide.Steps.Skip(last + 1).FirstOrDefault(x => !x.HasImage);
+        }
+
+        private static string StepName(GuideStep s) => string.IsNullOrWhiteSpace(s.Title) ? "untitled" : "\"" + s.Title.Trim() + "\"";
 
         public GuideStep AddTextStep()
         {

@@ -120,6 +120,7 @@ namespace NoCap.Editor
             if (_selection.Count > 0) ArrangeSection();
             // quick styles restyle a mix of kinds at once; a single kind uses its presets above
             if (kinds.Count > 1 && !kinds.All(k => k == Tool.Crop || k == Tool.CutOut || k == Tool.Eyedropper || k == Tool.Area)) StylesSection();
+            TemplatesSection();
             InsertSection();
         }
 
@@ -697,9 +698,14 @@ namespace NoCap.Editor
         private void ShowEffectsMenu(UIElement anchor)
         {
             var m = new PopupMenu(anchor);
+            m.Item("Picture templates…", PromptPictureTemplates, EditorIcons.Effects);
+            m.Item("Tool style sets…", PromptStyleSets, EditorIcons.Styles);
+            m.Separator();
             m.Item("Border…", PromptBorder);
             m.Item("Drop shadow…", PromptShadow);
             m.Item("Torn edges…", PromptTorn);
+            m.Separator();
+            m.Item("Save these effects as a template…", () => PromptSavePictureTemplate(null));
             m.Show();
         }
 

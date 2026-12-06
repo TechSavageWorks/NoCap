@@ -70,5 +70,17 @@ namespace NoCap.Editor
         public Action<bool> SetCollecting { get; set; }
         /// <summary>Opens the list of every guide and template.</summary>
         public Action ShowAll { get; set; }
+        /// <summary>Templates a guide can start from: NoCap's own, then the user's.</summary>
+        public Func<List<EditorGuideTemplate>> Templates { get; set; }
+        /// <summary>Starts a guide from the template with this id, with the picture as its first filled step.</summary>
+        public Action<string, EditorContext> FromTemplate { get; set; }
+    }
+
+    /// <summary>A guide template as the editor's Guide menu lists it.</summary>
+    internal sealed class EditorGuideTemplate
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public bool BuiltIn { get; set; }
     }
 }

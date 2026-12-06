@@ -23,6 +23,7 @@ namespace NoCap.Editor
             public Action Run;
             public string Icon;
             public bool Header;
+            public string TemplateId;   // set on a "start from this template" item
         }
 
         private Button MakeGuideButton()
@@ -60,6 +61,19 @@ namespace NoCap.Editor
                 list.Add(new GuideMenuEntry());
             }
             list.Add(new GuideMenuEntry { Label = "Start a new guide with this picture", Icon = Icons.Step, Run = () => RunGuide(() => g.NewGuideWith?.Invoke(BuildContext())) });
+            List<EditorGuideTemplate> templates = null;
+            try { templates = g.Templates?.Invoke(); } catch (Exception ex) { Log.Warn("Guide templates failed: " + ex.Message); }
+            if (templates != null && templates.Count > 0 && g.FromTemplate != null)
+            {
+                list.Add(new GuideMenuEntry { Label = "Start from a template with this picture", Header = true });
+                foreach (var t in templates)
+                {
+                    var id = t.Id;
+                    string name = t.Title.Length > 40 ? t.Title.Substring(0, 39) + "…" : t.Title;
+                    list.Add(new GuideMenuEntry { Label = name + (t.BuiltIn ? "" : " (yours)"), Icon = EditorIcons.Library, Run = () => RunGuide(() => g.FromTemplate(id, BuildContext())), TemplateId = id });
+                }
+                list.Add(new GuideMenuEntry());
+            }
             list.Add(new GuideMenuEntry { Label = "All guides and templates...", Icon = Icons.Folder, Run = () => RunGuide(() => g.ShowAll?.Invoke()) });
             return list;
         }
