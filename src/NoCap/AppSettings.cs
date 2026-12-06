@@ -109,6 +109,13 @@ namespace NoCap
         [DataMember(Order = 118)] public bool HoldTipShown { get; set; }            // "holding PrtScn can't work on this keyboard" was shown once
         [DataMember(Order = 119)] public bool ShowScrollPreview { get; set; }       // scrolling capture: live preview beside the area
         [DataMember(Order = 120)] public string ScrollMode { get; set; }            // "Mouse" (you scroll, the default) or "Auto"; see ScrollsItself
+        // capture bar (Capture/CaptureBar.cs): the small bar at the edge of the screen
+        [DataMember(Order = 121)] public bool CaptureBar { get; set; }              // shown (the default) or not
+        [DataMember(Order = 122)] public string CaptureBarEdge { get; set; }        // "Top", "Bottom", "Left" or "Right"
+        [DataMember(Order = 123)] public double CaptureBarPosition { get; set; }    // 0..1 along that edge (centre of the bar)
+        [DataMember(Order = 124)] public string CaptureBarScreen { get; set; }      // the screen's device name; empty = the main screen
+        [DataMember(Order = 125)] public bool CaptureBarKeepOpen { get; set; }      // stays open instead of folding into a tab
+        [DataMember(Order = 126)] public int CaptureBarDelay { get; set; }          // seconds before a capture from the bar (0, 3, 5 or 10)
         // ---- end capture modes ----
         // editor (150-199)
         [DataMember(Order = 150)] public bool EditorOpenInTabs { get; set; }
@@ -138,13 +145,14 @@ namespace NoCap
         [DataMember(Order = 172)] public List<string> EditorToolbarLeft { get; set; }  // customised toolbar, left side (null: built-in layout)
         [DataMember(Order = 173)] public List<string> EditorToolbarRight { get; set; } // customised toolbar, right side
         [DataMember(Order = 179)] public List<string> EditorToolbarKnown { get; set; } // every toolbar button there was when the layout was customised (later ones get added)
+        [DataMember(Order = 188)] public List<string> EditorToolbarPinned { get; set; } // buttons the user pinned: never taken off, never moved to More (Save always is)
         [DataMember(Order = 174)] public string EditorAreaShape { get; set; }   // select area: Rectangle, Ellipse or Freeform
         [DataMember(Order = 175)] public string EditorAreaGap { get; set; }     // select area: "Matching" (colour around it) or "Clear"
         [DataMember(Order = 176)] public NoCap.Editor.EffectSettings EditorEffects { get; set; } // last Border, Drop shadow and Torn edges choices (null: defaults)
         [DataMember(Order = 180)] public List<NoCap.Editor.PictureTemplate> EditorPictureTemplates { get; set; } // the user's own picture templates (shipped ones aren't stored)
         [DataMember(Order = 181)] public List<NoCap.Editor.StyleSet> EditorStyleSets { get; set; }             // the user's own tool style sets
-        [DataMember(Order = 182)] public NoCap.Editor.ToolPreset EditorStampLook { get; set; }
-        [DataMember(Order = 197)] public bool EditorSelectNewItems { get; set; } // select each item right after it is drawn (on by default)                  // the stamp tool's border (null: none)
+        [DataMember(Order = 182)] public NoCap.Editor.ToolPreset EditorStampLook { get; set; }                  // the stamp tool's border (null: none)
+        [DataMember(Order = 197)] public bool EditorSelectNewItems { get; set; } // select each item right after it is drawn (on by default)
         // ---- output (200-249) ----
         /// <summary>PDF page: "image" (the capture's size at 96 dpi), "a4" or "letter" (fitted and centred).</summary>
         [DataMember(Order = 200)] public string PdfPageSize { get; set; }
@@ -219,6 +227,9 @@ namespace NoCap
             GuideMarkPointer = true; // guides
             GuideExportVariant = "Engineering";
             HoldMs = 450;
+            CaptureBar = true;
+            CaptureBarEdge = "Top";
+            CaptureBarPosition = 0.5;
             // editor
             EditorOpenInTabs = true;
             EditorShowRecent = true;

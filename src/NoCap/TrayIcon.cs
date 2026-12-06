@@ -108,6 +108,14 @@ namespace NoCap
         private readonly HashSet<ToolStripItem> _settingsItems = new HashSet<ToolStripItem>();
         private readonly List<ToolStripItem> _bottomItems = new List<ToolStripItem>();
 
+        /// <summary>Adds an item to the settings group (after Settings and Check for updates) and puts the menu back in order.</summary>
+        internal void AddSettingsItem(ToolStripItem item)
+        {
+            if (!TrayMenu.Items.Contains(item)) TrayMenu.Items.Add(item);
+            _settingsItems.Add(item);
+            Arrange();
+        }
+
         /// <summary>Adds an item to the files group (after Open captures folder) and puts the menu back in order.</summary>
         internal void AddFileItem(ToolStripItem item)
         {

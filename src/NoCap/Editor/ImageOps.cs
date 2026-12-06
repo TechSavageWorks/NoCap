@@ -117,6 +117,30 @@ namespace NoCap.Editor
             return p.Crop(new Int32Rect(area.X - x0, area.Y - y0, area.Width, area.Height)).ToBitmap();
         }
 
+        /// <summary>An opacity mask for a blur or pixelate area: opaque inside, fading to clear over the last feather*2 pixels of each side.
+        /// A side on the picture's own edge stays solid, so an area that reaches the edge still covers it.</summary>
+        public static BitmapSource FeatherMask(Int32Rect area, int imageWidth, int imageHeight, double feather)
+        {
+            var p = new Pixels(area.Width, area.Height);
+            double ramp = Math.Max(1, feather * 2);
+            bool left = area.X > 0, top = area.Y > 0, right = area.X + area.Width < imageWidth, bottom = area.Y + area.Height < imageHeight;
+            double Fade(double d) { double t = Math.Min(1, Math.Max(0, d / ramp)); return t * t * (3 - 2 * t); }
+            var col = new double[p.Width];
+            for (int x = 0; x < p.Width; x++)
+                col[x] = Math.Min(left ? Fade(x + 0.5) : 1, right ? Fade(p.Width - x - 0.5) : 1);
+            for (int y = 0; y < p.Height; y++)
+            {
+                double row = Math.Min(top ? Fade(y + 0.5) : 1, bottom ? Fade(p.Height - y - 0.5) : 1);
+                for (int x = 0; x < p.Width; x++)
+                {
+                    byte v = (byte)Math.Round(255 * Math.Min(row, col[x]));
+                    int i = p.Index(x, y);
+                    p.Data[i] = v; p.Data[i + 1] = v; p.Data[i + 2] = v; p.Data[i + 3] = v; // premultiplied white at alpha v
+                }
+            }
+            return p.ToBitmap();
+        }
+
         /// <summary>Blocks of the average colour, aligned to the area's corner.</summary>
         public static BitmapSource PixelatePatch(BitmapSource image, Int32Rect area, int block)
         {

@@ -43,6 +43,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 - **Every kind of capture:** region with a magnifier and arrow-key nudge, the last region, a window or control, full screen, a fixed-size region, a delayed capture, several regions at once, or a scrolling capture of a long or wide page. You scroll with the mouse wheel and NoCap joins the pieces, or NoCap scrolls for you.
 - **Point and click:** while you pick a region, pointing at a title bar highlights the whole window and pointing inside highlights just its content. Click once to take it, or turn the mouse wheel to step out to the screen or in to a single panel or button. Hold Ctrl or Shift to pick several icons, buttons or areas in one capture.
+- **Capture bar:** a small tab at the top of the screen opens into a bar of capture buttons when you point at it: region, window, full screen, scrolling, video, GIF, a delay, your recent captures, the editor and the library. Drag it to any edge of any screen, or switch it off in **Settings > Capture**.
 - **Hotkeys you choose:** press a combination to record it. NoCap warns when another app already owns it, including Windows 11's Snipping Tool on PrtScn. Hold the region shortcut for a scrolling capture (or another capture you choose). Your shortcuts keep working inside ScreenConnect, Remote Desktop and other remote-access windows.
 - **Grab text:** copy the text out of any part of the screen (Windows 10 and newer).
 
@@ -52,7 +53,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Mark it up:** arrows, lines, shapes, pen, highlighter, text, callouts, step numbers, stamps, spotlight, magnifier, blur and pixelate, crop and cut out (joined cleanly, or with a torn, wavy or lined seam), borders, drop shadows and torn edges, each with a live preview you can zoom into and pan. Every tool has presets, and you can save your own. **Picture templates** put a finished frame, shadow, backdrop or torn edge on the whole picture in one click, and **tool style sets** switch every drawing tool to one look (Ocean blue, Fine ink, Bold contrast and more). Save your own of both.
 - **Select part of the picture:** mark a rectangle, an ellipse or a freehand outline, then move, copy, cut, clear, duplicate, blur or crop to it.
 - **Hide private details:** Smart redact finds email addresses, IP and MAC addresses, phone and card numbers, keys and tokens and covers them for you to check.
-- **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers.
+- **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers. Right-click a button and pick **Pin** to keep it on the toolbar for good, like Save: a pinned button can't be taken off by mistake and never moves to More when the window is narrow.
 
 ### Record, organize and share
 
@@ -109,6 +110,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in.
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
+- **Capture bar:** point at the small tab at the top of the screen and the bar opens. Click a capture, or the clock first to wait 3, 5 or 10 seconds. **Recent** shows your latest captures (click one to edit it), and **More** has the other captures, **Dock at**, **Keep it open** and **Hide the capture bar**. Drag it by its dots to another edge or screen. It never takes the focus from the window you're working in, so **Window** captures that window, and it stays out of your captures.
 - **Tray menu:** right-click the NoCap icon for every capture type, Guides, settings and **Exit NoCap**.
 
 <details>
@@ -159,6 +161,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 - Borders can go on any side, inside or outside, with rounded corners and a gap. Drop shadows can point any way or glow, with colour, softness and a fill behind. Torn edges can be torn, wave, zigzag or fade, with depth and tooth size.
 - Blur, pixelate, highlight, spotlight, text, stamps and step numbers each have their own **Border** in the tool panel: no border or any colour, a width, and solid, dashed or dotted. It is drawn into the saved picture and kept in presets and projects. Rectangles, ellipses, callouts and the magnifier already have an outline, and can make it dashed or dotted.
+- **Feather edges** softens lines, arrows, the pen, boxes, circles and highlights into the picture, and fades blur, pixelate and spotlight areas out at their edge. **Neon glow** makes lines, arrows, the pen, boxes and circles glow like a laser or lightsaber (size and strength; the line colour is the glow), and the **Neon** and **Laser red** style sets glow every drawing tool at once.
 - Blur, pixelate, spotlight and highlight areas can also show an editor-only dashed guide so you can see where they are. It's off by default; turn it on in the tool's settings or **Settings > Editor**.
 - The editor follows the window as you resize it, and you can drag the tool sidebar and the recent captures strip to the size you like. **Customize toolbar > Reset to default** puts the toolbar back.
 - Drag pictures in, paste, or use **Open from clipboard**; save back or as another format, or take a new capture from the editor.
