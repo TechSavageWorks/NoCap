@@ -30,6 +30,7 @@ namespace NoCap
                 EditorEffects(editor, basePx);
                 EditorItems(editor);
                 EditorSelection(editor);
+                EditorSelectNew(editor, settings);
                 EditorStylesAndInfo(editor, settings, info);
                 EditorProject(editor, settings, dir, info);
                 EditorHooks(editor, dir);
@@ -38,6 +39,7 @@ namespace NoCap
                 EditorPresets(editor, settings);
                 EditorOutlines(editor, settings);
                 EditorBorders(editor, settings);
+                EditorFeather(editor, settings);
                 EditorFit(editor);
                 EditorAutoCopy(editor, settings);
                 EditorResize(editor, settings);
@@ -283,6 +285,38 @@ namespace NoCap
             Check(editor.Items.Count == 2 && !editor.Items.Contains(r1), "delete removes the selected items");
             for (int i = 0; i < 8; i++) editor.Undo();
             Check(editor.Items.Count == 0, "selection test cleaned up");
+        }
+
+        /// <summary>The item just drawn stays selected (setting on by default): a press on it moves it, a press elsewhere draws the next one.</summary>
+        private static void EditorSelectNew(EditorWindow editor, AppSettings settings)
+        {
+            Check(new AppSettings().EditorSelectNewItems && AppSettings.FromJson("{}").EditorSelectNewItems, "selecting the item just drawn is on by default, also for older settings");
+            bool was = settings.EditorSelectNewItems;
+            settings.EditorSelectNewItems = true;
+            try
+            {
+                editor.SelectTool(Tool.Rectangle);
+                var box = editor.TestDrag(new Point(100, 100), new Point(220, 180));
+                Check(box != null && editor.Items.Contains(box) && editor.Selection.Count == 1 && editor.Selection[0] == box, "a box just drawn is selected");
+                var r = box.Box;
+                var grabbed = editor.TestDrag(new Point(r.Left, r.Top + r.Height / 2), new Point(r.Left + 15, r.Top + r.Height / 2 + 10));
+                Check(grabbed == null && editor.Items.Count == 1 && Math.Abs(box.Box.Left - (r.Left + 15)) < 0.01 && Math.Abs(box.Box.Top - (r.Top + 10)) < 0.01,
+                    "dragging the selected box with the box tool moves it instead of drawing another");
+                var arrowFree = editor.TestDrag(new Point(500, 300), new Point(600, 380));
+                Check(arrowFree != null && editor.Items.Count == 2 && editor.Selection.Count == 1 && editor.Selection[0] == arrowFree, "a drag away from it draws the next box and selects that");
+                editor.SelectTool(Tool.Arrow);
+                Check(editor.Selection.Count == 0, "switching tools drops the selection");
+                var arrow = editor.TestDrag(new Point(300, 60), new Point(420, 120));
+                Check(arrow != null && editor.Selection.Count == 1 && editor.Selection[0] == arrow, "an arrow just drawn is selected");
+                editor.DeleteSelection();
+                Check(!editor.Items.Contains(arrow), "Delete removes the item just drawn");
+                settings.EditorSelectNewItems = false;
+                var plain = editor.TestDrag(new Point(600, 60), new Point(700, 140));
+                Check(plain != null && editor.Items.Contains(plain) && editor.Selection.Count == 0, "with the setting off nothing is selected after drawing");
+            }
+            finally { settings.EditorSelectNewItems = was; editor.SelectTool(Tool.Select); }
+            for (int i = 0; i < 6; i++) editor.Undo();
+            Check(editor.Items.Count == 0, "select-new test cleaned up");
         }
 
         private static void EditorStylesAndInfo(EditorWindow editor, AppSettings settings, CaptureInfo info)

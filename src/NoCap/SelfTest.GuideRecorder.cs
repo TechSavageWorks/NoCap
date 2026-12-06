@@ -13,7 +13,7 @@ using NoCap.Themes;
 
 namespace NoCap
 {
-    // v0.1.43: the guide recorder (Guides/GuideRecorder.cs): record clicks, typing, shortcuts and apps, then write the steps.
+    // v0.1.48: the guide recorder (Guides/GuideRecorder.cs): record clicks, typing, shortcuts and apps, then write the steps.
     internal static partial class SelfTest
     {
         private static void TestGuideRecorder(AppSettings settings)
@@ -228,10 +228,10 @@ namespace NoCap
                 // the guide home window and the tray offer it
                 var home = GuidesHomeWindow.ShowFor();
                 Pump();
-                bool homeButton = home != null && FindAll<Button>(home).Any(b => (b.Content as string) == "Record a guide");
+                bool homeButton = home != null && RecorderFind<Button>(home).Any(b => (b.Content as string) == "Record a guide");
                 home?.Close();
                 Check(homeButton, "the guides window has a Record a guide button");
-                Check(FindAll<Button>(result).Any(b => (b.Content as string) == "Record steps"), "a guide window has a Record steps button");
+                Check(RecorderFind<Button>(result).Any(b => (b.Content as string) == "Record steps"), "a guide window has a Record steps button");
             }
             finally
             {
@@ -244,7 +244,7 @@ namespace NoCap
             }
         }
 
-        private static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+        private static IEnumerable<T> RecorderFind<T>(DependencyObject root) where T : DependencyObject
         {
             if (root == null) yield break;
             int n = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
@@ -252,7 +252,7 @@ namespace NoCap
             {
                 var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
                 if (c is T t) yield return t;
-                foreach (var x in FindAll<T>(c)) yield return x;
+                foreach (var x in RecorderFind<T>(c)) yield return x;
             }
         }
 
