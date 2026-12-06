@@ -140,7 +140,7 @@ namespace NoCap
             Check(rb.NoOverlapCount == 0 && rb.Footer > SfFooter && bButtons == 1 && bLabels == 1 && boxes == 1,
                 "scroll frames: a floating box joins the footer and neither it nor the sidebar's button repeats (footer " + rb.Footer + ", buttons " + bButtons + ", boxes " + boxes + ")");
 
-            var ascending = frames.AsEnumerable().Reverse().Select(f => ScrollingCapture.ReverseRows(f, SfW, SfH)).ToList();
+            var ascending = offsets.Distinct().Reverse().Select(o => ScrollingCapture.ReverseRows(SfWindow(o), SfW, SfH)).ToList();
             var reverseOptions = SfOptions();
             reverseOptions.AppendWithoutOverlap = false;
             var ru = ScrollingCapture.OrientResult(ScrollStitcher.Stitch(ascending, SfW, SfH, reverseOptions), false, true);
