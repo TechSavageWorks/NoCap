@@ -25,6 +25,7 @@ namespace NoCap
         OpenClipboard = 15,
         ScrollingManual = 16,
         ScrollingAuto = 17,
+        AllInOne = 18,      // pick an area, then choose picture, video or GIF (capture widget)
 
         // recording
         RecordVideo = 30,
@@ -116,6 +117,16 @@ namespace NoCap
         [DataMember(Order = 124)] public string CaptureBarScreen { get; set; }      // the screen's device name; empty = the main screen
         [DataMember(Order = 125)] public bool CaptureBarKeepOpen { get; set; }      // stays open instead of folding into a tab
         [DataMember(Order = 126)] public int CaptureBarDelay { get; set; }          // seconds before a capture from the bar (0, 3, 5 or 10)
+        // capture widget (Capture/CaptureWidgetWindow.cs): the small capture window
+        [DataMember(Order = 140)] public bool CaptureWidget { get; set; }           // opens when NoCap starts
+        [DataMember(Order = 141)] public string CaptureWidgetMode { get; set; }     // "Picture", "Video" or "AllInOne"
+        [DataMember(Order = 142)] public string CaptureWidgetSelection { get; set; } // a CaptureAction name for pictures
+        [DataMember(Order = 143)] public string CaptureWidgetEffect { get; set; }   // a picture template's name; empty = none
+        [DataMember(Order = 144)] public string CaptureWidgetShare { get; set; }    // a Send to destination's label; empty = none
+        [DataMember(Order = 145)] public bool CaptureWidgetDelayOn { get; set; }
+        [DataMember(Order = 146)] public int CaptureWidgetDelay { get; set; }       // seconds
+        [DataMember(Order = 147)] public string CaptureWidgetVideoArea { get; set; } // "Region" or "FullScreen"
+        [DataMember(Order = 148)] public string CaptureWidgetVideoFormat { get; set; } // "Video" (MP4) or "Gif"
         // ---- end capture modes ----
         // editor (150-199)
         [DataMember(Order = 150)] public bool EditorOpenInTabs { get; set; }
@@ -230,6 +241,12 @@ namespace NoCap
             CaptureBar = true;
             CaptureBarEdge = "Top";
             CaptureBarPosition = 0.5;
+            CaptureWidget = true;
+            CaptureWidgetMode = "Picture";
+            CaptureWidgetSelection = nameof(CaptureAction.Region);
+            CaptureWidgetDelay = 3;
+            CaptureWidgetVideoArea = "Region";
+            CaptureWidgetVideoFormat = "Video";
             // editor
             EditorOpenInTabs = true;
             EditorShowRecent = true;

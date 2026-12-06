@@ -19,6 +19,15 @@ namespace NoCap
         public CaptureInfo Info;    // where the capture came from (filled for every capture)
     }
 
+    /// <summary>What to do to one capture besides the settings (the capture widget's Effects and Share).</summary>
+    internal sealed class CaptureExtras
+    {
+        /// <summary>Changes the picture before it's saved, copied or opened (a picture template).</summary>
+        public Func<BitmapSource, BitmapSource> Effect;
+        /// <summary>Runs last, with the saved capture (a Send to destination).</summary>
+        public Action<CaptureResult> Share;
+    }
+
     /// <summary>Takes a capture, then auto-saves, copies and opens the editor as the settings say.</summary>
     internal sealed class CapturePipeline
     {
@@ -34,7 +43,7 @@ namespace NoCap
         /// <summary>Guides area: a guide that collects steps takes the capture (it keeps its own copy). True = nothing else happens to it.</summary>
         public static Func<CaptureResult, bool> TakeCapture { get; set; }
 
-        public async void Run(CaptureAction action, int delaySeconds = 0, CapturePreset preset = null)
+        public async void Run(CaptureAction action, int delaySeconds = 0, CapturePreset preset = null, CaptureExtras extras = null)
         {
             if (_busy)
             {
@@ -44,6 +53,7 @@ namespace NoCap
                 return;
             }
             _busy = true;
+            _extras = extras;
             _effective = preset?.ApplyTo(_app.Settings);   // a preset changes these settings for this capture only
             try
             {
@@ -64,11 +74,13 @@ namespace NoCap
             {
                 if (_effective?.LastRegion != null) _app.Settings.LastRegion = _effective.LastRegion;
                 _effective = null;
+                _extras = null;
                 _busy = false;
             }
         }
 
         private AppSettings _effective;
+        private CaptureExtras _extras;
         private AppSettings Effective => _effective ?? _app.Settings;
 
         private CaptureResult Capture(CaptureAction action)
@@ -121,6 +133,12 @@ namespace NoCap
         private void Deliver(CaptureResult r)
         {
             var s = Effective;
+            var extras = _extras;
+            if (extras?.Effect != null)
+            {
+                try { r.Image = extras.Effect(r.Image) ?? r.Image; }
+                catch (Exception ex) { Log.Warn("Capture effect failed: " + ex.Message); }
+            }
             try { if (TakeCapture?.Invoke(r) == true) return; }
             catch (Exception ex) { Log.Warn("Guide capture hook failed: " + ex.Message); }
             if (s.AutoSave)
@@ -150,6 +168,11 @@ namespace NoCap
             else if (r.SavedPath != null) _app.Tray?.Balloon("Capture saved", r.SavedPath + (r.Copied ? "\nAlso copied to the clipboard." : ""), false);
 
             Output.Outputs.AfterCapture(r); // output area: optional print / open with after each capture
+            if (extras?.Share != null)
+            {
+                try { extras.Share(r); }
+                catch (Exception ex) { Log.Warn("Capture share failed: " + ex.Message); }
+            }
         }
     }
 }
