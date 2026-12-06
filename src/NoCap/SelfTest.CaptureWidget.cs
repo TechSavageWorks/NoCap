@@ -183,11 +183,11 @@ namespace NoCap
                 if (app.Tray == null) app.ShowCaptureWidget();
                 else app.Tray.CaptureWidgetItem.PerformClick();
                 Pump();
-                var opened = app.CaptureWidgetWindow;
-                Check(opened?.IsVisible == true && opened.Icon != null && ReferenceEquals(opened.Icon, NoCap.Ui.AppIcons.CaptureWidgetIcon),
+                var openedWidget = app.CaptureWidgetWindow;
+                Check(openedWidget?.IsVisible == true && openedWidget.Icon != null && ReferenceEquals(openedWidget.Icon, NoCap.Ui.AppIcons.CaptureWidgetIcon),
                     "opening the widget shows its own window icon");
                 EditorWindow.OpenCaptureWidget?.Invoke(); Pump();
-                Check(opened != null && ReferenceEquals(app.CaptureWidgetWindow, opened), "the editor command brings the same widget forward");
+                Check(openedWidget != null && ReferenceEquals(app.CaptureWidgetWindow, openedWidget), "the editor command brings the same widget forward");
             }
             finally { app.CaptureWidgetWindow?.Close(); Pump(); }
         }
