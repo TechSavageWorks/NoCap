@@ -268,6 +268,7 @@ namespace NoCap.Guides
             _lastKey = DateTime.UtcNow;
             string ch = Translate(fg, vk, scan, shift, ctrl && alt);
             bool printable = ch.Length > 0 && !char.IsControl(ch[0]);
+            if (!printable && GuideStepWriter.Unnamed(vk)) return; // vendor and media keys (often 0xFF) say nothing to a reader
 
             if ((ctrl || alt || win) && !(ctrl && alt && printable))
             {

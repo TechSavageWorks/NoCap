@@ -110,6 +110,8 @@ namespace NoCap.Guides
         {
             var step = new GuideStep { Source = SourceOf(a), CommandEngineerOnly = false };
             var r = new RecordedStep { Step = step, Image = a.Image, ImageBounds = a.ImageBounds };
+            // A bare number or symbol from some inner part ("0") reads worse than "the marked spot"; a named button keeps it.
+            if (a.ElementType == "" && !(a.Element ?? "").Any(char.IsLetter)) a.Element = "";
             string where = In(a);
             string thing = Thing(a);
             switch (a.Kind)
@@ -281,8 +283,19 @@ namespace NoCap.Guides
             if (vk >= 0x41 && vk <= 0x5A) return ((char)vk).ToString();
             if (vk >= 0x60 && vk <= 0x69) return "Num " + (vk - 0x60).ToString(CultureInfo.InvariantCulture);
             if (vk >= 0x70 && vk <= 0x87) return "F" + (vk - 0x6F).ToString(CultureInfo.InvariantCulture);
+            switch (vk)
+            {
+                case 0x6A: return "Num *";
+                case 0x6B: return "Num +";
+                case 0x6D: return "Num -";
+                case 0x6E: return "Num .";
+                case 0x6F: return "Num /";
+            }
             return "Key " + vk.ToString("X2", CultureInfo.InvariantCulture);
         }
+
+        /// <summary>A key with no name people know (vendor, media or 0xFF keys): the recorder leaves it out.</summary>
+        public static bool Unnamed(int vk) => KeyName(vk).StartsWith("Key ", StringComparison.Ordinal);
 
         /// <summary>A guide title from the apps used most: "Recorded steps in Notepad and Excel".</summary>
         public static string TitleFor(IList<RecordedAction> actions)

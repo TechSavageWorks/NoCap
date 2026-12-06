@@ -81,6 +81,12 @@ namespace NoCap.Guides
                     new Point(Math.Ceiling(b.X + b.Width), Math.Ceiling(b.Y + b.Height))), new Rect(0, 0, w, h));
                 if (r.IsEmpty || r.Width <= 0 || r.Height <= 0) continue;
                 Color fill;
+                if (b.Fill == GuideBox.Blur || b.Fill == GuideBox.Pixelate)
+                {
+                    pixels = pixels ?? (image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0));
+                    dc.DrawImage(Obscure(pixels, r, b.Fill == GuideBox.Pixelate), r);
+                    continue;
+                }
                 if (b.Fill == GuideBox.Surrounding)
                 {
                     pixels = pixels ?? (image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0));
@@ -136,6 +142,63 @@ namespace NoCap.Guides
                 return path;
             }
             return new EllipseGeometry(c, r, r);
+        }
+
+        /// <summary>The covered part, blurred or in big blocks, always opaque, so text under it can't be read back.</summary>
+        internal static BitmapSource Obscure(BitmapSource image, Rect r, bool pixelate)
+        {
+            int x = (int)r.X, y = (int)r.Y, w = (int)r.Width, h = (int)r.Height, stride = w * 4;
+            var bytes = new byte[stride * h];
+            image.CopyPixels(new Int32Rect(x, y, w, h), bytes, stride, 0);
+            if (pixelate)
+            {
+                int block = Math.Max(8, Math.Min(40, Math.Min(w, h) / 2));
+                for (int by = 0; by < h; by += block)
+                    for (int bx = 0; bx < w; bx += block)
+                    {
+                        int bw = Math.Min(block, w - bx), bh = Math.Min(block, h - by);
+                        long[] sum = new long[3];
+                        for (int yy = by; yy < by + bh; yy++)
+                            for (int xx = bx; xx < bx + bw; xx++)
+                                for (int c = 0; c < 3; c++) sum[c] += bytes[yy * stride + xx * 4 + c];
+                        int n = bw * bh;
+                        for (int yy = by; yy < by + bh; yy++)
+                            for (int xx = bx; xx < bx + bw; xx++)
+                                for (int c = 0; c < 3; c++) bytes[yy * stride + xx * 4 + c] = (byte)(sum[c] / n);
+                    }
+            }
+            else
+            {
+                int radius = Math.Max(6, Math.Min(30, Math.Min(w, h) / 3));
+                for (int pass = 0; pass < 3; pass++) { BoxBlur(bytes, w, h, radius, true); BoxBlur(bytes, w, h, radius, false); }
+            }
+            for (int i = 3; i < bytes.Length; i += 4) bytes[i] = 255;
+            var result = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, bytes, stride);
+            result.Freeze();
+            return result;
+        }
+
+        // One running-sum box blur along rows or columns; the window is clamped at the area's edges.
+        private static void BoxBlur(byte[] bytes, int w, int h, int radius, bool rows)
+        {
+            int lines = rows ? h : w, length = rows ? w : h;
+            var line = new int[length * 3];
+            for (int l = 0; l < lines; l++)
+            {
+                int At(int i) => rows ? (l * w + i) * 4 : (i * w + l) * 4;
+                for (int i = 0; i < length; i++) for (int c = 0; c < 3; c++) line[i * 3 + c] = bytes[At(i) + c];
+                for (int c = 0; c < 3; c++)
+                {
+                    long sum = 0; int lo = 0, hi = -1;
+                    for (int i = 0; i < length; i++)
+                    {
+                        int from = Math.Max(0, i - radius), to = Math.Min(length - 1, i + radius);
+                        while (hi < to) { hi++; sum += line[hi * 3 + c]; }
+                        while (lo < from) { sum -= line[lo * 3 + c]; lo++; }
+                        bytes[At(i) + c] = (byte)(sum / (hi - lo + 1));
+                    }
+                }
+            }
         }
 
         // Read the four outside edges only. A masked or transparent neighbour cannot contribute to the fill.

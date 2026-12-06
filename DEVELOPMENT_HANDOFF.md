@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- v0.1.65: guide Hide fill adds `GuideBox.Blur` and `GuideBox.Pixelate` (`GuideRender.Obscure`, opaque, inside the area only; older versions draw them as the dark cover). Recorder drops unnamed keys (`GuideStepWriter.Unnamed`, e.g. 0xFF) and number-only names on untyped parts. Linux build clean; checks in Guide builder section.
 - v0.1.64 adds guide branding under More. The guide stores its logo pixels, company, header, footer and two colours so templates carry them to another computer.
 - Branding export commit d30f525 passed the Windows Release build and seven focused checks. The off-screen editor, template and existing export suite passed all 70 checks. The two-page PDF sample showed the logo, company, header and footer on both pages.
 - v0.1.63 adds draggable guide markers, per-marker appearance and opaque hidden-area fills. Guide defaults also apply to new recorder markers and OCR covers. The guide editor and exports share rendering. Older saved covers retain their original fill.
