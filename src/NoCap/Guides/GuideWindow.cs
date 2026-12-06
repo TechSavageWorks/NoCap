@@ -108,6 +108,7 @@ namespace NoCap.Guides
             _loading = true;
             Content = BuildShell();
             _title.Text = guide.Title;
+            ShowBrand();
             _summary.Text = guide.Summary;
             _markPointer.IsChecked = _settings.GuideMarkPointer;
             _variant.SelectedIndex = string.Equals(_settings.GuideExportVariant, "Client", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
@@ -163,7 +164,12 @@ namespace NoCap.Guides
             AutomationProperties.SetName(_title, "Guide title");
             _title.ToolTip = "Guide title";
             _title.TextChanged += (s, e) => { if (_loading) return; Guide.Title = _title.Text; Title = "Guide - " + Guide.DisplayTitle; Changed(); };
-            hg.Children.Add(_title);
+            var titleRow = new DockPanel();
+            var strip = BuildBrandStrip();
+            DockPanel.SetDock(strip, Dock.Left);
+            titleRow.Children.Add(strip);
+            titleRow.Children.Add(_title);
+            hg.Children.Add(titleRow);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             _collect.Style = (Style)Application.Current.Resources["Nc.Tool"];
@@ -1121,6 +1127,7 @@ namespace NoCap.Guides
             int n = GuideSanitizer.Sanitize(Guide);
             var step = _selected;
             _loading = true; _title.Text = Guide.Title; _summary.Text = Guide.Summary; _loading = false;
+            ShowBrand();
             RebuildRows();
             Select(step);
             SaveNow();
