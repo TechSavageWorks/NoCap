@@ -143,6 +143,8 @@ namespace NoCap.Editor
             Border = Annotation.TakesBorder(a.Kind) ? Annotation.BorderText(a.Kind, a.BorderColour) : null,
             BorderWidth = Annotation.TakesBorder(a.Kind) ? a.BorderWidth : 0,
             Line = a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : null,
+            DashLength = a.BorderLine == LineStyle.Dashed ? a.DashLength : 0,
+            DashGap = a.BorderLine != LineStyle.Solid ? a.DashGap : 0,
             // v0.1.41: feathered edges and neon glow; missing = sharp, no glow
             Feather = Annotation.TakesFeather(a.Kind) ? a.Feather : 0,
             Glow = Annotation.TakesGlow(a.Kind) ? a.Glow : 0,
@@ -163,6 +165,7 @@ namespace NoCap.Editor
             a.BorderColour = Annotation.TakesBorder(kind) ? Annotation.ParseBorder(kind, d.Border) : Colors.Transparent;
             a.BorderWidth = Math.Max(0, d.BorderWidth);
             if (!string.IsNullOrEmpty(d.Line) && Enum.TryParse(d.Line, out LineStyle line)) a.BorderLine = line;
+            a.DashLength = Math.Max(0, d.DashLength); a.DashGap = Math.Max(0, d.DashGap);
             a.Feather = Annotation.TakesFeather(kind) ? Math.Max(0, d.Feather) : 0;
             a.Glow = Annotation.TakesGlow(kind) ? Math.Max(0, d.Glow) : 0;
             a.GlowStrength = Math.Max(0, d.GlowStrength);
@@ -235,6 +238,8 @@ namespace NoCap.Editor
         [DataMember(Name = "feather", Order = 25, EmitDefaultValue = false)] public double Feather { get; set; }    // soft edge px; missing = sharp
         [DataMember(Name = "glow", Order = 26, EmitDefaultValue = false)] public double Glow { get; set; }          // neon glow px; missing = off
         [DataMember(Name = "glowStrength", Order = 27, EmitDefaultValue = false)] public double GlowStrength { get; set; } // %; missing = the usual
+        [DataMember(Name = "dash", Order = 28, EmitDefaultValue = false)] public double DashLength { get; set; }    // px, 0 = the usual
+        [DataMember(Name = "gap", Order = 29, EmitDefaultValue = false)] public double DashGap { get; set; }        // px (dotted: centre to centre), 0 = the usual
     }
 
     [DataContract]

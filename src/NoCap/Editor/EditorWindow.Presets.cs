@@ -47,7 +47,7 @@ namespace NoCap.Editor
         private void LoadBorder(Annotation a)
         {
             if (Annotation.TakesBorder(a.Kind)) { _border = a.BorderColour; _borderWidth = a.BorderWidth; }
-            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) _borderLine = a.BorderLine;
+            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) { _borderLine = a.BorderLine; _dashLength = a.DashLength; _dashGap = a.DashGap; }
             _feather = Annotation.TakesFeather(a.Kind) ? a.Feather : 0;
             if (Annotation.TakesGlow(a.Kind)) { _glow = a.Glow; _glowStrength = a.GlowStrength; } else { _glow = 0; _glowStrength = 0; }
         }
@@ -56,7 +56,7 @@ namespace NoCap.Editor
         private void GiveBorder(Annotation a)
         {
             if (Annotation.TakesBorder(a.Kind)) { a.BorderChoice = _border; a.BorderWidth = _borderWidth; }
-            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) a.BorderLine = _borderLine;
+            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) { a.BorderLine = _borderLine; a.DashLength = _dashLength; a.DashGap = _dashGap; }
             if (Annotation.TakesFeather(a.Kind)) a.Feather = _feather;
             if (Annotation.TakesGlow(a.Kind)) { a.Glow = _glow; a.GlowStrength = _glowStrength; }
         }

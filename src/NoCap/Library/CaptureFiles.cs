@@ -225,14 +225,14 @@ namespace NoCap.Library
             public string Error;
             public DateTime Ended;
             // the card that follows the pointer (v0.1.14)
-            public bool PreviewShown, PreviewAccepted, PreviewOffPointer, PreviewClosed, SourceDimmed;
+            public bool PreviewShown, PreviewAccepted, PreviewOffPointer, PreviewClosed, SourceDimmed, PreviewIsItem;
             public int PreviewMoves, PreviewCount;
             public double PreviewDistance;
             public string PreviewTitle, PreviewError;
         }
 
         /// <summary>How see-through the dragged thumbnails get while they're being dragged out (they're "lifted" onto the card).</summary>
-        public const double DraggedOpacity = 0.4;
+        public const double DraggedOpacity = 0.5;
 
         internal static DragReport LastDrag { get; private set; }
 
@@ -256,7 +256,7 @@ namespace NoCap.Library
             IsDragging = true;
             // The card lives on its own UI thread and follows the pointer by itself (DragPreview); the drag's feedback
             // only tells it whether the drop is taken. Making it doesn't wait, and an error in it never touches the drag.
-            DragPreview preview = DragPreview.TryCreate(thumb ?? FindThumb(source), report.Files.Length > 0 ? report.Files : paths.ToArray());
+            DragPreview preview = DragPreview.TryCreate(thumb ?? FindThumb(source), report.Files.Length > 0 ? report.Files : paths.ToArray(), Snapshot(source as FrameworkElement));
             preview?.Show();
             void Card(bool? accepting)
             {
@@ -303,6 +303,7 @@ namespace NoCap.Library
                         preview.Dispose(); // joins the card's thread, so what it recorded is final
                         var handle0 = preview.Handle;
                         report.PreviewShown = preview.Shown;
+                        report.PreviewIsItem = preview.IsItem;
                         report.PreviewMoves = preview.Moves;
                         report.PreviewAccepted = preview.EverAccepted;
                         report.PreviewOffPointer = preview.StayedOffPointer;
@@ -339,6 +340,29 @@ namespace NoCap.Library
             }
             catch (Exception) { }
             return m;
+        }
+
+        /// <summary>
+        /// The dragged thumbnail as it looks on screen right now (taken before it fades), its size and where the
+        /// pointer holds it, so the drag can show the thumbnail itself moving. Null when it can't be pictured.
+        /// </summary>
+        internal static DragItem Snapshot(FrameworkElement e)
+        {
+            try
+            {
+                if (e == null || !e.IsVisible || e.ActualWidth < 8 || e.ActualHeight < 8 || PresentationSource.FromVisual(e) == null) return null;
+                double w = e.ActualWidth, h = e.ActualHeight;
+                var dpi = VisualTreeHelper.GetDpi(e);
+                int pw = (int)Math.Ceiling(w * dpi.DpiScaleX), ph = (int)Math.Ceiling(h * dpi.DpiScaleY);
+                if (pw * (long)ph > 4000L * 4000L) return null;
+                var dv = new DrawingVisual();
+                using (var dc = dv.RenderOpen()) dc.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, w, h));
+                var rtb = new RenderTargetBitmap(pw, ph, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+                rtb.Render(dv);
+                rtb.Freeze();
+                return new DragItem { Picture = rtb, Size = new Size(w, h), Grab = Mouse.GetPosition(e) };
+            }
+            catch (Exception ex) { Log.Warn("Drag picture: " + ex.Message); return null; }
         }
 
         /// <summary>The first picture shown inside the dragged element (a library tile's or a recent capture's thumbnail).</summary>

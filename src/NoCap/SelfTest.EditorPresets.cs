@@ -258,6 +258,37 @@ namespace NoCap
                   && back[3].BorderColour == Hex("#43A047") && back[4].BorderLine == LineStyle.Dotted, "project files keep borders and line styles");
             Check(!back[5].HasBorder && back[6].BorderColour == Colors.White, "a step with its ring off stays off; one with the usual ring keeps it");
 
+            // dash length, gap and dot spacing
+            editor.SelectTool(Tool.Rectangle); Pump();
+            editor.SetBorderLine(LineStyle.Solid); Pump();
+            Check(!editor.HasPanelSection("Dash length") && !editor.HasPanelSection("Dot spacing"), "a solid outline has no dash settings");
+            editor.SetBorderLine(LineStyle.Dashed); Pump();
+            Check(editor.HasPanelSection("Dash length") && editor.HasPanelSection("Gap between dashes"), "a dashed outline shows dash length and gap");
+            editor.SetDash(12, 6); Pump();
+            var dl = editor.CurrentLook(Tool.Rectangle);
+            Check(dl.Line == "Dashed" && dl.DashLength == 12 && dl.DashGap == 6, "the rectangle remembers its dash length and gap (" + dl.DashLength + ", " + dl.DashGap + ")");
+            editor.SetBorderLine(LineStyle.Dotted); Pump();
+            Check(editor.HasPanelSection("Dot spacing") && !editor.HasPanelSection("Dash length"), "a dotted outline shows dot spacing");
+            editor.SetDash(null, 10); Pump();
+            Check(editor.CurrentLook(Tool.Rectangle).DashGap == 10, "dot spacing is kept");
+            var dashedRect = new Annotation { Kind = Tool.Rectangle, A = new Point(10, 10), B = new Point(110, 60), Colour = Colors.Red, Stroke = 4, BorderLine = LineStyle.Dashed, DashLength = 12, DashGap = 6 };
+            var arr = (dashedRect.Render(before) as System.Windows.Shapes.Shape)?.StrokeDashArray;
+            Check(arr != null && arr.Count == 2 && Math.Abs(arr[0] - 3) < 0.01 && Math.Abs(arr[1] - 1.5) < 0.01, "a 12 px dash and 6 px gap on a 4 px line draw as 3 and 1.5 line widths");
+            var auto = Annotation.DashArray(LineStyle.Dashed, 0, 0, 4);
+            Check(auto[0] == 3 && auto[1] == 2, "Auto keeps the usual 3 on, 2 off");
+            var dots = Annotation.DashArray(LineStyle.Dotted, 0, 20, 4);
+            Check(dots[0] == 0 && Math.Abs(dots[1] - 5) < 0.01 && Annotation.DashArray(LineStyle.Dotted, 0, 1, 4)[1] > 1, "dot spacing is centre to centre, never so tight the dots merge");
+            Check(Annotation.DashArray(LineStyle.Solid, 12, 6, 4) == null, "solid ignores dash settings");
+            var probe2 = new Annotation { Kind = Tool.Highlight };
+            new ToolPreset { Tool = "Highlight", Colour = "#FFEB3B", Border = "#212121", Line = "Dashed", DashLength = 8, DashGap = 4 }.ApplyTo(probe2);
+            Check(probe2.DashLength == 8 && probe2.DashGap == 4 && ToolPreset.From(probe2).LookKey() != ToolPreset.From(new Annotation { Kind = Tool.Highlight, BorderColour = Hex("#212121"), BorderLine = LineStyle.Dashed }).LookKey(),
+                "presets carry dash length and gap, and they are part of the look");
+            var dashPath = System.IO.Path.Combine(WorkDir("editor"), "dashes.nocap");
+            ProjectFile.Save(dashPath, before, new[] { dashedRect }, null, "Dashes");
+            var dashBack = ProjectFile.Load(dashPath).Items;
+            Check(dashBack.Count == 1 && dashBack[0].DashLength == 12 && dashBack[0].DashGap == 6 && dashBack[0].BorderLine == LineStyle.Dashed, "project files keep dash length and gap");
+            editor.SetBorderLine(LineStyle.Solid); editor.SetDash(0, 0);
+
             for (int i = 0; i < 5; i++) editor.Undo();
             settings.EditorToolStyles = null; settings.EditorStampLook = null;
             editor.SelectTool(Tool.Arrow); Pump();

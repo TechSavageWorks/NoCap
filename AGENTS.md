@@ -11,6 +11,10 @@ NoCap is a free Windows screenshot and screen-recording tool in the spirit of Sn
 - v0.1.0 was published Dec 5 2026 with all of phase 1, v0.1.1 and v0.1.2 the same day. Every later code change bumps the version; docs-only changes don't.
 - Scrolling capture must never append a frame it couldn't line up (`StitchOptions.AppendWithoutOverlap = false` in the live capture); back off and take a smaller step instead. Blank rows are not evidence of overlap.
 - The remote-window keyboard hook may only be set while a listed remote-access app is in front, and may only take NoCap's own shortcuts. Never log or keep other keys.
+- The guide recorder (`Guides/GuideRecorder.cs`) is the one other place that watches the mouse and keyboard: only between Start and Finish/throw away, while its bar is on screen. Typed text stays in the guide being recorded, never in the log; a password box (UI Automation IsPassword or an ES_PASSWORD edit) is never kept; NoCap's own windows are skipped. Keep it that way.
+
+## Cloud handoffs (pilot)
+- Follow [Cloud agent handoffs](docs/CROSS_AGENT_HANDOFF.md) for in-flight work. Record scope before editing and publish small checkpoints to the task branch during work, not only at the end. Keep incomplete work in a draft PR and preserve existing release approvals.
 
 ## Rules
 - Never re-run checks that already passed on unchanged code. Record what was verified, at which commit, in DEVELOPMENT_HANDOFF.md.
