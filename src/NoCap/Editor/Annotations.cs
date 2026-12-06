@@ -51,6 +51,8 @@ namespace NoCap.Editor
         public Color BorderColour { get => BorderChoice ?? DefaultBorder(Kind); set => BorderChoice = value; } // alpha 0 = none
         public double BorderWidth;                // 0 = the usual width for the kind
         public LineStyle BorderLine;              // solid, dashed or dotted: the border, or the outline of a shape that already has one
+        public double DashLength;                 // dashed: length of each dash in px (0 = 3 x the line width)
+        public double DashGap;                    // dashed: space between dashes; dotted: dot centre to dot centre, in px (0 = 2 x the line width)
         public double Feather;                    // soft edge in pixels (TakesFeather kinds); 0 = a sharp edge, as before v0.1.41
         public double Glow;                       // neon glow size in pixels (TakesGlow kinds): the line colour glows round a white-hot core; 0 = off
         public double GlowStrength;               // neon glow intensity in %, 0 = the usual (75)
@@ -580,12 +582,24 @@ namespace NoCap.Editor
             return Dashed(s);
         }
 
-        /// <summary>Dashes or dots a shape's line to match BorderLine (solid leaves it alone).</summary>
+        /// <summary>Dashes or dots a shape's line to match BorderLine (solid leaves it alone). Set the shape's StrokeThickness first.</summary>
         private T Dashed<T>(T s) where T : Shape
         {
-            if (BorderLine == LineStyle.Dashed) { s.StrokeDashArray = new DoubleCollection { 3, 2 }; s.StrokeDashCap = PenLineCap.Flat; }
-            else if (BorderLine == LineStyle.Dotted) { s.StrokeDashArray = new DoubleCollection { 0, 2 }; s.StrokeDashCap = PenLineCap.Round; }
+            var dashes = DashArray(BorderLine, DashLength, DashGap, s.StrokeThickness);
+            if (dashes == null) return s;
+            s.StrokeDashArray = dashes;
+            s.StrokeDashCap = BorderLine == LineStyle.Dotted ? PenLineCap.Round : PenLineCap.Flat;
             return s;
+        }
+
+        /// <summary>A WPF dash pattern (in line widths) for a style with lengths in pixels; null for solid. 0 lengths use the usual 3 on, 2 off.</summary>
+        internal static DoubleCollection DashArray(LineStyle style, double length, double gap, double thickness)
+        {
+            double t = Math.Max(0.5, thickness);
+            if (style == LineStyle.Dashed) return new DoubleCollection { length > 0 ? length / t : 3, gap > 0 ? gap / t : 2 };
+            // a dot is a zero-length dash with round caps, so the gap is centre to centre; keep at least a sliver between dots
+            if (style == LineStyle.Dotted) return new DoubleCollection { 0, gap > 0 ? Math.Max(1.05, gap / t) : 2 };
+            return null;
         }
 
         private UIElement Positioned(Shape s) { s.SnapsToDevicePixels = false; return s; }
