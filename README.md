@@ -53,7 +53,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Mark it up:** arrows, lines, shapes, pen, highlighter, text, callouts, step numbers, stamps, spotlight, magnifier, blur and pixelate, crop and cut out (joined cleanly, or with a torn, wavy or lined seam), borders, drop shadows and torn edges, each with a live preview you can zoom into and pan. Every tool has presets, and you can save your own. **Picture templates** put a finished frame, shadow, backdrop or torn edge on the whole picture in one click, and **tool style sets** switch every drawing tool to one look (Ocean blue, Fine ink, Bold contrast and more). Save your own of both.
 - **Select part of the picture:** mark a rectangle, an ellipse or a freehand outline, then move, copy, cut, clear, duplicate, blur or crop to it.
 - **Hide private details:** Smart redact finds email addresses, IP and MAC addresses, phone and card numbers, keys and tokens and covers them for you to check.
-- **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers.
+- **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers. Right-click a button and pick **Pin** to keep it on the toolbar for good, like Save: a pinned button can't be taken off by mistake and never moves to More when the window is narrow.
 
 ### Record, organize and share
 
@@ -159,6 +159,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 - Borders can go on any side, inside or outside, with rounded corners and a gap. Drop shadows can point any way or glow, with colour, softness and a fill behind. Torn edges can be torn, wave, zigzag or fade, with depth and tooth size.
 - Blur, pixelate, highlight, spotlight, text, stamps and step numbers each have their own **Border** in the tool panel: no border or any colour, a width, and solid, dashed or dotted. It is drawn into the saved picture and kept in presets and projects. Rectangles, ellipses, callouts and the magnifier already have an outline, and can make it dashed or dotted.
+- **Feather edges** softens lines, arrows, the pen, boxes, circles and highlights into the picture, and fades blur, pixelate and spotlight areas out at their edge. **Neon glow** makes lines, arrows, the pen, boxes and circles glow like a laser or lightsaber (size and strength; the line colour is the glow), and the **Neon** and **Laser red** style sets glow every drawing tool at once.
 - Blur, pixelate, spotlight and highlight areas can also show an editor-only dashed guide so you can see where they are. It's off by default; turn it on in the tool's settings or **Settings > Editor**.
 - The editor follows the window as you resize it, and you can drag the tool sidebar and the recent captures strip to the size you like. **Customize toolbar > Reset to default** puts the toolbar back.
 - Drag pictures in, paste, or use **Open from clipboard**; save back or as another format, or take a new capture from the editor.

@@ -145,6 +145,7 @@ namespace NoCap
         [DataMember(Order = 172)] public List<string> EditorToolbarLeft { get; set; }  // customised toolbar, left side (null: built-in layout)
         [DataMember(Order = 173)] public List<string> EditorToolbarRight { get; set; } // customised toolbar, right side
         [DataMember(Order = 179)] public List<string> EditorToolbarKnown { get; set; } // every toolbar button there was when the layout was customised (later ones get added)
+        [DataMember(Order = 188)] public List<string> EditorToolbarPinned { get; set; } // buttons the user pinned: never taken off, never moved to More (Save always is)
         [DataMember(Order = 174)] public string EditorAreaShape { get; set; }   // select area: Rectangle, Ellipse or Freeform
         [DataMember(Order = 175)] public string EditorAreaGap { get; set; }     // select area: "Matching" (colour around it) or "Clear"
         [DataMember(Order = 176)] public NoCap.Editor.EffectSettings EditorEffects { get; set; } // last Border, Drop shadow and Torn edges choices (null: defaults)
