@@ -145,6 +145,7 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Ctrl+0 | Fit the picture to the window |
 | Space+drag (or middle button) | Pan around a zoomed picture |
 | Q | Select area tool |
+- **Grab text from an area:** In the editor, use **Select area**, drag over the text, then choose **Grab text** in the Selected area panel or right-click menu. The Grab text toolbar button also uses the selection when present. This copies text without changing the picture; it uses NoCap's existing Windows text recognition.
 | Ctrl+C / Ctrl+X / Del / Ctrl+D | Copy / cut / clear / duplicate the selected area |
 | Enter | Crop to the selected area, or finish a scrolling capture |
 | Ctrl+A | Select the whole picture |
