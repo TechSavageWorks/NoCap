@@ -104,8 +104,7 @@ namespace NoCap
             ThumbnailCache thumbs = null;
             try
             {
-                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
-                    foreach (var p in Process.GetProcessesByName("ScreenClippingHost")) { try { p.Kill(); Line("  info closed Windows' Screen Snipping, which the build machine's PrtScn opened"); } catch (Exception) { } }
+                CloseScreenSnipping();
                 var files = MenusSampleFiles(captures, 6);
                 editor = new EditorWindow(SampleImage(480, 320), null, "Drag out", settings, null)
                 {
