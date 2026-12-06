@@ -49,6 +49,7 @@ namespace NoCap.Editor
         private Color? _border;              // the tool's border colour (null = the kind's usual: a white ring on steps, none elsewhere)
         private double _borderWidth;         // 0 = the usual
         private LineStyle _borderLine;       // border, or outline of a rectangle, ellipse, callout or magnifier
+        private double _dashLength, _dashGap; // px, 0 = the usual
         private ShapeKind _calloutShape = ShapeKind.Rounded;
         private ShapeKind _focusShape = ShapeKind.Ellipse;
         private double _magnifyZoom = 2;

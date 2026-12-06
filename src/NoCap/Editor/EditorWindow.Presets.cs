@@ -47,14 +47,14 @@ namespace NoCap.Editor
         private void LoadBorder(Annotation a)
         {
             if (Annotation.TakesBorder(a.Kind)) { _border = a.BorderColour; _borderWidth = a.BorderWidth; }
-            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) _borderLine = a.BorderLine;
+            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) { _borderLine = a.BorderLine; _dashLength = a.DashLength; _dashGap = a.DashGap; }
         }
 
         /// <summary>Gives a new item (or a look) the tool's working border.</summary>
         private void GiveBorder(Annotation a)
         {
             if (Annotation.TakesBorder(a.Kind)) { a.BorderChoice = _border; a.BorderWidth = _borderWidth; }
-            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) a.BorderLine = _borderLine;
+            if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) { a.BorderLine = _borderLine; a.DashLength = _dashLength; a.DashGap = _dashGap; }
         }
 
         /// <summary>An item of this kind carrying the working values (the tool's look now).</summary>

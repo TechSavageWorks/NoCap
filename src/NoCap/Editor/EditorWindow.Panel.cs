@@ -397,6 +397,41 @@ namespace NoCap.Editor
                 b.Click += (s, e) => SetBorderLine(style);
                 p.Children.Add(b);
             }
+            if (current == LineStyle.Solid) return;
+            var src = first != null && (Annotation.TakesBorder(first.Kind) || Annotation.TakesOutlineStyle(first.Kind)) ? first : LookItem(kind);
+            if (current == LineStyle.Dashed)
+            {
+                DashCombo(Section("Dash length"), "Dash length", DashLengths, src.DashLength, "3 x the line width", v => SetDash(v, null));
+                DashCombo(Section("Gap between dashes"), "Gap between dashes", DashGaps, src.DashGap, "2 x the line width", v => SetDash(null, v));
+            }
+            else DashCombo(Section("Dot spacing"), "Dot spacing", DotSpacings, src.DashGap, "2 x the line width, centre to centre", v => SetDash(null, v));
+        }
+
+        private static readonly double[] DashLengths = { 2, 4, 6, 8, 10, 12, 16, 20, 30 };
+        private static readonly double[] DashGaps = { 1, 2, 3, 4, 6, 8, 10, 12, 16, 20 };
+        private static readonly double[] DotSpacings = { 3, 4, 5, 6, 8, 10, 12, 16, 20, 30 };
+
+        private void DashCombo(Panel p, string name, double[] values, double current, string autoTip, Action<double> set)
+        {
+            var combo = new ComboBox { Width = 120 };
+            combo.Items.Add(new ComboBoxItem { Content = "Auto", Tag = 0.0, ToolTip = autoTip });
+            foreach (var v in values.Concat(current > 0 && !values.Contains(current) ? new[] { current } : new double[0]).OrderBy(v => v))
+                combo.Items.Add(new ComboBoxItem { Content = v.ToString(CultureInfo.CurrentCulture) + " px", Tag = v });
+            combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().First(i => (double)i.Tag == current || (current <= 0 && (double)i.Tag == 0));
+            AutomationName(combo, name);
+            combo.SelectionChanged += (s, e) => set((double)((ComboBoxItem)combo.SelectedItem).Tag);
+            p.Children.Add(combo);
+        }
+
+        /// <summary>Dash length and gap (or dot spacing) in pixels for the tool and the selection; null leaves one as it is, 0 is the usual.</summary>
+        public void SetDash(double? length, double? gap)
+        {
+            if (length != null) _dashLength = Math.Max(0, length.Value);
+            if (gap != null) _dashGap = Math.Max(0, gap.Value);
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind),
+                a => { if (length != null) a.DashLength = _dashLength; if (gap != null) a.DashGap = _dashGap; });
+            RefreshPresetHighlight();
         }
 
         public void SetBorder(Color c)

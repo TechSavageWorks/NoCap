@@ -143,6 +143,8 @@ namespace NoCap.Editor
             Border = Annotation.TakesBorder(a.Kind) ? Annotation.BorderText(a.Kind, a.BorderColour) : null,
             BorderWidth = Annotation.TakesBorder(a.Kind) ? a.BorderWidth : 0,
             Line = a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : null,
+            DashLength = a.BorderLine == LineStyle.Dashed ? a.DashLength : 0,
+            DashGap = a.BorderLine != LineStyle.Solid ? a.DashGap : 0,
         };
 
         private static Annotation FromDto(ItemDto d)
@@ -159,6 +161,7 @@ namespace NoCap.Editor
             a.BorderColour = Annotation.TakesBorder(kind) ? Annotation.ParseBorder(kind, d.Border) : Colors.Transparent;
             a.BorderWidth = Math.Max(0, d.BorderWidth);
             if (!string.IsNullOrEmpty(d.Line) && Enum.TryParse(d.Line, out LineStyle line)) a.BorderLine = line;
+            a.DashLength = Math.Max(0, d.DashLength); a.DashGap = Math.Max(0, d.DashGap);
             if (d.Outline != null && d.Outline.Length >= 6)
             {
                 a.Outline = new List<Point>();
@@ -225,6 +228,8 @@ namespace NoCap.Editor
         [DataMember(Name = "border", Order = 22, EmitDefaultValue = false)] public string Border { get; set; }      // "#RRGGBB", "none", or missing = the kind's usual
         [DataMember(Name = "borderWidth", Order = 23, EmitDefaultValue = false)] public double BorderWidth { get; set; } // 0 = the usual
         [DataMember(Name = "line", Order = 24, EmitDefaultValue = false)] public string Line { get; set; }          // "Dashed" or "Dotted"; missing = solid
+        [DataMember(Name = "dash", Order = 25, EmitDefaultValue = false)] public double DashLength { get; set; }    // px, 0 = the usual
+        [DataMember(Name = "gap", Order = 26, EmitDefaultValue = false)] public double DashGap { get; set; }        // px (dotted: centre to centre), 0 = the usual
     }
 
     [DataContract]

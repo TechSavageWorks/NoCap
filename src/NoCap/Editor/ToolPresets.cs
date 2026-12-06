@@ -26,6 +26,8 @@ namespace NoCap.Editor
         [DataMember(Order = 13)] public string Border { get; set; }   // "#RRGGBB", "none", or ""/missing = the kind's usual (white ring on steps, none elsewhere)
         [DataMember(Order = 14)] public double BorderWidth { get; set; } // 0 = the usual
         [DataMember(Order = 15)] public string Line { get; set; }     // border or outline: "Dashed", "Dotted"; ""/missing = solid
+        [DataMember(Order = 16)] public double DashLength { get; set; } // dashed: px, 0 = the usual
+        [DataMember(Order = 17)] public double DashGap { get; set; }    // dashed gap or dotted spacing: px, 0 = the usual
         public ExtensionDataObject ExtensionData { get; set; }
 
         public ToolPreset Copy() => (ToolPreset)MemberwiseClone();
@@ -50,7 +52,7 @@ namespace NoCap.Editor
             if (k == Editor.Tool.Magnify) a.Mode = ModeValue;
             if (ToolPresets.UsesAmount(k)) a.Amount = Math.Max(0, Amount);
             if (Annotation.TakesBorder(k)) { a.BorderColour = Annotation.ParseBorder(k, Border); a.BorderWidth = Math.Max(0, BorderWidth); }
-            if (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) a.BorderLine = LineValue;
+            if (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) { a.BorderLine = LineValue; a.DashLength = Math.Max(0, DashLength); a.DashGap = Math.Max(0, DashGap); }
         }
 
         internal LineStyle LineValue => !string.IsNullOrEmpty(Line) && Enum.TryParse(Line, out LineStyle l) ? l : LineStyle.Solid;
@@ -75,6 +77,8 @@ namespace NoCap.Editor
                 Border = Annotation.TakesBorder(k) ? Annotation.BorderText(k, a.BorderColour) ?? "" : "",
                 BorderWidth = Annotation.TakesBorder(k) && a.HasBorder ? a.BorderWidth : 0,
                 Line = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine != LineStyle.Solid ? a.BorderLine.ToString() : "",
+                DashLength = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine == LineStyle.Dashed ? a.DashLength : 0,
+                DashGap = (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) && a.BorderLine != LineStyle.Solid ? a.DashGap : 0,
             };
         }
 
@@ -87,7 +91,8 @@ namespace NoCap.Editor
             return string.Join("|", p.Tool, (p.Colour ?? "").ToUpperInvariant(), p.Stroke.ToString("0.##", CultureInfo.InvariantCulture), (p.Fill ?? "").ToUpperInvariant(),
                 (p.Font ?? "").ToUpperInvariant(), p.FontSize.ToString("0.##", CultureInfo.InvariantCulture), p.Shadow, p.Shape, p.Zoom.ToString("0.##", CultureInfo.InvariantCulture),
                 p.Amount.ToString("0.##", CultureInfo.InvariantCulture), p.Mode ?? "", (p.Border ?? "").ToUpperInvariant(),
-                p.BorderWidth.ToString("0.##", CultureInfo.InvariantCulture), p.Line ?? "");
+                p.BorderWidth.ToString("0.##", CultureInfo.InvariantCulture), p.Line ?? "", p.DashLength.ToString("0.##", CultureInfo.InvariantCulture),
+                p.DashGap.ToString("0.##", CultureInfo.InvariantCulture));
         }
     }
 
