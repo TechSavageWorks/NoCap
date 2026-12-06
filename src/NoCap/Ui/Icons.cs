@@ -40,6 +40,28 @@ namespace NoCap.Ui
 
         private static readonly string[] Filled = { Select, Pixelate };
 
+        /// <summary>
+        /// The "selected" mark on a thumbnail: an accent disc with a white tick and a ring in the panel colour, so it
+        /// stands out on any picture in both themes. Never takes the mouse.
+        /// </summary>
+        public static FrameworkElement SelectedBadge(double size = 20)
+        {
+            var g = new Grid { Width = size, Height = size, IsHitTestVisible = false, Tag = "selected-badge" };
+            var disc = new Ellipse { StrokeThickness = 2 };
+            disc.SetResourceReference(Shape.FillProperty, "Nc.Accent");
+            disc.SetResourceReference(Shape.StrokeProperty, "Nc.Panel");
+            g.Children.Add(disc);
+            var tick = new Path
+            {
+                Data = Geometry.Parse(Check), Stretch = Stretch.Uniform, Margin = new Thickness(size * 0.27), StrokeThickness = 2.2,
+                StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            };
+            tick.SetResourceReference(Shape.StrokeProperty, "Nc.OnAccent");
+            g.Children.Add(tick);
+            System.Windows.Automation.AutomationProperties.SetName(g, "Selected");
+            return g;
+        }
+
         public static FrameworkElement Make(string data, double size = 16)
         {
             var geometry = Geometry.Parse(data);
