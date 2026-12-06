@@ -505,7 +505,7 @@ namespace NoCap
                 CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
 
                 ScrollArrows arrowsSeen = null;
-                ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false)
+                ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000)
                 {
                     sv.ScrollToTop(); ScPumpFor(200);
                     ScUncover(hwnd, area);
@@ -519,7 +519,7 @@ namespace NoCap
                         if (preview) ScPumpUntil(() => run.IsCompleted || (seen != null && seen.ShownFrames >= (manual || waitOne ? 1 : 2)), 20000);
                         else ScPumpFor(3000);
                         if (!run.IsCompleted) during(seen);
-                        if (!ScPumpUntil(() => run.IsCompleted, 30000)) { Check(false, what + ": the capture ended"); ScPress(0x1B); ScPumpUntil(() => run.IsCompleted, 10000); return null; }
+                        if (!ScPumpUntil(() => run.IsCompleted, endMs)) { Check(false, what + ": the capture ended"); ScPress(0x1B); ScPumpUntil(() => run.IsCompleted, 10000); return null; }
                         if (preview) Check(seen != null && seen.IsDisposed, what + ": the preview opened and is closed afterwards");
                         else Check(seen == null, what + ": with the setting off, no preview opens");
                         return run.Result;
@@ -549,7 +549,7 @@ namespace NoCap
                     ScClick(ScCentre(downAt));
                     ScPumpUntil(() => !arrowsSeen.Showing, 3000);
                     goneAfterClick = !arrowsSeen.Showing && arrowsSeen.Chosen == "Down";
-                }, "arrow click", arrows: true, waitOne: true);
+                }, "arrow click", arrows: true, waitOne: true, endMs: 150000);   // NoCap scrolls this test window ~50 px a step, like the settings captures
                 Check(!downAt.IsEmpty && !rightAt.IsEmpty, "scroll arrows: a down and a right arrow show when the capture starts (" + downAt + ", " + rightAt + ")");
                 if (!downAt.IsEmpty)
                     Check(excluded ? area.Contains(downAt) : !downAt.IntersectsWith(area),
