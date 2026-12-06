@@ -851,6 +851,7 @@ namespace NoCap.Editor
             var p = _doc.SavedPath ?? _doc.ProjectPath;
             _pathButton.Content = p ?? "Not saved yet";
             _pathButton.IsEnabled = p != null;
+            ShowRecentSelection();
         }
 
         /// <summary>A capture taken while an editor is open joins it as a tab when the setting allows. True when it did.</summary>
@@ -1058,11 +1059,11 @@ namespace NoCap.Editor
                 picture.Children.Add(img);
                 var star = RecentStar(path);
                 picture.Children.Add(star);
-                var check = NoCap.Ui.Icons.SelectedBadge(24); // the tick on a picked thumbnail (Ctrl/Shift+click)
+                var check = NoCap.Ui.Icons.SelectedBadge(24); // the tick on a selected or active thumbnail
                 check.HorizontalAlignment = HorizontalAlignment.Left; check.VerticalAlignment = VerticalAlignment.Top; check.Margin = new Thickness(2);
                 check.Visibility = Visibility.Collapsed;
                 picture.Children.Add(check);
-                // the ring round the thumbnail shows it's selected (Ctrl+click or Shift+click picks several)
+                // the same ring marks the active tab or a Ctrl/Shift selection
                 var ring = new Border { Child = picture, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1), BorderBrush = Brushes.Transparent };
                 var b = new Button { Content = ring, Padding = new Thickness(1), Margin = new Thickness(0, 0, 6, 0), MinWidth = 0, MinHeight = 0, ToolTip = Path.GetFileName(path) + "\n" + Path.GetDirectoryName(path), Template = PopupMenu.FlatTemplate() };
                 AutomationName(b, "Open " + Path.GetFileName(path));
