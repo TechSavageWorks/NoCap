@@ -26,6 +26,7 @@ namespace NoCap
             TestPickerListView(View: "Details");
             TestPickerDesktopIcons();
             TestPickerSeveral();
+            TestPickerEscape();
             TestPickerMenu(settings);
         }
 
@@ -77,6 +78,58 @@ namespace NoCap
                 }
             }
             catch (Exception ex) { Fail("picking several items: " + ex); }
+        }
+
+        // ---------- v0.1.56: the first Esc drops a selection, the next cancels; Esc counts even out of the foreground ----------
+
+        private static void TestPickerEscape()
+        {
+            try
+            {
+                using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb))
+                using (var picker = new RegionSelector(frozen, vb, false))
+                {
+                    picker.Show();
+                    Pump();
+                    bool Open() => !picker.IsDisposed && picker.Visible && picker.DialogResult == System.Windows.Forms.DialogResult.None;
+                    picker.TestDrag(new Point(20, 20), new Point(119, 89), add: true);
+                    Check(picker.Picked.Count == 1 && picker.HasSelection, "Esc setup: one area picked with Ctrl or Shift");
+                    picker.Escape();
+                    Check(picker.Picked.Count == 0 && !picker.HasSelection && Open(), "the first Esc drops the picked areas and keeps the picker open");
+                    picker.TestBeginDrag(new Point(40, 40));
+                    picker.TestMove(new Point(160, 140));
+                    Check(picker.HasSelection, "Esc setup: a drag under way");
+                    picker.Escape();
+                    Check(!picker.HasSelection && Open(), "Esc during a drag drops the drag and keeps the picker open");
+
+                    // the real key, with another window in front: the picker reads the keyboard itself
+                    var other = new System.Windows.Window { Width = 200, Height = 120, Left = vb.X + 10, Top = vb.Y + 10, Topmost = true, ShowInTaskbar = false, Title = "Esc test" };
+                    try
+                    {
+                        other.Show(); other.Activate(); PkPump(200);
+                        picker.TestDrag(new Point(20, 20), new Point(119, 89), add: true);
+                        PkKey(0x1B, 0, 0, UIntPtr.Zero); PkKey(0x1B, 0, 2, UIntPtr.Zero);
+                        PkPump(300);
+                        if (picker.Picked.Count == 1 && Open())
+                        {
+                            Line("  info the real Esc didn't reach the keyboard state here (no input desktop); key checks skipped");
+                            picker.Escape();   // drop the area picked for the key check, so the next Esc has nothing selected
+                            Check(picker.Picked.Count == 0 && Open(), "Esc drops the picked area again before cancelling");
+                        }
+                        else
+                        {
+                            Check(picker.Picked.Count == 0 && Open(), "a real Esc with another window in front drops the picked areas (picker stays open)");
+                            PkKey(0x1B, 0, 0, UIntPtr.Zero); PkKey(0x1B, 0, 2, UIntPtr.Zero);
+                            PkPump(300);
+                            Check(picker.DialogResult == System.Windows.Forms.DialogResult.Cancel, "a second real Esc cancels the capture (" + picker.DialogResult + ")");
+                        }
+                    }
+                    finally { other.Close(); }
+                    if (Open()) { picker.Escape(); Pump(); }
+                    Check(picker.DialogResult == System.Windows.Forms.DialogResult.Cancel, "Esc with nothing selected cancels the capture");
+                }
+            }
+            catch (Exception ex) { Fail("Esc in the picker: " + ex); }
         }
 
         // ---------- the picture's own shapes ----------

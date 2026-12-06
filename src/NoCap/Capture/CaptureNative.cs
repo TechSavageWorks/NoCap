@@ -129,4 +129,25 @@ namespace NoCap.Capture
             finally { CloseHandle(h); }
         }
     }
+
+    /// <summary>
+    /// Esc as the keyboard has it, whichever window is in front: a capture's own window often isn't (Windows may refuse
+    /// it the foreground), so its key events alone missed presses. One press counts once; a key already down when the
+    /// watch starts counts only after it has been let go. Poll every 30 ms or so, so a quick tap is still seen.
+    /// </summary>
+    internal sealed class EscapeWatch
+    {
+        private bool _armed = !CaptureNative.EscapePressed();
+
+        /// <summary>True once for each new press of Esc.</summary>
+        public bool Pressed()
+        {
+            bool down;
+            try { down = CaptureNative.EscapePressed(); } catch (Exception) { return false; }
+            if (!down) { _armed = true; return false; }
+            if (!_armed) return false;
+            _armed = false;
+            return true;
+        }
+    }
 }

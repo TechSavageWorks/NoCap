@@ -51,7 +51,7 @@ namespace NoCap.Capture
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
-            TopMost = true;
+            // CreateParams supplies WS_EX_TOPMOST without WinForms activating this preview.
             _s = (float)Math.Max(1.0, NoCap.Ui.Dpi.Scale);
             Size = new Size(Px(Wanted.Width), Px(Wanted.Height));
             BackColor = _back;

@@ -13,6 +13,9 @@ NoCap is a free Windows screenshot and screen-recording tool in the spirit of Sn
 - The remote-window keyboard hook may only be set while a listed remote-access app is in front, and may only take NoCap's own shortcuts. Never log or keep other keys.
 - The guide recorder (`Guides/GuideRecorder.cs`) is the one other place that watches the mouse and keyboard: only between Start and Finish/throw away, while its bar is on screen. Typed text stays in the guide being recorded, never in the log; a password box (UI Automation IsPassword or an ES_PASSWORD edit) is never kept; NoCap's own windows are skipped. Keep it that way.
 
+## Cloud handoffs (pilot)
+- Follow [Cloud agent handoffs](docs/CROSS_AGENT_HANDOFF.md) for in-flight work. Record scope before editing and publish small checkpoints to the task branch during work, not only at the end. Keep incomplete work in a draft PR and preserve existing release approvals.
+
 ## Rules
 - Never re-run checks that already passed on unchanged code. Record what was verified, at which commit, in DEVELOPMENT_HANDOFF.md.
 - Pull requests are gated on the quick self-test set: `SelfTest.QuickSections` (launch, settings, hotkeys, captures, editor and basic tools, update path) plus the sections for the areas the PR changes, picked by `scripts/ci/selftest-sections.ps1` from `scripts/ci/selftest-areas.txt`. A changed file under `src/` that no rule matches runs the full suite, so add a rule when you add an area. The full suite runs on pushes to main and nightly (checks.yml `schedule`); a nightly failure is fixed in the next release. Locally: `NoCap.exe --self-test <dir> --quick --sections "Section name;Other section"`.

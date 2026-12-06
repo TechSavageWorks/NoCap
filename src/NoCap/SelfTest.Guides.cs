@@ -32,6 +32,8 @@ namespace NoCap
                 var g = TestGuideModel(store);
                 TestGuideClickPoints();
                 TestGuideRender();
+                TestGuideMarkup();
+                TestGuideBranding();
                 TestGuideExports(store, g, work);
                 TestGuideTemplates(store, g);
                 TestGuideStarterTemplates(store, settings);
@@ -69,8 +71,8 @@ namespace NoCap
             g.Steps.Add(Step("Restart the workstation", "Click Restart now. Sign in with a domain account afterwards.", "Restart-Computer -Force", commandEngineer: false));
             g.Steps.Add(Step("Move the computer object", "In Active Directory Users and Computers, move the computer to the Workstations OU.", "Get-ADComputer WS01 | Move-ADObject -TargetPath 'OU=Workstations,DC=corp,DC=example,DC=com'", engineerOnly: true));
             store.SetImage(g, g.Steps[0], SampleImage(900, 560));
-            g.Steps[0].Markers.Add(new GuideMarker { X = 232, Y = 140 });
-            g.Steps[0].Hidden.Add(new GuideBox { X = 640, Y = 394, Width = 220, Height = 24 });
+            g.Steps[0].Markers.Add(new GuideMarker { X = 232, Y = 140, Style = new GuideMarkerStyle { Shape = "Arrow", Colour = "#9A4015", SizePercent = 115 } });
+            g.Steps[0].Hidden.Add(g.NewHiddenArea(new Rect(640, 394, 220, 24)));
             store.SetImage(g, g.Steps[2], SampleImage(450, 280));
             store.Save(g);
 
@@ -162,6 +164,48 @@ namespace NoCap
             Check(GuideSession.ClickPoint(region, 400, 300, new System.Drawing.Point(499, 499), "Region") == null, "the end of a dragged rectangle (its corner) gets no marker");
             Check(GuideSession.ClickPoint(region, 400, 300, new System.Drawing.Point(50, 50), "Region") == null, "a pointer outside the capture gets no marker");
             Check(GuideSession.ClickPoint(region, 400, 300, new System.Drawing.Point(300, 350), "Scrolling") == null, "scrolling captures get no marker");
+        }
+
+        private static void TestGuideMarkup()
+        {
+            const int width = 120, height = 90;
+            int background = unchecked((int)0xFFE0E7EE), secret = unchecked((int)0xFFB30719);
+            var pixels = Enumerable.Repeat(background, width * height).ToArray();
+            for (int y = 0; y < 26; y++)
+                for (int x = 0; x < 36; x++) pixels[y * width + x] = secret;
+            var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+            var g = new Guide();
+            var step = new GuideStep();
+            g.Steps.Add(step);
+            var cover = g.NewHiddenArea(new Rect(0, 0, 35.2, 25.9));
+            step.Hidden.Add(cover);
+            var masked = ReadPixels(GuideRender.Render(source, step, 1));
+            Check(cover.Fill == GuideBox.Surrounding && cover.Width == 36 && cover.Height == 26 &&
+                masked.All(p => p == background), "automatic fill uses only exterior pixels, including at the picture edge");
+            Check(ReadPixels(source)[0] == secret, "applying a cover leaves the source picture intact");
+            cover.Fill = "#30112233";
+            Check(ReadPixels(GuideRender.Render(source, step, 1))[0] == unchecked((int)0xFF112233), "custom hidden-area colour is always opaque");
+            step.Hidden.Clear();
+            step.Hidden.Add(g.NewHiddenArea(new Rect(0, 0, width, height)));
+            Check(ReadPixels(GuideRender.Render(source, step, 1)).All(p => p == unchecked((int)0xFF192334)), "covering the entire picture uses an opaque fallback");
+
+            step.Hidden.Clear();
+            var rendered = new List<int[]>();
+            foreach (string shape in GuideMarkerStyle.Shapes)
+            {
+                g.MarkerDefault = new GuideMarkerStyle { Shape = shape, SizePercent = 150, Colour = "#D05012", HideNumber = true };
+                var marker = g.NewMarker(55, 50);
+                step.Markers.Clear(); step.Markers.Add(marker);
+                var a = ReadPixels(GuideRender.Render(source, step, 1));
+                Check(a[50 * width + 55] == unchecked((int)0xFFD05012) && rendered.All(prev => !prev.SequenceEqual(a)), shape + " draws its chosen colour and distinct shape");
+                rendered.Add(a);
+                marker.Style.HideNumber = false;
+                Check(g.MarkerDefault.HideNumber && !ReadPixels(GuideRender.Render(source, step, 2)).SequenceEqual(a), shape + " can show its number without changing guide defaults");
+            }
+            var saved = GuideJson.Clone(g);
+            var last = saved.Steps[0].Markers.Single();
+            Check(last.Style.Shape == "Arrow" && last.Style.Scale == 150 && !last.Style.HideNumber && saved.MarkerDefault.HideNumber &&
+                GuideRender.HitMarker(last, new Point(81, 24), width, height), "marker options and arrow hit area survive saving the guide");
         }
 
         private static void TestGuideRender()
@@ -268,6 +312,7 @@ namespace NoCap
             Check(GuideSanitizer.Sanitize("Click Next, then Finish.", ref n) == "Click Next, then Finish." && n == 0, "plain instructions are left alone");
 
             var src = GuideJson.Clone(g); src.Folder = store.FolderFor(g);
+            src.Branding = SampleGuideBrand();
             src.Steps[0].Text += " The server is 192.0.2.20.";
             var t = store.Copy(src, asTemplate: true, keepImages: false, title: "Domain join template");
             int replaced = GuideSanitizer.Sanitize(t);
@@ -284,6 +329,8 @@ namespace NoCap
 
             var fresh = store.Copy(listed, asTemplate: false, keepImages: true, title: "Join WS-042");
             var reloaded = GuideStore.Load(store.FolderFor(fresh));
+            Check(reloaded.Branding?.LogoPng == src.Branding.LogoPng && reloaded.Branding?.Company == src.Branding.Company &&
+                reloaded.Branding?.Accent == src.Branding.Accent, "a template without step pictures carries the embedded logo and brand into a new guide");
             Check(!reloaded.IsTemplate && reloaded.FromTemplate == listed.Id && reloaded.Title == "Join WS-042" && reloaded.Steps.Count == listed.Steps.Count
                   && reloaded.Steps.Select(s => s.Title).SequenceEqual(listed.Steps.Select(s => s.Title)), "a new guide from a template has its steps and remembers the template");
             Check(store.List(templates: false).Any(x => x.Id == fresh.Id) && !store.List(templates: true).Any(x => x.Id == fresh.Id), "the new guide is listed with guides, not templates");
@@ -456,6 +503,14 @@ namespace NoCap
                     w.SetMarker(new Point(120, 80), add: false);
                     w.HideArea(new Rect(10, 10, 60, 20));
                     Check(w.Guide.Steps[4].Markers.Count == 1 && w.Guide.Steps[4].Markers[0].X == 120 && w.Guide.Steps[4].Hidden.Count == 1, "placing a marker and hiding an area on the picture");
+                    w.SetMarker(new Point(90, 80), add: true);
+                    var original = w.Selected.Markers[0];
+                    w.MoveMarker(original, new Point(500, -10));
+                    w.SaveNow();
+                    var reopened = GuideStore.Load(store.FolderFor(w.Guide)).Steps[4];
+                    Check(reopened.Markers.Count == 2 && reopened.Markers[0].X == 399 && reopened.Markers[0].Y == 0 &&
+                        reopened.Markers[1].X == 90 && reopened.Hidden[0].Fill == GuideBox.Surrounding,
+                        "moving a marker clamps it to the picture, keeps the other marker and saves the cover mode");
 
                     // reorder, duplicate and delete through the window
                     var moved = w.Selected;

@@ -43,9 +43,11 @@ namespace NoCap
             foreach (var b in PickerLook.BuiltIn)
                 using (var bmp = PickerPaint.Preview(b.Value, magnifier: true))
                 {
-                    var c = bmp.GetPixel(bmp.Width * 30 / 100, bmp.Height * 34 / 100 + bmp.Height * 20 / 100);   // left edge of the sample selection
-                    Check(Near(c, b.Value.Outline) || (b.Value.Contrast && Near(c, PickerLook.Against(b.Value.Outline))) || b.Value.OutlineStyle != "Solid",
-                        "theme '" + b.Key + "' draws its outline in its colour (" + PickerLook.Hex(c) + ")");
+                    // the sample selection's left edge: a 1 px line may land on the pixel either side of the edge column
+                    int ex = bmp.Width * 30 / 100, ey = bmp.Height * 34 / 100 + bmp.Height * 20 / 100;
+                    var seen = new[] { -1, 0, 1 }.Select(d => bmp.GetPixel(ex + d, ey)).ToList();
+                    Check(seen.Any(c => Near(c, b.Value.Outline)) || b.Value.OutlineStyle != "Solid",
+                        "theme '" + b.Key + "' draws its outline in its colour (" + string.Join(", ", seen.Select(PickerLook.Hex)) + ")");
                 }
 
             // the picker draws the look it's given

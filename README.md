@@ -65,6 +65,10 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 - **Always on the clipboard:** every capture is saved under `Pictures\NoCap\yyyy-MM` and copied to the clipboard (you can turn either off). Edits are copied again after every change, so the clipboard always holds the finished picture.
 - **Light, dark or system theme** with a sun and moon toggle.
 
+In a guide step, drag a click marker to reposition it. Choose **Marker style** to set its shape, colour, size or number badge. **Hide an area** blends into the surrounding background by default. Select a cover and choose **Hide fill** for a solid colour. Both dialogs can save a default for new marks in the guide.
+
+Choose **More > Guide branding** to add your logo, company name, colours, header and footer to PDF, Word and HTML exports. Save the guide as a template to reuse its branding. [Guide branding dialog](docs/images/guide-branding.png)
+
 ## Screenshots
 
 <table>
@@ -108,6 +112,8 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 ### Taking a capture
 
+The region magnifier switches sides near the edges of the monitor under your pointer so the full zoom panel and colour readout stay visible.
+
 - **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in.
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
@@ -119,7 +125,9 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 By default you scroll the page yourself with the mouse wheel and NoCap joins the pieces as you go; press Enter when done. To have NoCap scroll for you instead, pick **NoCap scrolls automatically** in **Settings > Capture > Scrolling capture**; it scrolls down, right, or both, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
 
-Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured, Esc or **Cancel** throws it away.
+Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured; **Cancel** throws it away, and Esc throws it away and lets you pick the area again (Esc once more cancels).
+
+The stitcher follows small fixed controls to the edge of the capture. Arrows inside a screenshot move with the page and stay in that screenshot.
 </details>
 
 ### In the editor
@@ -133,7 +141,7 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Keys | What they do |
 | --- | --- |
 | Arrow keys / Shift+arrows | Nudge the region or selection by 1 / 10 pixels |
-| Esc | Cancel a capture, or let go of a selection |
+| Esc | Drop the selection you're making (a drag, Ctrl/Shift-picked areas, a scrolling capture or the recording countdown) and pick again; press Esc again to cancel the capture |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+0 | Fit the picture to the window |
 | Space+drag (or middle button) | Pan around a zoomed picture |
