@@ -301,6 +301,12 @@ namespace NoCap
                 Check(one.PillText.EndsWith(DragPreview.NotHereText), "until the pointer is over a place that takes the drop, the card says \"" + DragPreview.NotHereText + "\"");
                 Check(DragPreview.IsWindow(one.Handle) && !one.Shown, "the card's window waits off screen until the drag starts");
             }
+            var face = SampleImage(150, 100);
+            using (var held = new DragPreview(null, Path.GetFileName(files[0]), 2, new DragItem { Picture = face, Size = new Size(150, 100), Grab = new Point(40, 30) }))
+            {
+                Check(held.WaitReady(5000) && held.Error == null && held.IsItem && Math.Abs(held.CardSize.Width - 150) < 1 && Math.Abs(held.CardSize.Height - 100) < 1,
+                    "the dragged thumbnail itself is what moves, at its own size (" + held.CardSize + (held.Error != null ? ", " + held.Error : "") + ")");
+            }
             using (var three = new DragPreview(null, "Clip.mp4", 3)) { three.WaitReady(5000); Check(three.Title == "3 captures" && three.Count == 3, "several captures drag as one stacked card with a count"); }
             foreach (var palette in new[] { ThemeManager.DarkColors, ThemeManager.LightColors })
             {

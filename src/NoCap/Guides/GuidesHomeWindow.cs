@@ -122,6 +122,9 @@ namespace NoCap.Guides
                 var t = Templates().FirstOrDefault(x => x.Id == id);
                 if (t != null) FromTemplateWithPicture(t, ctx);
             },
+            Record = (intoOpen, hide) => GuideRecordingSession.Start(intoOpen ? GuideSession.Target : null, hide),
+            Recording = () => GuideRecordingSession.Active,
+            FinishRecording = () => { var _ = GuideRecordingSession.FinishAsync(); },
         };
 
         /// <summary>Adds the editor's picture as the open guide's next step without taking the editor's place; the step's number, or 0.</summary>

@@ -389,6 +389,26 @@ namespace NoCap
                 Check(n == 7 && w.Guide.Steps.Count == 7 && w.Guide.Steps[6].Source == "Guide button" && w.PictureSize.Width == 320, "Add as step 7 adds the editor's picture to the open guide (" + n + ")");
                 Check(editor.GuideMenuEntries().Any(e => e.Label == "Add as step 8"), "the menu then offers the next step");
 
+                // record a guide from the editor (James, Dec 6: "it should be an option in the editor")
+                var rec = editor.GuideMenuEntries();
+                var recordEntry = rec.FirstOrDefault(e => e.Label != null && e.Label.StartsWith("Record a guide", StringComparison.Ordinal));
+                Check(recordEntry != null && rec.Any(e => e.Label == "Record more steps into this guide"), "the Guide menu offers Record a guide and Record more steps into this guide");
+                if (recordEntry != null)
+                {
+                    GuideRecordingSession.Quiet = true;
+                    try
+                    {
+                        recordEntry.Run();
+                        Pump();
+                        Check(GuideRecordingSession.Active && editor.WindowState == WindowState.Minimized, "Record a guide from the editor starts recording and tucks the editor away");
+                        Check(editor.GuideMenuEntries().Any(e => e.Label == "Finish recording the guide"), "while recording, the Guide menu offers Finish recording the guide");
+                        GuideRecordingSession.Cancel(ask: false);
+                        Pump();
+                        Check(!GuideRecordingSession.Active && editor.WindowState == WindowState.Normal, "throwing the recording away brings the editor back");
+                    }
+                    finally { if (GuideRecordingSession.Active) GuideRecordingSession.Cancel(ask: false); GuideRecordingSession.Quiet = false; }
+                }
+
                 int before = store.List(templates: false).Count;
                 started = GuideHost.NewGuideFromEditor(editor.BuildContext());
                 Pump();
