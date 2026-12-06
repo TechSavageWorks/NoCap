@@ -407,7 +407,7 @@ namespace NoCap
         /// A chat window: the hover list scrolls under a fixed message box (the bottom 60 rows), with a round "newest"
         /// arrow with a soft shadow and a "3 PRs" chip floating just above it, fixed on screen while the page moves.
         /// </summary>
-        private static int[] FpFrame(int offset, bool floating = true)
+        private static int[] FpFrame(int offset, bool floating = true, double fade = 1)
         {
             var px = HvFrame(offset, -1);
             for (int y = HvH - FpFooter; y < HvH; y++)
@@ -419,13 +419,21 @@ namespace NoCap
                 for (int x = cx - r - 5; x <= cx + r + 5; x++)
                 {
                     int dx = x - cx, dy = y - cy, q = dx * dx + dy * dy, i = y * HvW + x;
-                    if (q <= r * r) px[i] = Math.Abs(dx) <= 2 && dy > -9 && dy < 9 || dy >= 3 && dy < 9 && Math.Abs(dx) <= 9 - dy + 3 && Math.Abs(dx) >= 9 - dy - 1 ? unchecked((int)0xFFFFFFFF) : unchecked((int)0xFF303034);
-                    else if (q <= (r + 5) * (r + 5)) { int p = px[i]; px[i] = unchecked((int)0xFF000000) | ((p >> 1) & 0x7F7F7F); }   // a shadow over whatever is under it
+                    if (q <= r * r) px[i] = FpMix(px[i], Math.Abs(dx) <= 2 && dy > -9 && dy < 9 || dy >= 3 && dy < 9 && Math.Abs(dx) <= 9 - dy + 3 && Math.Abs(dx) >= 9 - dy - 1 ? unchecked((int)0xFFFFFFFF) : unchecked((int)0xFF303034), fade);
+                    else if (q <= (r + 5) * (r + 5)) { int p = px[i]; px[i] = FpMix(p, unchecked((int)0xFF000000) | ((p >> 1) & 0x7F7F7F), fade); }   // a shadow over whatever is under it
                 }
             for (int y = cy - 12; y < cy + 12; y++)
                 for (int x = 250; x < 330; x++)
                     px[y * HvW + x] = y > cy - 5 && y < cy + 5 && x > 262 && x < 318 && (x + y) % 3 != 0 ? unchecked((int)0xFFFFFFFF) : unchecked((int)0xFF404858);
             return px;
+        }
+
+        /// <summary>The colour <paramref name="over"/> drawn at <paramref name="opacity"/> on <paramref name="under"/>.</summary>
+        private static int FpMix(int under, int over, double opacity)
+        {
+            if (opacity >= 1) return over;
+            int Ch(int sh) => (int)Math.Round(((under >> sh) & 0xFF) * (1 - opacity) + ((over >> sh) & 0xFF) * opacity) << sh;
+            return unchecked((int)0xFF000000) | Ch(16) | Ch(8) | Ch(0);
         }
 
         /// <summary>
@@ -491,6 +499,30 @@ namespace NoCap
             for (int y = 0; y < rw.Height; y++) if (rw.Pixels[y * HvW + 252] == unchecked((int)0xFF404858)) chipRows++;
             chipOnce = chipRows == 24;
             Check(chipOnce, "scroll floating: and so does the chip (" + chipRows + " rows of it, expected 24)");
+            // v0.1.65: a chat's "newest" arrow fades out as the end comes near (and fades in when you scroll away from
+            // it): the half-faded views don't stay put, so they weren't found, and a faint arrow stayed in the picture
+            foreach (bool fadeIn in new[] { false, true })
+            {
+                var fs = new ScrollStitcher(HvW, HvH, new StitchOptions { IgnoreRight = 24, AppendWithoutOverlap = false });
+                var fades = fadeIn ? new[] { 0, 0.3, 0.7, 1, 1, 1, 1, 1, 1, 1 } : new[] { 1, 1, 1, 1, 1, 1, 0.75, 0.5, 0.25, 0 };
+                for (int k = 0; k < fades.Length; k++)
+                {
+                    var step = fs.Add(FpFrame(k * 60, true, fades[k]));
+                    if (step.Rejected) Check(false, "scroll floating: fading arrow, the view at " + k * 60 + " was refused: " + step.Detail);
+                }
+                var rf = fs.Finish();
+                int lastOff = (fades.Length - 1) * 60, firstBad = -1;
+                for (int y = 0; firstBad < 0 && y < rf.Height - FpFooter; y++)
+                {
+                    bool lastView = y >= lastOff;   // the last view keeps its own arrow (as faded as it is there)
+                    int[] view = lastView ? FpFrame(lastOff, true, fades[fades.Length - 1]) : HvFrame(y / 200 * 200, -1);
+                    int vy = lastView ? y - lastOff : y - y / 200 * 200;
+                    for (int x = 170; x < 232; x++)
+                        if (rf.Pixels[y * HvW + x] != view[vy * HvW + x]) { firstBad = y; break; }
+                }
+                Check(firstBad < 0, "scroll floating: an arrow fading " + (fadeIn ? "in" : "out") + " leaves no faint copies behind"
+                    + (firstBad >= 0 ? " (row " + firstBad + " differs)" : "") + " (" + rf.FloatingParts + " floating parts found)");
+            }
             // nothing floating: nothing is taken for a floating part
             var plain = new ScrollStitcher(HvW, HvH, new StitchOptions { IgnoreRight = 24, AppendWithoutOverlap = false });
             foreach (int off in offsets) plain.Add(FpFrame(off, false));

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace NoCap.Capture
 {
@@ -96,6 +97,11 @@ namespace NoCap.Capture
         private int _prevPos;
         private readonly List<(int Start, int End, int Pos)> _sources = new List<(int, int, int)>();
         private List<Box> _floatPrev = new List<Box>(), _float = new List<Box>();
+        // parts that were found and then lost: a button fading or sliding away (a chat's "jump to newest" arrow as the
+        // end comes near) no longer stays put, so it isn't found again, yet its half-faded copies are still there
+        private List<(Box Box, Box Part, int Left)> _fading = new List<(Box, Box, int)>();
+        private const int FadeJoins = 8;   // how many joins a lost part's place stays suspect
+        private const int FadeBack = 4;    // how many earlier views a newly found part's place is checked in (fading in)
         private readonly SortedDictionary<int, List<(int X0, int X1)>> _covered = new SortedDictionary<int, List<(int, int)>>();
 
         internal struct Box
@@ -103,6 +109,7 @@ namespace NoCap.Capture
             public int X0, Y0, X1, Y1;   // screen place, ends exclusive
             public int Pixels;           // edge pixels that stayed put in it
             public int[] Anchors;        // pixels that stayed on the control while the page moved
+            public int Seen;             // joins in a row it was found at this place
             public override string ToString() => X0 + "," + Y0 + " " + (X1 - X0) + "x" + (Y1 - Y0);
         }
         private readonly StitchResult _r = new StitchResult();
@@ -214,7 +221,7 @@ namespace NoCap.Capture
             if (!noOverlap) step.Detail = "shift " + shift + ", rows " + match.Evidence + ", pinned " + match.Proof + (match.Lead + match.Trail > 0 ? ", bars " + match.Lead + "/" + match.Trail : "")
                 + (_float.Count > 0 ? ", " + match.Note : "");
             if (!noOverlap) _hint = shift;
-            else { _floatPrev = _float = new List<Box>(); _covered.Clear(); }   // an unmatched join: where its rows sit is a guess, so don't uncover across it
+            else { _floatPrev = _float = new List<Box>(); _fading = new List<(Box, Box, int)>(); _covered.Clear(); }   // an unmatched join: where its rows sit is a guess, so don't uncover across it
             _prev = frame; _prevHash = hash; _prevPlain = plain; _prevPointer = pointerRow; _prevPos = pos;
             return step;
         }
@@ -263,7 +270,8 @@ namespace NoCap.Capture
             if (_layoutKnown && _sideFill != null) ComposeSides(px, total);
             // The last scroll can be shorter than a button. Its top half may be in the
             // overlap, where the output still has pixels from an earlier frame.
-            foreach (var box in _float)
+            // A part still fading out is shown as the last view has it too (often gone by then), over its fainter copies.
+            foreach (var box in _float.Concat(_fading.Select(f => f.Box)))
                 for (int y = Math.Max(box.Y0, -_prevPos); y < Math.Min(box.Y1, _length - _prevPos); y++)
                     Array.Copy(_prev, y * _w + box.X0, px, (_prevPos + y) * _w + box.X0, box.X1 - box.X0);
             _r.Pixels = px;
@@ -918,15 +926,51 @@ namespace NoCap.Capture
                     _float[same] = f;
                 }
             }
+            for (int i = 0; i < _float.Count; i++)
+            {
+                var f = _float[i]; int seen = 0;
+                foreach (var old in _floatPrev) if (Overlaps(old, f)) seen = Math.Max(seen, old.Seen);
+                f.Seen = seen + 1; _float[i] = f;
+            }
             if (_float.Count > _r.FloatingParts) _r.FloatingParts = _float.Count;
             foreach (var box in _float)
             {
                 Cover(box, posA);
                 Cover(box, posB);
             }
+            // a part that fades or slides in shows up in a few views before it stays put long enough to be found, and
+            // a part merged with one found before hides that it is new: put the page from a back over its place in the
+            // few views before a (they have scrolled out of b, but a still shows them clear of it)
+            var earlier = new List<int>();
+            for (int i = _sources.Count - 1; i >= 0 && earlier.Count < FadeBack; i--)
+            {
+                int p = _sources[i].Pos;
+                if (p != posA && p != posB && !earlier.Contains(p)) earlier.Add(p);
+            }
+            int backRows = 0;
+            foreach (var box in _float)
+                if (box.Seen >= 2) foreach (int p in earlier) backRows += BackFill(a, top, bottom, posA, Widen(box, top, bottom), p);
+            // a part that was there and isn't now may be fading or sliding away: keep its place (widened, as a slide
+            // moves it) covered until the page shows through it cleanly or a few joins have passed
+            var fading = new List<(Box Box, Box Part, int Left)>();
+            foreach (var old in _floatPrev)
+                if (old.Seen >= 2 && !_float.Exists(f => Overlaps(f, old))) fading.Add((Widen(old, top, bottom), old, FadeJoins));
+            foreach (var f in _fading)
+                if (f.Left > 1 && !_float.Exists(x => Overlaps(x, f.Part)) && !fading.Exists(x => Overlaps(x.Part, f.Part))) fading.Add((f.Box, f.Part, f.Left - 1));
+            _fading = new List<(Box, Box, int)>();
+            foreach (var f in fading)
+            {
+                if (f.Box.Y0 < top || f.Box.Y1 > bottom) continue;
+                Cover(f.Box, posA);
+                if (Clean(a, b, d, bottom, f.Part)) continue;
+                Cover(f.Box, posB);
+                _fading.Add(f);
+            }
             if (_covered.Count == 0) return "";
             int fixedRows = Uncover(b, top, bottom, posB, pointerB);
-            return _float.Count == 0 ? "" : "floating part(s) " + string.Join("; ", _float) + ", rows uncovered " + fixedRows + ", still covered " + _covered.Count;
+            return _float.Count + _fading.Count == 0 ? "" : "floating part(s) " + string.Join("; ", _float)
+                + (_fading.Count > 0 ? ", fading " + string.Join("; ", _fading.ConvertAll(f => f.Box)) : "")
+                + ", rows uncovered " + fixedRows + (backRows > 0 ? ", put back " + backRows : "") + ", still covered " + _covered.Count;
         }
 
         /// <summary>
@@ -1033,6 +1077,30 @@ namespace NoCap.Capture
             return keep;
         }
 
+        private static bool Overlaps(Box p, Box q) => p.X0 < q.X1 && q.X0 < p.X1 && p.Y0 < q.Y1 && q.Y0 < p.Y1;
+
+        /// <summary>A lost part's place, grown by half its size each way (a button sliding out as it fades).</summary>
+        private Box Widen(Box box, int top, int bottom)
+        {
+            int mx = (box.X1 - box.X0) / 2, my = (box.Y1 - box.Y0) / 2;
+            box.X0 = Math.Max(_bandL, box.X0 - mx); box.X1 = Math.Min(_bandR, box.X1 + mx);
+            box.Y0 = Math.Max(top, box.Y0 - my); box.Y1 = Math.Min(bottom, box.Y1 + my);
+            return box;
+        }
+
+        /// <summary>
+        /// True when <paramref name="b"/> shows plain page in the place: every pixel there is the one the scroll brought
+        /// up from <paramref name="a"/>. Unknown (not enough rows below to compare, as for a part just above a message
+        /// box) counts as not clean: the place then stays covered for <see cref="FadeJoins"/> joins.
+        /// </summary>
+        private bool Clean(int[] a, int[] b, int d, int bottom, Box box)
+        {
+            int n = 0, odd = 0;
+            for (int y = box.Y0; y < box.Y1 && y + d < bottom; y++)
+                for (int x = box.X0; x < box.X1; x++) { n++; if (b[y * _w + x] != a[(y + d) * _w + x]) odd++; }
+            return n >= (box.X1 - box.X0) * (box.Y1 - box.Y0) / 4 && odd * 100 <= n;
+        }
+
         /// <summary>Track the control itself when a small scroll leaves too few newly exposed edges to detect it again.</summary>
         private bool StillThere(int[] a, int[] b, Box box)
         {
@@ -1092,6 +1160,33 @@ namespace NoCap.Capture
             }
         }
 
+        /// <summary>
+        /// Copies the page from <paramref name="a"/> over <paramref name="box"/>'s place in the view whose rows went to the
+        /// result at <paramref name="pos"/>, where a shows those rows clear of every floating part. Returns how many rows.
+        /// </summary>
+        private int BackFill(int[] a, int top, int bottom, int posA, Box box, int pos)
+        {
+            List<int> starts = null;
+            int n = 0;
+            for (int y = box.Y0; y < box.Y1; y++)
+            {
+                int r = y + pos, ya = r - posA;
+                if (r < 0 || r >= _length || ya < top || ya >= bottom || SourcePos(r) != pos || _covered.ContainsKey(r)) continue;
+                bool Hides(Box f) => ya >= f.Y0 && ya < f.Y1 && box.X0 < f.X1 && box.X1 > f.X0;
+                if (_float.Exists(Hides) || _floatPrev.Exists(Hides) || _fading.Exists(f => Hides(f.Box))) continue;
+                if (starts == null)
+                {
+                    starts = new List<int>(_chunks.Count);
+                    int acc = 0;
+                    foreach (var c in _chunks) { starts.Add(acc); acc += c.Length / _w; }
+                }
+                VirtualRow(r, starts, out int[] arr, out int offset);
+                Array.Copy(a, ya * _w + box.X0, arr, offset + box.X0, box.X1 - box.X0);
+                n++;
+            }
+            return n;
+        }
+
         /// <summary>Where the result row came from: the pos of the view it was copied from, or int.MinValue.</summary>
         private int SourcePos(int row)
         {
@@ -1117,7 +1212,7 @@ namespace NoCap.Capture
                 {
                     var span = spans[i];
                     bool Covers(Box f) => y >= f.Y0 && y < f.Y1 && span.X0 < f.X1 && span.X1 > f.X0;
-                    if (_float.Exists(Covers) || _floatPrev.Exists(Covers)) continue;
+                    if (_float.Exists(Covers) || _floatPrev.Exists(Covers) || _fading.Exists(f => Covers(f.Box))) continue;
                     Array.Copy(b, y * _w + span.X0, arr, offset + span.X0, span.X1 - span.X0);
                     spans.RemoveAt(i);
                 }

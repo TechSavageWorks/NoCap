@@ -1,7 +1,7 @@
 # Development handoff
 
 ## Current state
-- v0.1.65 integrates the scroll direction arrows and overscroll warning from PR #44 with the current Esc, preview and stitching behavior.
+- v0.1.65 integrates the scroll direction arrows and overscroll warning from PR #44 with the current Esc, preview and stitching behavior. It also fixes ghost copies of floating buttons that fade or slide (James's Claude chat capture, Dec 6 20:00 UTC): `ScrollStitcher` keeps a lost part (found 2+ joins in a row, `Box.Seen`) in `_fading` for up to 8 joins, widened by half its size, covering its place until `Clean` sees the page run through it; `Finish` shows the last view's pixels there. A part found twice also gets its place in the 4 views before it put back from the previous view (`BackFill`), for a fade-in. Checked on the stitcher harness with Chromium wheel recordings of a chat whose arrow fades (and slides) near the end and at the start: no copies left, earlier recordings unchanged; self-test checks "an arrow fading out/in leaves no faint copies behind".
 - v0.1.64 adds guide branding under More. The guide stores its logo pixels, company, header, footer and two colours so templates carry them to another computer.
 - Branding export commit d30f525 passed the Windows Release build and seven focused checks. The off-screen editor, template and existing export suite passed all 70 checks. The two-page PDF sample showed the logo, company, header and footer on both pages.
 - v0.1.63 adds draggable guide markers, per-marker appearance and opaque hidden-area fills. Guide defaults also apply to new recorder markers and OCR covers. The guide editor and exports share rendering. Older saved covers retain their original fill.
