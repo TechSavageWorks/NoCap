@@ -146,8 +146,9 @@ namespace NoCap
                     && Near(Px(glowing, 192, 80, 65), Colors.Black, 0), "stamp glow lights the visible edge, leaving transparent padding clear");
                 editor.SetStampNeonGlow(true);
                 var neon = ReadPixels(editor.RenderFinal());
-                Check(!neon.SequenceEqual(glowing) && Near(Px(neon, 192, 67, 65), Color.FromRgb(204, 204, 255), 15)
-                    && Near(Px(neon, 192, 80, 65), Colors.Black, 0), "the neon stamp style adds a bright contour and keeps the original fill");
+                int innerGlow = Px(neon, 192, 67, 65), outerGlow = Px(neon, 192, 64, 65);
+                Check(!neon.SequenceEqual(glowing) && Bl(innerGlow) - R(innerGlow) > 65 && R(outerGlow) > R(innerGlow)
+                    && Near(Px(neon, 192, 80, 65), Colors.Black, 0), "neon stamp glow fades from a coloured edge into the halo while preserving the source pixels");
                 editor.SetBorder(Colors.Red);
                 editor.SetFeather(4);
                 string path = Path.Combine(dir, "stamp-effects.nocap");
