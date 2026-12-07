@@ -924,7 +924,7 @@ namespace NoCap
             _pickedHover = _editIndex >= 0 ? _editIndex : !_dragging && _multi.Count > 0 && !AddKeyHeld()
                 ? HitPicked(p, out horizontal, out vertical) : -1;
             Cursor = _pickedHover >= 0 ? PickedCursor(horizontal, vertical) : _pickerCursor;
-            if (Mode != PickerMode.Fixed && !_dragging && _pickedHover < 0) Rebuild(ToScreen(p));
+            if (Mode != PickerMode.Fixed && !_dragging && _editIndex < 0) Rebuild(ToScreen(p));
             Repaint();
         }
 

@@ -234,8 +234,8 @@ namespace NoCap
             using (var bitmap = CaptureGeometry.ToBitmap(ScrollPage(bounds.Width, bounds.Height), bounds.Width, bounds.Height))
             using (var picker = new RegionSelector(bitmap, bounds, showMagnifier: false) { Mode = PickerMode.Multi })
             {
-                picker.TestDrag(new DPoint(20, 20), new DPoint(60, 50), add: true);
-                picker.TestDrag(new DPoint(120, 90), new DPoint(155, 120), add: true);
+                picker.TestDrag(new DPoint(20, 20), new DPoint(59, 49), add: true);
+                picker.TestDrag(new DPoint(120, 90), new DPoint(154, 119), add: true);
                 var untouched = new DRect(120, 90, 35, 30);
                 picker.TestEditPicked(new DPoint(40, 35), new DPoint(50, 55));
                 Check(picker.Picked.SequenceEqual(new[] { new DRect(30, 40, 40, 30), untouched }),
