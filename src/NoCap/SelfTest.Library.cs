@@ -527,6 +527,7 @@ namespace NoCap
                     var menu = editor.BuildRecentMenu(paths[1]);
                     NcMenu.ShowAt(menu, byPath[paths[1]], new Rect(0, 0, byPath[paths[1]].ActualWidth, byPath[paths[1]].ActualHeight));
                     Pump();
+                    NcMenu.Find(menu, "open")?.Focus(); Pump();
                     Check(menu.IsOpen && AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
                         && !menu.IsOpen && paths.All(File.Exists),
                         theme + " Delete works while the advertised Recents context menu is open");
@@ -575,17 +576,25 @@ namespace NoCap
                     Check(tile != null && tile.DeleteButton.ActualWidth >= 22 && AutomationProperties.GetName(tile.DeleteButton) == "Delete " + first.Name,
                         theme + " compact Library trash button fits and has a per-item accessible name");
                     if (tile == null) continue;
-                    Check(AnswerCaptureDelete(library, () => RealCtrlClick(ScreenCentre(tile.DeleteButton), ctrl: false),
-                        "Move " + first.Name + " to the Recycle Bin?", true)
-                        && !File.Exists(paths[1]) && File.Exists(paths[2]) && library.Selection.Count == 2 && library.Selection.Contains(second) && library.Selection.Contains(third),
-                        theme + " pointer click on Library trash does not expand deletion or change unaffected selection");
+                    tile.DeleteButton.BringIntoView();
+                    library.Activate(); Pump(); library.UpdateLayout();
+                    var at = ScreenCentre(tile.DeleteButton);
+                    var hit = library.InputHitTest(library.PointFromScreen(at)) as DependencyObject;
+                    bool clicked = AnswerCaptureDelete(library, () => RealCtrlClick(at, ctrl: false),
+                        "Move " + first.Name + " to the Recycle Bin?", true);
+                    Check(clicked && !File.Exists(paths[1]) && File.Exists(paths[2]) && library.Selection.Count == 2 && library.Selection.Contains(second) && library.Selection.Contains(third),
+                        theme + " pointer click on Library trash does not expand deletion or change unaffected selection"
+                        + " (dialog=" + clicked + ", target=" + File.Exists(paths[1]) + ", selection=" + library.Selection.Count
+                        + ", hit=" + hit?.GetType().Name + ", active=" + library.IsActive + ")");
                     library.FocusGrid(); Pump();
                     Check(AnswerCaptureDelete(library, () => DoKey(0x2E), "Move 2 captures to the Recycle Bin?", true)
                         && !File.Exists(paths[2]) && !File.Exists(paths[3]) && File.Exists(paths[4]) && library.Selection.Count == 0,
                         theme + " focused Library Delete recycles the remaining selection only");
                 }
-                finally { library.Close(); Pump(); }
+                finally { library.Close(); thumbs.Dispose(); Pump(); }
             }
+            // Do not leave the pointer over the thumbnails in the next editor-window test.
+            DoMoveTo(new Point(0, 0)); Pump();
             ThemeManager.Apply(ThemeManager.Dark);
         }
 
@@ -606,7 +615,11 @@ namespace NoCap
                 foreach (var dialog in Application.Current.Windows.OfType<NcDialog>().Where(d => d.Owner == owner && d.IsVisible).ToList())
                 {
                     confirmations++;
-                    if (dialog.Title != title || confirmations != 1) { dialog.Close(); continue; }
+                    if (dialog.Title != title || confirmations != 1)
+                    {
+                        Line("  info capture deletion dialog: " + dialog.Title + "; expected " + (title ?? "none"));
+                        dialog.Close(); continue;
+                    }
                     var answer = CaptureDeleteVisuals(dialog).OfType<Button>()
                         .FirstOrDefault(b => Equals(b.Content, approve ? "Move to Recycle Bin" : "Cancel"));
                     if (answer == null) { dialog.Close(); continue; }

@@ -568,7 +568,7 @@ namespace NoCap.Library
 
         public void FocusGrid()
         {
-            if (!_list.IsKeyboardFocusWithin) _list.Focus();
+            if (!_list.IsKeyboardFocused) _list.Focus();
         }
 
         private void ScrollToItem(LibraryItem item)
