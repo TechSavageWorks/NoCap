@@ -50,11 +50,62 @@ function Get-SignTool {
     return $exe
 }
 
+# Sparse external-location packages already contain their final, verified publisher.
+# SignTool signs the original MSIX directly; the generic Sign CLI tries to unpack
+# and repack it, which expects the external executable inside the archive.
+function Invoke-SparseSign([string]$file) {
+    $sdk = Split-Path -Parent (Get-MakeAppx)
+    $signtool = Join-Path $sdk 'signtool.exe'
+    if (-not (Test-Path -LiteralPath $signtool)) { throw "The Windows SDK SignTool was not found beside MakeAppx" }
+    $sig = Get-AuthenticodeSignature -LiteralPath $signtool
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+        throw "The Windows SDK SignTool is not validly signed by Microsoft"
+    }
+
+    # Same pinned client version used by Microsoft's Artifact Signing action v2.0.0.
+    $clientVersion = '1.0.128'
+    $clientRoot = Join-Path $env:RUNNER_TEMP ('artifact-signing-client-' + [Guid]::NewGuid().ToString('N'))
+    $metadata = Join-Path $env:RUNNER_TEMP ('artifact-signing-' + [Guid]::NewGuid().ToString('N') + '.json')
+    try {
+        $package = Join-Path $env:RUNNER_TEMP "microsoft.artifactsigning.client.$clientVersion.nupkg"
+        $zip = "$package.zip"
+        $uri = "https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/$clientVersion/microsoft.artifactsigning.client.$clientVersion.nupkg"
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest $uri -OutFile $package -UseBasicParsing
+            dotnet nuget verify $package --all | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Microsoft Artifact Signing Client package signature verification failed" }
+            Move-Item -LiteralPath $package -Destination $zip -Force
+            Expand-Archive -LiteralPath $zip -DestinationPath $clientRoot
+        }
+        finally { Remove-Item -LiteralPath $package, $zip -ErrorAction SilentlyContinue }
+        $dlib = @(Get-ChildItem -LiteralPath $clientRoot -Recurse -Filter Azure.CodeSigning.Dlib.dll |
+            Where-Object { $_.DirectoryName -match '[\\/]x64([\\/]|$)' })
+        if ($dlib.Count -ne 1) { throw "Expected exactly one x64 Artifact Signing dlib in the verified client" }
+        $sig = Get-AuthenticodeSignature -LiteralPath $dlib[0].FullName
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+            throw "Artifact Signing's x64 dlib is not validly signed by Microsoft"
+        }
+
+        $config = @{
+            Endpoint = $env:SIGN_ENDPOINT
+            CodeSigningAccountName = $env:SIGN_ACCOUNT
+            CertificateProfileName = $env:SIGN_PROFILE
+            ExcludeCredentials = @('EnvironmentCredential', 'ManagedIdentityCredential', 'SharedTokenCacheCredential',
+                                   'VisualStudioCredential', 'VisualStudioCodeCredential', 'AzureCliCredential',
+                                   'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential')
+        } | ConvertTo-Json -Compress
+        [IO.File]::WriteAllText($metadata, $config)
+        & $signtool sign /v /fd SHA256 /td SHA256 /tr 'http://timestamp.acs.microsoft.com' /dlib $dlib[0].FullName /dmdf $metadata $file
+        if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the sparse package ($LASTEXITCODE)" }
+    }
+    finally { Remove-Item -LiteralPath $metadata, $clientRoot -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 # Sign with the release job's existing GitHub OIDC identity. The pinned tool
 # may not understand --azure-credential-type; supplying a fresh federated
 # token makes WorkloadIdentityCredential available before ManagedIdentity.
 function Invoke-Sign([string]$file) {
-    $sign = Get-SignTool
     if (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL -or -not $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
         throw "No OIDC token available; the release job needs permissions: id-token: write"
     }
@@ -69,6 +120,12 @@ function Invoke-Sign([string]$file) {
     try {
         [IO.File]::WriteAllText($tokenFile, $token)
         $env:AZURE_FEDERATED_TOKEN_FILE = $tokenFile
+        if ([IO.Path]::GetExtension($file) -ieq '.msix') {
+            Invoke-SparseSign $file
+            return
+        }
+
+        $sign = Get-SignTool
         & $sign code trusted-signing $file `
             --trusted-signing-endpoint $env:SIGN_ENDPOINT `
             --trusted-signing-account $env:SIGN_ACCOUNT `
