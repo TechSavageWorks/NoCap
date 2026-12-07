@@ -87,6 +87,17 @@ namespace NoCap
                 editor.SetSelection(new[] { arrow });
                 var menu = editor.BuildCanvasMenu(new Point(80, 40), arrow);
                 Check(menu.Items.OfType<MenuItem>().Any(m => Equals(m.Tag, "addpoint")), "the arrow right-click menu allows adding an anchor");
+                var split = menu.Items.OfType<MenuItem>().First(m => Equals(m.Tag, "splitpoint"));
+                split.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Check(editor.Items.Count == 2 && editor.Items[0].Kind == Tool.Line && editor.Items[1].Kind == Tool.Arrow
+                    && editor.Items[0].Anchors.Last().At == editor.Items[1].Anchors[0].At,
+                    "splitting an arrow creates two paths and leaves the arrowhead on the last part");
+                var left = editor.Items[0];
+                bool indicator = editor.TestDragPathEnd(left, left.Anchors.Count - 1, new Point(84, 40));
+                Check(indicator && editor.Items.Count == 1 && editor.Items[0].Kind == Tool.Arrow && editor.Items[0].Anchors.Count == 3,
+                    "a nearby endpoint displays a snap ring and joins the two paths without a duplicate anchor");
+                editor.Undo();
+                Check(editor.Items.Count == 2, "undo restores both separate paths after joining");
             }
             finally { editor.DiscardAndClose(); }
         }

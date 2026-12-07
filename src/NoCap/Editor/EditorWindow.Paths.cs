@@ -93,6 +93,8 @@ namespace NoCap.Editor
             if (anchors == null) return;
             int index = anchors.FindIndex(a => (a.At - at).Length <= 8 * Unit);
             if (index < 0) return;
+            NcMenu.Item(menu, "splitpoint", "_Split at point", () => SplitPathPoint(item, index), null, EditorIcons.CutOut,
+                item.ClosedPath || (index > 0 && index < anchors.Count - 1));
             NcMenu.Item(menu, "removepoint", "_Remove point", () => RemovePathPoint(item, index), null, EditorIcons.Delete,
                 anchors.Count > (item.ClosedPath ? 3 : 2));
             NcMenu.Item(menu, "smoothpoint", "_Smooth point", () => Commit(() => SmoothPoint(item, index)), null, EditorIcons.PathPen);
@@ -183,7 +185,7 @@ namespace NoCap.Editor
                     anchor.In = anchor.At - (point - anchor.At);
                     anchor.Out = point;
                 }
-                else anchor.Move(point);
+                else anchor.Move(SnapPathEnd(item, _activeAnchor, point));
             }
             else
             {

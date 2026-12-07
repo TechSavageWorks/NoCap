@@ -1,7 +1,7 @@
 # Development handoff
 
 ## Current state
-- v0.1.87: keep Path Pen active after finishing so the next point starts a separate path.
+- v0.1.87: keep Path Pen active between separate curves and add visual joining and splitting.
 - v0.1.86: distinguish the two pen icons and add direct point editing gestures.
 - v0.1.85: add the Path pen and editable anchors on lines, arrows, freehand strokes, rectangles and ellipses.
 - v0.1.84: keep the image-item Neon core bright while softening its edge.
