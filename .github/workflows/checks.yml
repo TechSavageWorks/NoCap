@@ -12,11 +12,6 @@ on:
         description: 'Run the full self-test (otherwise the quick core set plus the areas this branch changed)'
         type: boolean
         default: true
-      windows_runner:
-        description: 'Runner for the Windows build on main'
-        type: choice
-        default: auto
-        options: [auto, buildvm02, existing, hosted]
       print_screenshots:
         description: 'Print the README screenshots into the log (base64 zip) so they can be copied into docs/images'
         type: boolean
@@ -45,49 +40,18 @@ jobs:
       - name: Shared standards file matches the other app repos
         run: echo "4f7d7f1985a135ab1e1b3cd3a0a418fa0b955297daf819c358e5de8e1d09b7ab  docs/REPOSITORY_STANDARDS.md" | sha256sum -c -   # identical in every app repo; change it everywhere or nowhere
 
-  # Only trusted main-branch jobs can use the new build VM. The existing
-  # pool remains the default if runner health cannot be read.
+  # GitHub-hosted first; only eligible trusted builds use idle VM overflow.
   route-windows:
-    runs-on: ubuntu-latest
-    permissions: {}
-    timeout-minutes: 2
-    outputs:
-      runner: ${{ steps.pick.outputs.runner }}
-    steps:
-      - id: pick
-        shell: bash
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          REPOSITORY: ${{ github.repository }}
-          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          REQUESTED: ${{ inputs.windows_runner }}
-          TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-        run: |
-          set -euo pipefail
-          runner='["self-hosted","server2025"]'
-          if [[ "$EVENT" == pull_request || "$EVENT" == pull_request_target ]]; then
-            if [[ "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then runner='"windows-latest"'; fi
-          elif [[ "$REPOSITORY" == TechSavageWorks/NoCap && "$REF" == refs/heads/main ]]; then
-            case "${REQUESTED:-auto}" in
-              hosted) runner='"windows-latest"' ;;
-              existing) ;;
-              buildvm02) runner='"buildvm02"' ;;
-              auto)
-                if [[ -n "${TOKEN:-}" ]] && body=$(curl -fsS --max-time 10 \
-                    -H "Authorization: Bearer $TOKEN" \
-                    -H "Accept: application/vnd.github+json" \
-                    'https://api.github.com/orgs/TechSavageWorks/actions/runners?per_page=100') && \
-                    jq -e 'any(.runners[]; .name == "BUILDVM02-1" and .status == "online" and (.busy | not) and any(.labels[]; .name == "buildvm02"))' <<<"$body" >/dev/null; then
-                  runner='"buildvm02"'
-                fi ;;
-            esac
-          fi
-          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@886135a2b386c087954fd8f63f83dac6180107a9
+    with:
+      jobs: build
+      use-server: 'true'
+      buildvm02-jobs: build
+    secrets: inherit
 
   windows-build:
     needs: route-windows
-    runs-on: ${{ fromJSON(needs.route-windows.outputs.runner) }}
+    runs-on: ${{ fromJSON(needs.route-windows.outputs.runners).build }}
     timeout-minutes: 20
     defaults:
       run:
