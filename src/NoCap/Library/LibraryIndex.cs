@@ -76,7 +76,7 @@ namespace NoCap.Library
             try { return Path.GetFullPath(path); } catch { return path; }
         }
 
-        private static bool Under(string path, string root)
+        internal static bool Under(string path, string root)
         {
             if (string.IsNullOrEmpty(root)) return false;
             string r = root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;

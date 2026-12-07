@@ -131,7 +131,16 @@ namespace NoCap
                 Navigate("presets");
                 _scroller.ScrollToEnd();
             };
-            var page = Page("Presets", "Saved capture setups. Run one from the tray menu's Presets list or with its own shortcut.", list, add);
+            var evidence = new Button { Content = "Add Ticket evidence", Margin = new Thickness(8, 0, 0, 0) };
+            evidence.Click += (s, e) =>
+            {
+                S.CapturePresets.Add(CapturePreset.TicketEvidence());
+                _app.SaveSettingsSoon();
+                Navigate("presets");
+                _scroller.ScrollToEnd();
+            };
+            var actions = new WrapPanel { Children = { add, evidence } };
+            var page = Page("Presets", "Save capture and output settings together. Run a preset from the tray, capture widget, or its shortcut.", list, actions);
             page.Unloaded += (s, e) => EndPresetRecording();
             return page;
         }
@@ -146,9 +155,51 @@ namespace NoCap
             action.MinWidth = 240;
             var delay = Combo("Countdown first", new[] { ("No countdown", 0) }.Concat(Enumerable.Range(1, 10).Select(n => (n == 1 ? "1 second" : n + " seconds", n))),
                 Math.Max(0, Math.Min(10, p.DelaySeconds)), v => p.DelaySeconds = v);
-            var format = Combo("Save as", new[] { ("As in Capture settings", ""), ("PNG", "png"), ("JPEG", "jpg"), ("BMP", "bmp") },
+            var format = Combo("Save as", new[] { ("As in Capture settings", "") }
+                .Concat(Output.ImageFormats.All.Select(f => (f.Label, f.Key))),
                 string.IsNullOrWhiteSpace(p.ImageFormat) ? "" : ImageFiles.Extension(p.ImageFormat), v => p.ImageFormat = v);
 
+            var pattern = new TextBox { Text = p.FileNamePattern ?? "", MinWidth = 220 };
+            AutomationProperties.SetName(pattern, "Preset file name pattern");
+            var sample = new CaptureInfo { AppName = "PowerShell", WindowTitle = "PowerShell", Mode = "Region" };
+            var example = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+            example.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
+            void ShowExample()
+            {
+                string stem = ImageFiles.NameFromPattern(string.IsNullOrWhiteSpace(pattern.Text) ? S.FileNamePattern : pattern.Text, sample, DateTime.Now);
+                string ext = ImageFiles.Extension(string.IsNullOrWhiteSpace(p.ImageFormat) ? S.ImageFormat : p.ImageFormat);
+                example.Text = stem + "." + ext;
+            }
+            ShowExample();
+            pattern.TextChanged += (s, e) =>
+            {
+                p.FileNamePattern = string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim();
+                ShowExample();
+                _app.SaveSettingsSoon();
+            };
+            format.SelectionChanged += (s, e) => ShowExample();
+
+            var folder = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            void ShowFolder() => folder.Text = p.SaveFolder ?? "Capture settings folder";
+            ShowFolder();
+            var browse = new Button { Content = "Browse…", Margin = new Thickness(0, 0, 8, 0) };
+            browse.Click += (s, e) =>
+            {
+                using (var dialog = new WinForms.FolderBrowserDialog
+                {
+                    Description = "Choose where this preset saves captures",
+                    SelectedPath = p.SaveFolder ?? S.EffectiveCaptureFolder,
+                    ShowNewFolderButton = true
+                })
+                {
+                    if (dialog.ShowDialog() != WinForms.DialogResult.OK) return;
+                    p.SaveFolder = dialog.SelectedPath;
+                    ShowFolder();
+                    _app.SaveSettingsSoon();
+                }
+            };
+            var useDefault = new Button { Content = "Use Capture settings", Style = (Style)Application.Current.Resources["Nc.Link"] };
+            useDefault.Click += (s, e) => { p.SaveFolder = null; ShowFolder(); _app.SaveSettingsSoon(); };
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 0, 4), Visibility = Visibility.Collapsed };
             AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
             var hotkey = PresetHotkeyBox(p, status);
@@ -176,6 +227,12 @@ namespace NoCap
                 Row("Capture", null, action),
                 Row("Countdown first", "For menus and tooltips.", delay),
                 Row("Save as", null, format),
+                Row("File name pattern", "Blank uses Capture settings. Fields include {source}, {date}, and {time}.",
+                    new StackPanel { Children = { pattern, example } }),
+                Row("Save folder", "Used when automatic saving is on.", new StackPanel
+                {
+                    Children = { folder, new WrapPanel { Margin = new Thickness(0, 4, 0, 0), Children = { browse, useDefault } } }
+                }),
                 Check("Include the mouse pointer", null, p.IncludeCursor, v => p.IncludeCursor = v),
                 Check("Save it automatically", null, p.AutoSave, v => p.AutoSave = v),
                 Check("Copy it to the clipboard", null, p.CopyToClipboard, v => p.CopyToClipboard = v),

@@ -520,7 +520,8 @@ namespace NoCap.Capture
             string folder = _settings.EffectiveCaptureFolder;
             _recentEmpty.Text = "Loading...";
             _recentEmpty.Visibility = Visibility.Visible;
-            var load = Task.Run(() => EditorWindow.FindRecent(folder, 72).Take(9).ToList());
+            var presetFolders = CapturePresets.SaveFolders(_settings);
+            var load = Task.Run(() => EditorWindow.FindRecent(folder, 72, presetFolders).Take(9).ToList());
             RecentLoaded = load.ContinueWith(t =>
             {
                 var found = t.Status == TaskStatus.RanToCompletion ? t.Result : new List<(string Path, BitmapSource Thumb)>();
