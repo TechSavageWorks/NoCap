@@ -471,14 +471,14 @@ namespace NoCap
             Check(!Fav(older) && !editor.IsRecentFavourite(older) && editor.TabCount == tabs, "a second click on the star takes it off again");
 
             bool MarkShown(string path) =>
-                StarOf(path)?.Parent is Grid content && content.Children.OfType<FrameworkElement>()
-                    .Any(child => Equals(child.Tag, "selected-badge") && child.Visibility == Visibility.Visible);
+                editor.RecentButtons.FirstOrDefault(b => EditorWindow.RecentPathOf(b) == path)?.Content is Border ring
+                && ring.BorderThickness.Left == 3;
             editor.ClearRecentSelection();
-            Check(!MarkShown(older) && !MarkShown(newest), "unselected recent thumbnails have no checkmarks");
+            Check(!MarkShown(older) && !MarkShown(newest), "unselected recent thumbnails have no selection outline");
             editor.SelectRecent(older, true, false);
-            Check(MarkShown(older) && !MarkShown(newest), "only the selected recent thumbnail has a checkmark");
+            Check(MarkShown(older) && !MarkShown(newest), "only the selected recent thumbnail has a selection outline");
             editor.SelectRecent(older, true, false);
-            Check(!MarkShown(older), "Ctrl toggling a recent thumbnail off removes its checkmark");
+            Check(!MarkShown(older), "Ctrl toggling a recent thumbnail off removes its selection outline");
             editor.SelectRecent(older, true, false);
             editor.SelectRecent(newest, false, true);
             Check(MarkShown(older) && MarkShown(newest), "Shift range selection marks both recent thumbnails");
@@ -543,13 +543,13 @@ namespace NoCap
             Pump(); w.UpdateLayout();
             var otherTile = w.TileFor(other);
             Check(otherTile != null && !otherTile.StarShown, "a tile that isn't a favourite, selected or under the pointer shows no star");
-            Check(tile?.SelectedMarkShown == true && otherTile?.SelectedMarkShown == false,
-                "only the selected Library tile has a checkmark");
+            Check(tile?.BorderThickness.Left == 5 && otherTile?.BorderThickness.Left == 2,
+                "only the selected Library tile has a selection outline");
             w.Select(other, true, false);
-            Check(w.TileFor(first)?.SelectedMarkShown == true && w.TileFor(other)?.SelectedMarkShown == true,
-                "Ctrl adds a Library checkmark without clearing the first");
+            Check(w.TileFor(first)?.BorderThickness.Left == 5 && w.TileFor(other)?.BorderThickness.Left == 5,
+                "Ctrl adds a Library selection outline without clearing the first");
             w.Select(other, true, false);
-            Check(w.TileFor(other)?.SelectedMarkShown == false, "Ctrl toggling a Library tile off removes its checkmark");
+            Check(w.TileFor(other)?.BorderThickness.Left == 2, "Ctrl toggling a Library tile off removes its selection outline");
             w.Select(first, false, false);
             MenusClick(otherTile.StarButton);
             w.UpdateLayout();
@@ -615,7 +615,7 @@ namespace NoCap
                 MenusLibraryFavourites(w, index);
                 Check((string)NcMenu.Find(m, "open").Header == "Open in editor" && NcMenu.Find(m, "open").InputGestureText == "Enter" && NcMenu.Find(m, "copy").InputGestureText == "Ctrl+C", "it says Open in editor (Enter) and Copy (Ctrl+C)");
                 w.Select(w.Results[2], false, true);
-                Check(w.Results.Take(3).All(i => w.TileFor(i)?.SelectedMarkShown == true),
+                Check(w.Results.Take(3).All(i => w.TileFor(i)?.BorderThickness.Left == 5),
                     "Shift range selection marks all three Library tiles");
                 MenusSelectionScreenshots(w, "library-selection");
                 m = w.BuildItemMenu();

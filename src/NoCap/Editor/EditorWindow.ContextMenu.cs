@@ -469,11 +469,9 @@ namespace NoCap.Editor
                 bool on = _recentSelected.Count > 0 ? _recentSelected.Contains(path ?? "") : _doc?.IsAt(path) == true;
                 if (on) { ring.SetResourceReference(Border.BorderBrushProperty, "Nc.AccentText"); ring.SetResourceReference(Border.BackgroundProperty, "Nc.AccentSoft"); }
                 else { ring.BorderBrush = Brushes.Transparent; ring.Background = null; }
-                // a thicker ring and a tick, so a picked thumbnail reads as picked on any picture and with the pointer on it
+                // a thicker ring, so a picked thumbnail reads as picked on any picture and with the pointer on it
                 ring.BorderThickness = new Thickness(on ? 3 : 2);
                 ring.Padding = new Thickness(on ? 0 : 1);
-                var check = RecentCheckOf(b);
-                if (check != null) check.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
                 System.Windows.Automation.AutomationProperties.SetItemStatus(b, on ? "Selected" : "");
             }
         }
@@ -626,10 +624,6 @@ namespace NoCap.Editor
         internal List<Border> RecentStars => RecentButtons
             .Select(b => ((b.Content as Border)?.Child as Grid)?.Children.OfType<Border>().FirstOrDefault())
             .Where(x => x != null).ToList();
-
-        /// <summary>The tick on a recent thumbnail (shown while it's picked).</summary>
-        internal static FrameworkElement RecentCheckOf(Button b) =>
-            ((b?.Content as Border)?.Child as Grid)?.Children.OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == "selected-badge");
 
         internal static bool RecentStarShown(Border star) => star.Visibility == Visibility.Visible;
 
