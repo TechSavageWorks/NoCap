@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -40,10 +39,6 @@ namespace NoCap.Ui
 
         private static readonly string[] Filled = { Select, Pixelate };
 
-        /// <summary>
-        /// The "selected" mark on a thumbnail: an accent disc with a check and contrasting white and black edges, so it
-        /// stands out on any picture in both themes. Never takes the mouse.
-        /// </summary>
         public static FrameworkElement Make(string data, double size = 16)
         {
             var geometry = Geometry.Parse(data);
