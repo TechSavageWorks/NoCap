@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: v0.1.96 expands capture presets with per-workflow naming and save folders and a Ticket evidence starter.
 - v0.1.95: Windows shell file-drop support. Windows Checks run 47746992495 passed on d7d53fc, including an actual File Explorer drag onto the editor canvas.
 - v0.1.94: editor image drops, a themed GIF toolbar, and pre-export file sizes. Windows Checks run 47745867776 passed on 65cf01e.
 - v0.1.93: live encoded GIF quality previews, an animation timeline from the primary editor, and improved image drag and drop. Windows Checks run 47744394492 passed on 19f0381, including a preview-to-output pixel comparison, transparent GIF import and both drop paths.
