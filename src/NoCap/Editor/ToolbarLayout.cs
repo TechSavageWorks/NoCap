@@ -33,6 +33,7 @@ namespace NoCap.Editor
             I("rectangle", "Rectangle", Icons.Rectangle, 95),
             I("ellipse", "Ellipse", Icons.Ellipse, 95),
             I("pen", "Freehand pen", EditorIcons.Pen, 95),
+            I("pathpen", "Path pen", EditorIcons.Pen, 80),
             I("highlight", "Highlight", Icons.Highlight, 95),
             I("text", "Text", Icons.Text, 85),
             I("callout", "Callout", EditorIcons.Callout, 85),
@@ -68,7 +69,7 @@ namespace NoCap.Editor
         public static readonly IReadOnlyList<string> DefaultLeft = new[]
         {
             "select", "area", Divider,
-            "arrow", "line", "rectangle", "ellipse", "pen", "highlight", Divider,
+            "arrow", "line", "rectangle", "ellipse", "pen", "pathpen", "highlight", Divider,
             "text", "callout", "step", "stamp", Divider,
             "blur", "pixelate", "spotlight", "magnify", Divider,
             "crop", "cutout", "image", "effects", Divider,

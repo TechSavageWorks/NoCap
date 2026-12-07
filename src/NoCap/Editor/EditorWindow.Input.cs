@@ -15,7 +15,7 @@ namespace NoCap.Editor
     /// <summary>Mouse, keyboard, text editing and selection.</summary>
     internal sealed partial class EditorWindow
     {
-        private enum DragMode { None, Draw, Move, Band, Handle, Area }
+        private enum DragMode { None, Draw, Move, Band, Handle, Area, PenAnchor }
 
         private sealed class TextEdit
         {
@@ -42,7 +42,7 @@ namespace NoCap.Editor
         private static readonly Dictionary<Key, Tool> ToolKeys = new Dictionary<Key, Tool>
         {
             [Key.V] = Tool.Select, [Key.A] = Tool.Arrow, [Key.L] = Tool.Line, [Key.R] = Tool.Rectangle, [Key.E] = Tool.Ellipse,
-            [Key.H] = Tool.Highlight, [Key.T] = Tool.Text, [Key.P] = Tool.Pen, [Key.N] = Tool.Step, [Key.B] = Tool.Blur,
+            [Key.H] = Tool.Highlight, [Key.T] = Tool.Text, [Key.P] = Tool.Pen, [Key.J] = Tool.PathPen, [Key.N] = Tool.Step, [Key.B] = Tool.Blur,
             [Key.X] = Tool.Pixelate, [Key.C] = Tool.Crop, [Key.K] = Tool.Callout, [Key.S] = Tool.Stamp, [Key.I] = Tool.Eyedropper,
             [Key.G] = Tool.Spotlight, [Key.M] = Tool.Magnify, [Key.U] = Tool.CutOut, [Key.Q] = Tool.Area,
         };
@@ -53,6 +53,7 @@ namespace NoCap.Editor
         {
             CommitText();
             CancelDrag();
+            ClearPen();
             _tool = t;
             LoadToolStyle(t);
             foreach (var kv in _toolButtons) kv.Value.IsChecked = kv.Key == t;
@@ -95,6 +96,7 @@ namespace NoCap.Editor
         {
             CommitText();
             var p = ImagePoint(e);
+            if (_tool == Tool.PathPen) { PenPoint(p, e.ClickCount); e.Handled = true; return; }
             _dragStart = p; _moveOrigin = p; _moved = false;
             _selectOnRelease = null;
             bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
@@ -112,6 +114,7 @@ namespace NoCap.Editor
                 case Tool.Select:
                     if (_selection.Count == 1 && HitHandle(_selection[0], p, out _handle))
                     {
+                        ActivatePathHandle();
                         _handleStartBox = _selection[0].HandleBox;
                         _handleStartSource = _selection[0].SourceRect;
                         StartDrag(DragMode.Handle);
@@ -180,6 +183,7 @@ namespace NoCap.Editor
             if (!DrawingTool(_tool) || _selection.Count == 0) return false;
             if (!add && _selection.Count == 1 && HitHandle(_selection[0], p, out _handle))
             {
+                ActivatePathHandle();
                 _handleStartBox = _selection[0].HandleBox;
                 _handleStartSource = _selection[0].SourceRect;
                 StartDrag(DragMode.Handle);
@@ -232,6 +236,9 @@ namespace NoCap.Editor
             var p = ImagePoint(e);
             switch (_mode)
             {
+                case DragMode.PenAnchor:
+                    ShapePenPoint(p);
+                    break;
                 case DragMode.Move:
                     var delta = p - _moveOrigin;
                     if (delta.Length < 0.01) return;
@@ -313,6 +320,8 @@ namespace NoCap.Editor
             _surface.ReleaseMouseCapture();
             switch (mode)
             {
+                case DragMode.PenAnchor:
+                    return;
                 case DragMode.Move:
                 case DragMode.Handle:
                     if (e != null && !_moved && selectOnRelease != null) SetSelection(new[] { selectOnRelease });
@@ -493,6 +502,7 @@ namespace NoCap.Editor
 
         private IEnumerable<(string Id, Point P)> HandlesOf(Annotation a)
         {
+            if (a.Anchors != null) { foreach (var h in PathHandles(a)) yield return h; yield break; }
             if (a.Kind == Tool.Arrow || a.Kind == Tool.Line) { yield return ("a", a.A); yield return ("b", a.B); yield break; }
             if (a.IsResizable)
             {
@@ -513,13 +523,17 @@ namespace NoCap.Editor
         {
             double r = 7 * Unit;
             foreach (var h in HandlesOf(a))
-                if (Math.Abs(h.P.X - p.X) <= r && Math.Abs(h.P.Y - p.Y) <= r) { id = h.Id; return true; }
+                if (Math.Abs(h.P.X - p.X) <= r && Math.Abs(h.P.Y - p.Y) <= r) {
+                    id = h.Id;
+                    return true;
+                }
             id = null;
             return false;
         }
 
         private void DragHandle(Annotation a, string handle, Point p, bool keepAspect)
         {
+            if (MovePathHandle(a, handle, p, keepAspect)) return;
             switch (handle)
             {
                 case "a": a.A = p; return;
@@ -583,13 +597,15 @@ namespace NoCap.Editor
             }
             else if (_hover != null && !_selection.Contains(_hover) && _doc.Items.Contains(_hover)) AddEffectOutline(_hover, u, true);
             DrawArea(u);
+            DrawPenDraft(u);
             foreach (var a in _selection) AddOutline(a.Bounds, u);
             if (_selection.Count == 1 && _mode != DragMode.Band)
             {
+                DrawCurveGuides(_selection[0], u);
                 foreach (var h in HandlesOf(_selection[0]))
                 {
                     double size = 9 * u;
-                    Shape s = h.Id == "tail" || h.Id == "source" ? (Shape)new Ellipse() : new Rectangle();
+                    Shape s = h.Id == "tail" || h.Id == "source" || h.Id.StartsWith("in", StringComparison.Ordinal) || h.Id.StartsWith("out", StringComparison.Ordinal) ? (Shape)new Ellipse() : new Rectangle();
                     s.Width = size; s.Height = size; s.StrokeThickness = 1.5 * u;
                     s.Fill = Brushes.White;
                     s.SetResourceReference(Shape.StrokeProperty, "Nc.Accent");
@@ -709,7 +725,8 @@ namespace NoCap.Editor
             bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             bool handled = true;
-            if (ctrl && key == Key.Z) Undo();
+            if (PathKey(key, ctrl)) { }
+            else if (ctrl && key == Key.Z) Undo();
             else if (ctrl && key == Key.Y) Redo();
             else if (AreaKey(key, ctrl, shift)) { }
             else if (ctrl && !shift && key == Key.C) { if (_selection.Count > 0 && !DrawingTool(_tool)) CopySelection(); else CopyToClipboard(); }

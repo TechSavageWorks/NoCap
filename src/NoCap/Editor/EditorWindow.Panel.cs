@@ -47,7 +47,7 @@ namespace NoCap.Editor
         private Annotation First => _selection.FirstOrDefault();
 
         private static bool HasColour(Tool k) => k != Tool.Blur && k != Tool.Pixelate && k != Tool.Spotlight && k != Tool.Crop && k != Tool.CutOut && k != Tool.Area;
-        private static bool HasStroke(Tool k) => k == Tool.Arrow || k == Tool.Line || k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Pen || k == Tool.Callout
+        private static bool HasStroke(Tool k) => k == Tool.Arrow || k == Tool.Line || k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Pen || k == Tool.PathPen || k == Tool.Callout
                                                   || k == Tool.Magnify || k == Tool.Step || k == Tool.Text || k == Tool.Blur || k == Tool.Pixelate;
         private static bool HasFont(Tool k) => k == Tool.Text || k == Tool.Callout;
         private static bool HasShadow(Tool k) => new Annotation { Kind = k }.SupportsShadow && k != Tool.Select && k != Tool.Eyedropper && k != Tool.CutOut && k != Tool.Area;
@@ -58,6 +58,7 @@ namespace NoCap.Editor
             {
                 case Tool.Select: return "Select";
                 case Tool.Pen: return "Freehand pen";
+                case Tool.PathPen: return "Path pen";
                 case Tool.Highlight: return "Highlight";
                 case Tool.Step: return "Numbered step";
                 case Tool.Pixelate: return "Pixelate";
@@ -90,11 +91,12 @@ namespace NoCap.Editor
             var kinds = PanelKinds;
             var first = First;
 
-            string heading = _selection.Count > 1 ? _selection.Count + " items selected" : _selection.Count == 1 ? (first.IsCapturedPointer ? "Mouse pointer" : first.IsPiece ? "Moved piece" : ToolName(first.Kind)) : ToolName(_tool);
+            string heading = _selection.Count > 1 ? _selection.Count + " items selected" : _selection.Count == 1 ? (first.IsCapturedPointer ? "Mouse pointer" : first.IsPiece ? "Moved piece" : first.Kind == Tool.Pen && first.Anchors != null ? "Path" : ToolName(first.Kind)) : ToolName(_tool);
             var h = new TextBlock { Text = heading, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
             _props.Children.Add(h);
             if (_tool == Tool.Select && _selection.Count == 0) Hint("Click an item to select it, Ctrl or Shift+click to add more, or drag around several. Double-click text to edit it.");
+            else if (_tool == Tool.PathPen) Hint("Click for a corner or drag for a curve. Enter finishes. Click the first point to close the path.");
             else if (_tool == Tool.Eyedropper) Hint("Click the image to use that colour, or pick from anywhere on the screen.");
             else if (_tool == Tool.Magnify && _selection.Count == 0) Hint("Drag out from the middle of the area to enlarge (Alt: corner to corner, Shift: round). Move the loupe, and drag its round handle or corners to change the area.");
             else if (_tool == Tool.Callout && _selection.Count == 0) Hint("Drag the bubble, type, then select it to drag the tail.");

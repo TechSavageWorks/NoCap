@@ -11,7 +11,7 @@ using System.Windows.Shapes;
 namespace NoCap.Editor
 {
     // Values are stored by name in project files; append new tools at the end.
-    internal enum Tool { Select, Arrow, Line, Rectangle, Ellipse, Highlight, Text, Step, Pixelate, Crop, Pen, Callout, Blur, Spotlight, Magnify, Stamp, Eyedropper, CutOut, Area }
+    internal enum Tool { Select, Arrow, Line, Rectangle, Ellipse, Highlight, Text, Step, Pixelate, Crop, Pen, Callout, Blur, Spotlight, Magnify, Stamp, Eyedropper, CutOut, Area, PathPen }
 
     /// <summary>Outline of a callout, spotlight or magnifier. Stored by name; append new shapes at the end.</summary>
     internal enum ShapeKind { Rounded, Rectangle, Ellipse, Freeform }
@@ -37,6 +37,8 @@ namespace NoCap.Editor
         public string Font = "";                  // empty = Segoe UI
         public double FontPx;                     // 0 = follows the stroke width
         public bool Shadow;
+        public List<PathAnchor> Anchors;
+        public bool ClosedPath;
         public List<Point> Points;                // freehand pen
         public Point Tail;                        // callout tail tip
         public ShapeKind Shape;                   // callout, spotlight and magnifier outline
@@ -72,6 +74,7 @@ namespace NoCap.Editor
         public Annotation Clone()
         {
             var c = (Annotation)MemberwiseClone();
+            if (Anchors != null) c.Anchors = Anchors.Select(a => a.Clone()).ToList();
             if (Points != null) c.Points = new List<Point>(Points);
             if (Outline != null) c.Outline = new List<Point>(Outline);
             return c;
@@ -82,6 +85,7 @@ namespace NoCap.Editor
         {
             A += v; B += v; Tail += v; Source += v;
             if (Points != null) for (int i = 0; i < Points.Count; i++) Points[i] += v;
+            if (Anchors != null) foreach (var a in Anchors) a.Map(p => p + v);
         }
 
         /// <summary>A move by the user: a magnifier keeps looking at the same place.</summary>
@@ -107,6 +111,7 @@ namespace NoCap.Editor
             var outline = Outline != null && Outline.Count > 2 ? MapOutline(Outline, Box).Select(f).ToList() : null;
             A = f(A); B = f(B); Tail = f(Tail); Source = f(Source);
             if (Points != null) for (int i = 0; i < Points.Count; i++) Points[i] = f(Points[i]);
+            if (Anchors != null) foreach (var a in Anchors) a.Map(f);
             if (IsBoxed) { var r = new Rect(A, B); A = r.TopLeft; B = r.BottomRight; }
             if (outline != null) Outline = NormaliseOutline(outline, out _);
         }
@@ -182,6 +187,13 @@ namespace NoCap.Editor
         {
             get
             {
+                if (Anchors?.Count >= 2)
+                {
+                    var pathBounds = PathAnchor.GeometryOf(Anchors, ClosedPath).Bounds;
+                    if (pathBounds.IsEmpty) pathBounds = new Rect(Anchors[0].At, Anchors[0].At);
+                    pathBounds.Inflate(Stroke / 2 + (Kind == Tool.Arrow ? 8 : 2), Stroke / 2 + (Kind == Tool.Arrow ? 8 : 2));
+                    return pathBounds;
+                }
                 switch (Kind)
                 {
                     case Tool.Text:
@@ -215,6 +227,11 @@ namespace NoCap.Editor
         public bool Hit(Point p)
         {
             double tolerance = Math.Max(6, Stroke + 4);
+            if (Anchors?.Count >= 2)
+            {
+                var path = PathAnchor.GeometryOf(Anchors, ClosedPath);
+                return (ClosedPath && HasFill && path.FillContains(p)) || path.StrokeContains(new Pen(Brushes.Black, 2 * tolerance), p);
+            }
             switch (Kind)
             {
                 case Tool.Arrow:
@@ -317,6 +334,7 @@ namespace NoCap.Editor
         private UIElement RenderCore(BitmapSource baseImage)
         {
             var brush = Frozen(Colour);
+            if (Anchors?.Count >= 2) return RenderEditablePath(brush);
             switch (Kind)
             {
                 case Tool.Line:
@@ -673,6 +691,30 @@ namespace NoCap.Editor
             e.Width = Math.Max(1, r.Width); e.Height = Math.Max(1, r.Height);
             Canvas.SetLeft(e, r.X); Canvas.SetTop(e, r.Y);
             return e;
+        }
+
+        private UIElement RenderEditablePath(Brush brush)
+        {
+            var path = Dashed(new Path
+            {
+                Data = PathAnchor.GeometryOf(Anchors, ClosedPath), Stroke = brush, StrokeThickness = Stroke,
+                Fill = ClosedPath && HasFill ? Frozen(Fill) : null,
+                StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            });
+            if (Kind != Tool.Arrow) return Positioned(path);
+            var end = Anchors[Anchors.Count - 1];
+            var previous = Anchors[Anchors.Count - 2];
+            Vector tangent = end.At - end.In;
+            if (tangent.Length < 0.01) tangent = end.At - previous.Out;
+            if (tangent.Length < 0.01) tangent = end.At - previous.At;
+            if (tangent.Length < 0.01) return Positioned(path);
+            tangent.Normalize();
+            double size = Math.Max(10, (_headFor > 0 ? _headFor : Stroke) * 3.2);
+            var rear = end.At - tangent * size;
+            var normal = new Vector(-tangent.Y, tangent.X) * (size * 0.55);
+            var tip = new Polygon { Fill = brush, Stroke = brush, StrokeThickness = Stroke,
+                StrokeLineJoin = PenLineJoin.Round, Points = new PointCollection { end.At, rear + normal, rear - normal } };
+            return new Canvas { Children = { path, tip } };
         }
 
         private Geometry ArrowGeometry()

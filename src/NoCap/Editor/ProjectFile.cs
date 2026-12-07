@@ -218,6 +218,8 @@ namespace NoCap.Editor
             Feather = Annotation.TakesFeather(a.Kind) ? a.Feather : 0,
             Glow = Annotation.TakesGlow(a.Kind) ? a.Glow : 0,
             GlowStrength = Annotation.TakesGlow(a.Kind) && a.Glow > 0 ? a.GlowStrength : 0,
+            Anchors = a.Anchors?.SelectMany(n => P(n.At).Concat(P(n.In)).Concat(P(n.Out))).ToArray(),
+            ClosedPath = a.ClosedPath,
             StampNeonGlow = a.Kind == Tool.Stamp && a.StampNeonGlow,
         };
 
@@ -244,6 +246,17 @@ namespace NoCap.Editor
             {
                 a.Outline = new List<Point>();
                 for (int i = 0; i + 1 < d.Outline.Length; i += 2) a.Outline.Add(new Point(d.Outline[i], d.Outline[i + 1]));
+            }
+            if (d.Anchors != null && d.Anchors.Length >= 12 && d.Anchors.Length % 6 == 0)
+            {
+                a.Anchors = new List<PathAnchor>();
+                for (int i = 0; i < d.Anchors.Length; i += 6)
+                    a.Anchors.Add(new PathAnchor(new Point(d.Anchors[i], d.Anchors[i + 1]))
+                    {
+                        In = new Point(d.Anchors[i + 2], d.Anchors[i + 3]),
+                        Out = new Point(d.Anchors[i + 4], d.Anchors[i + 5]),
+                    });
+                a.ClosedPath = d.ClosedPath && a.Anchors.Count >= 3;
             }
             if (d.Points != null)
             {
@@ -310,6 +323,8 @@ namespace NoCap.Editor
         [DataMember(Name = "glow", Order = 26, EmitDefaultValue = false)] public double Glow { get; set; }          // neon glow px; missing = off
         [DataMember(Name = "glowStrength", Order = 27, EmitDefaultValue = false)] public double GlowStrength { get; set; } // %; missing = the usual
         [DataMember(Name = "dash", Order = 28, EmitDefaultValue = false)] public double DashLength { get; set; }    // px, 0 = the usual
+        [DataMember(Name = "anchors", Order = 31, EmitDefaultValue = false)] public double[] Anchors { get; set; }
+        [DataMember(Name = "closedPath", Order = 32, EmitDefaultValue = false)] public bool ClosedPath { get; set; }
         [DataMember(Name = "stampNeonGlow", Order = 30, EmitDefaultValue = false)] public bool StampNeonGlow { get; set; }
         [DataMember(Name = "gap", Order = 29, EmitDefaultValue = false)] public double DashGap { get; set; }        // px (dotted: centre to centre), 0 = the usual
     }
