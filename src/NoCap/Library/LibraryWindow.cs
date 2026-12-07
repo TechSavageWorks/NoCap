@@ -779,7 +779,7 @@ namespace NoCap.Library
             var items = SelectedItems();
             var focus = _focus != null && _selected.Contains(_focus) ? _focus : items.FirstOrDefault();
             if (focus != null) { items.Remove(focus); items.Insert(0, focus); }
-            return CaptureFiles.BuildMenu(new CaptureFiles.MenuTarget
+            var menu = CaptureFiles.BuildMenu(new CaptureFiles.MenuTarget
             {
                 Paths = items.Select(i => i.Path).ToList(),
                 Owner = this,
@@ -792,6 +792,34 @@ namespace NoCap.Library
                 Favourite = items.Count > 0 && items.All(i => i.Favourite),
                 SetFavourite = on => SetFavourite(items, on),
             });
+            if (items.Count == 2 && items.All(i => i.Kind == LibraryKind.Image || i.Kind == LibraryKind.Project || i.Kind == LibraryKind.Gif))
+            {
+                var pair = items.OrderBy(i => i.Time).ThenBy(i => i.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+                NcMenu.Separator(menu);
+                var compare = NcMenu.Sub(menu, "compare", "Before and _after");
+                NcMenu.Item(compare, "compare-horizontal", "Side by _side", () => OpenComparison(pair, false));
+                NcMenu.Item(compare, "compare-stacked", "_Stacked", () => OpenComparison(pair, true));
+            }
+            return menu;
+        }
+
+        private void OpenComparison(LibraryItem[] pair, bool stacked)
+        {
+            try
+            {
+                var before = CaptureFiles.CurrentImage(pair[0].Path, out _);
+                var after = CaptureFiles.CurrentImage(pair[1].Path, out _);
+                var image = CaptureComparison.Compose(before, after, stacked, out var labels);
+                var editor = new EditorWindow(image, null, "Before and after", _settings, _saveSettings);
+                foreach (var label in labels) editor.AddAnnotation(label);
+                if (EditorWindow.OpenAsTab(editor)) return;
+                editor.Show();
+                editor.Activate();
+            }
+            catch (Exception ex)
+            {
+                NcDialog.Error(this, "Couldn't create comparison", "Check that both images are available.", ex);
+            }
         }
 
         /// <summary>Marks or unmarks captures as favourites (the menu, the details pane and the star on each tile).</summary>
