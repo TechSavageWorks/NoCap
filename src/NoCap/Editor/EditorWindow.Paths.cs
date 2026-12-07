@@ -20,7 +20,10 @@ namespace NoCap.Editor
         private void PenPoint(Point point, int clicks)
         {
             if (_pathDraft == null)
+            {
                 _pathDraft = new Annotation { Kind = Tool.Pen, A = point, B = point, Colour = _colour, Stroke = _stroke, Anchors = new List<PathAnchor>() };
+                SetSelection(Array.Empty<Annotation>());
+            }
             var anchors = _pathDraft.Anchors;
             bool close = anchors.Count >= 3 && (anchors[0].At - point).Length <= 8 * Unit;
             if (close || (clicks >= 2 && anchors.Count >= 2))
@@ -51,11 +54,10 @@ namespace NoCap.Editor
         {
             var path = _pathDraft;
             _pathDraft = null;
+            CancelDrag();
             if (path == null || path.Anchors.Count < 2) { Redraw(); return; }
             path.ClosedPath = closed;
-            SelectTool(Tool.Select);
             AddAnnotation(path);
-            SetSelection(new[] { path });
         }
 
         private void ClearPen()
@@ -91,6 +93,8 @@ namespace NoCap.Editor
             if (anchors == null) return;
             int index = anchors.FindIndex(a => (a.At - at).Length <= 8 * Unit);
             if (index < 0) return;
+            NcMenu.Item(menu, "splitpoint", "_Split at point", () => SplitPathPoint(item, index), null, EditorIcons.CutOut,
+                item.ClosedPath || (index > 0 && index < anchors.Count - 1));
             NcMenu.Item(menu, "removepoint", "_Remove point", () => RemovePathPoint(item, index), null, EditorIcons.Delete,
                 anchors.Count > (item.ClosedPath ? 3 : 2));
             NcMenu.Item(menu, "smoothpoint", "_Smooth point", () => Commit(() => SmoothPoint(item, index)), null, EditorIcons.PathPen);
@@ -181,7 +185,7 @@ namespace NoCap.Editor
                     anchor.In = anchor.At - (point - anchor.At);
                     anchor.Out = point;
                 }
-                else anchor.Move(point);
+                else anchor.Move(SnapPathEnd(item, _activeAnchor, point));
             }
             else
             {

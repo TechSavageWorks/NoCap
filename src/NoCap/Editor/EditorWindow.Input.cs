@@ -330,7 +330,6 @@ namespace NoCap.Editor
             _heldPointer = null;
             var selectOnRelease = _selectOnRelease;
             _selectOnRelease = null;
-            _convertPathPoint = false;
             if (_mode == DragMode.None) return;
             var mode = _mode;
             _mode = DragMode.None;
@@ -341,7 +340,13 @@ namespace NoCap.Editor
                     return;
                 case DragMode.Move:
                 case DragMode.Handle:
-                    if (e != null && !_moved && mode == DragMode.Handle) FinishPathHandle();
+                    if (e != null && mode == DragMode.Handle)
+                    {
+                        if (_moved) JoinSnappedPath();
+                        else FinishPathHandle();
+                    }
+                    _pathSnap = null;
+                    _convertPathPoint = false;
                     if (e != null && !_moved && selectOnRelease != null) SetSelection(new[] { selectOnRelease });
                     Redraw();
                     if (_moved) RefreshProperties();
@@ -407,6 +412,7 @@ namespace NoCap.Editor
         private void CancelDrag()
         {
             _heldPointer = null;
+            _pathSnap = null;
             _selectOnRelease = null;
             if (_mode == DragMode.None && _draft == null) return;
             _mode = DragMode.None;
@@ -616,6 +622,7 @@ namespace NoCap.Editor
             else if (_hover != null && !_selection.Contains(_hover) && _doc.Items.Contains(_hover)) AddEffectOutline(_hover, u, true);
             DrawArea(u);
             DrawPenDraft(u);
+            DrawPathSnap(u);
             foreach (var a in _selection) AddOutline(a.Bounds, u);
             if (_selection.Count == 1 && _mode != DragMode.Band)
             {
