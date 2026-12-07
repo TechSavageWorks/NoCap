@@ -14,6 +14,8 @@ namespace NoCap.Editor
     {
         private Annotation _pathDraft;
         private int _activeAnchor;
+        private Annotation _pointSelection;
+        private bool _convertPathPoint;
 
         private void PenPoint(Point point, int clicks)
         {
@@ -26,6 +28,8 @@ namespace NoCap.Editor
                 FinishPen(close);
                 return;
             }
+            if (anchors.Count > 0 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                point = Constrain(anchors.Last().At, point, Tool.Line);
             anchors.Add(new PathAnchor(point));
             StartDrag(DragMode.PenAnchor);
             Redraw();
@@ -34,6 +38,8 @@ namespace NoCap.Editor
         private void ShapePenPoint(Point pointer)
         {
             var anchor = _pathDraft.Anchors.Last();
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                pointer = Constrain(anchor.At, pointer, Tool.Line);
             var offset = pointer - anchor.At;
             if (offset.Length < 2 * Unit) offset = new Vector();
             anchor.In = anchor.At - offset;
@@ -78,30 +84,49 @@ namespace NoCap.Editor
                 if (item.Anchors == null) Commit(() => EnsurePath(item));
                 SelectTool(Tool.Select);
                 SetSelection(new[] { item });
-            }, null, EditorIcons.Pen);
+            }, null, EditorIcons.PathPen);
             bool onPath = item.Hit(at);
-            NcMenu.Item(menu, "addpoint", "_Add point here", () =>
-            {
-                Commit(() =>
-                {
-                    EnsurePath(item);
-                    _activeAnchor = PathAnchor.Insert(item.Anchors, item.ClosedPath, at);
-                });
-                SelectTool(Tool.Select);
-                SetSelection(new[] { item });
-            }, null, EditorIcons.Pen, onPath);
+            NcMenu.Item(menu, "addpoint", "_Add point here", () => InsertPathPoint(item, at), null, EditorIcons.PathPen, onPath);
             var anchors = item.Anchors;
             if (anchors == null) return;
             int index = anchors.FindIndex(a => (a.At - at).Length <= 8 * Unit);
             if (index < 0) return;
-            NcMenu.Item(menu, "removepoint", "_Remove point", () =>
+            NcMenu.Item(menu, "removepoint", "_Remove point", () => RemovePathPoint(item, index), null, EditorIcons.Delete,
+                anchors.Count > (item.ClosedPath ? 3 : 2));
+            NcMenu.Item(menu, "smoothpoint", "_Smooth point", () => Commit(() => SmoothPoint(item, index)), null, EditorIcons.PathPen);
+            NcMenu.Item(menu, "cornerpoint", "Make _corner", () => Commit(() => anchors[index].In = anchors[index].Out = anchors[index].At), null, EditorIcons.PathPen);
+        }
+
+        private void InsertPathPoint(Annotation item, Point at)
+        {
+            Commit(() =>
             {
-                Commit(() => anchors.RemoveAt(index));
-                _activeAnchor = Math.Max(0, Math.Min(index, anchors.Count - 1));
-                DrawSelection();
-            }, null, EditorIcons.Delete, anchors.Count > (item.ClosedPath ? 3 : 2));
-            NcMenu.Item(menu, "smoothpoint", "_Smooth point", () => Commit(() => SmoothPoint(item, index)), null, EditorIcons.Pen);
-            NcMenu.Item(menu, "cornerpoint", "Make _corner", () => Commit(() => anchors[index].In = anchors[index].Out = anchors[index].At), null, EditorIcons.Pen);
+                EnsurePath(item);
+                _activeAnchor = PathAnchor.Insert(item.Anchors, item.ClosedPath, at);
+            });
+            SelectTool(Tool.Select);
+            SetSelection(new[] { item });
+            _pointSelection = item;
+            DrawSelection();
+        }
+
+        private void RemovePathPoint(Annotation item, int index)
+        {
+            if (item.Anchors.Count <= (item.ClosedPath ? 3 : 2))
+            {
+                Flash("A path needs at least two points, or three when closed.");
+                return;
+            }
+            Commit(() => item.Anchors.RemoveAt(index));
+            _activeAnchor = Math.Min(index, item.Anchors.Count - 1);
+            DrawSelection();
+        }
+
+        private bool DeleteSelectedPathPoint()
+        {
+            if (_selection.Count != 1 || !ReferenceEquals(_pointSelection, _selection[0])) return false;
+            RemovePathPoint(_pointSelection, _activeAnchor);
+            return true;
         }
 
         private static void SmoothPoint(Annotation item, int index)
@@ -127,24 +152,45 @@ namespace NoCap.Editor
 
         private void ActivatePathHandle()
         {
+            _convertPathPoint = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
             if (_handle.StartsWith("pt", StringComparison.Ordinal))
             {
                 _activeAnchor = int.Parse(_handle.Substring(2));
+                _pointSelection = _selection[0];
                 DrawSelection();
             }
         }
 
-        private bool MovePathHandle(Annotation item, string id, Point point, bool independent)
+        private void FinishPathHandle()
+        {
+            if (!_convertPathPoint || _pointSelection == null || !_handle.StartsWith("pt", StringComparison.Ordinal)) return;
+            var anchor = _pointSelection.Anchors[_activeAnchor];
+            if (anchor.In != anchor.At || anchor.Out != anchor.At)
+                Commit(() => anchor.In = anchor.Out = anchor.At);
+        }
+
+        private bool MovePathHandle(Annotation item, string id, Point point, bool constrain)
         {
             if (item.Anchors == null) return false;
-            if (id.StartsWith("pt", StringComparison.Ordinal)) item.Anchors[int.Parse(id.Substring(2))].Move(point);
+            if (id.StartsWith("pt", StringComparison.Ordinal))
+            {
+                var anchor = item.Anchors[int.Parse(id.Substring(2))];
+                if (constrain) point = Constrain(anchor.At, point, Tool.Line);
+                if (_convertPathPoint)
+                {
+                    anchor.In = anchor.At - (point - anchor.At);
+                    anchor.Out = point;
+                }
+                else anchor.Move(point);
+            }
             else
             {
                 bool incoming = id.StartsWith("in", StringComparison.Ordinal);
                 var a = item.Anchors[int.Parse(id.Substring(incoming ? 2 : 3))];
+                if (constrain) point = Constrain(a.At, point, Tool.Line);
                 Vector tangent = point - a.At;
                 if (incoming) a.In = point; else a.Out = point;
-                if (!independent && tangent.Length > 0.01)
+                if (!_convertPathPoint && (Keyboard.Modifiers & ModifierKeys.Alt) == 0 && tangent.Length > 0.01)
                 {
                     tangent.Normalize();
                     if (incoming) a.Out = a.At - tangent * (a.Out - a.At).Length;

@@ -96,7 +96,7 @@ namespace NoCap.Editor
             h.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
             _props.Children.Add(h);
             if (_tool == Tool.Select && _selection.Count == 0) Hint("Click an item to select it, Ctrl or Shift+click to add more, or drag around several. Double-click text to edit it.");
-            else if (_tool == Tool.PathPen) Hint("Click for a corner or drag for a curve. Enter finishes. Click the first point to close the path.");
+            else if (_tool == Tool.PathPen) Hint("Click for a corner or drag for a curve. Shift snaps angles. Ctrl-click finishes an open path or selects an existing path.");
             else if (_tool == Tool.Eyedropper) Hint("Click the image to use that colour, or pick from anywhere on the screen.");
             else if (_tool == Tool.Magnify && _selection.Count == 0) Hint("Drag out from the middle of the area to enlarge (Alt: corner to corner, Shift: round). Move the loupe, and drag its round handle or corners to change the area.");
             else if (_tool == Tool.Callout && _selection.Count == 0) Hint("Drag the bubble, type, then select it to drag the tail.");

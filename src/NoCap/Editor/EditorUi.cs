@@ -19,6 +19,7 @@ namespace NoCap.Editor
     internal static class EditorIcons
     {
         public const string Pen = "M2.5,13 C4.5,9 6,12.5 8,8.5 C9.5,5.5 11,6 13.5,2.5";
+        public const string PathPen = "M4.5,11.5 C5.5,4 10.5,4 11.5,11.5 M1.5,10 H4.5 V13 H1.5 Z M11.5,10 H14.5 V13 H11.5 Z";
         public const string Callout = "M2.5,2.5 H13.5 V10 H8 L4.5,13.5 V10 H2.5 Z";
         public const string Blur = "M8,2 C10.5,5.5 12.5,8 12.5,10 A4.5,4.5 0 0 1 3.5,10 C3.5,8 5.5,5.5 8,2 Z";
         public const string Spotlight = "M8,5 A3,3 0 1 0 8,11 A3,3 0 1 0 8,5 Z M1.5,1.5 H14.5 V14.5 H1.5 Z";
