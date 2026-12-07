@@ -119,6 +119,7 @@ namespace NoCap.Editor
             var root = new DockPanel { LastChildFill = true };
             root.Children.Add(BuildTabStrip());
             root.Children.Add(BuildToolbar());
+            root.Children.Add(BuildGifToolbar());
             root.Children.Add(BuildStatusBar());
             root.Children.Add(BuildRecentStrip());
             root.Children.Add(_recentSplitter = MakeSplitter(horizontal: true));
@@ -330,7 +331,7 @@ namespace NoCap.Editor
             _recentToggle = new Button { Style = (Style)Application.Current.Resources["Nc.Link"], MinHeight = 22, Padding = new Thickness(4, 0, 4, 0) };
             _recentToggle.Click += (s, e) => { _settings.EditorShowRecent = !_settings.EditorShowRecent; _saveSettings?.Invoke(); RefreshRecent(force: true); };
             DockPanel.SetDock(_sizeText, Dock.Left); DockPanel.SetDock(_zoomText, Dock.Left); DockPanel.SetDock(_recentToggle, Dock.Right); DockPanel.SetDock(_statusText, Dock.Right);
-            dock.Children.Add(_sizeText); dock.Children.Add(_zoomText); dock.Children.Add(BuildGifButton()); dock.Children.Add(BuildEditGifButton()); dock.Children.Add(_recentToggle); dock.Children.Add(_statusText);
+            dock.Children.Add(_sizeText); dock.Children.Add(_zoomText); dock.Children.Add(_recentToggle); dock.Children.Add(_statusText);
             _pathButton.HorizontalAlignment = HorizontalAlignment.Left;
             dock.Children.Add(_pathButton);
             bar.Child = dock;
@@ -944,22 +945,35 @@ namespace NoCap.Editor
             return AddTab(LoadImageFile(path), path, Path.GetFileNameWithoutExtension(path), null);
         }
 
-        internal static BitmapSource LoadImageFile(string path)
+        internal static BitmapSource LoadImageFile(string path) => DecodeImageBytes(File.ReadAllBytes(path));
+
+        private static BitmapSource DecodeImageBytes(byte[] bytes)
         {
-            var bytes = File.ReadAllBytes(path); // read fully so the file isn't kept locked
-            using (var ms = new MemoryStream(bytes))
+            using (var stream = new MemoryStream(bytes, writable: false))
             {
-                var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                return ImageOps.Normalize(dec.Frames[0]);
+                try
+                {
+                    var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    return ImageOps.Normalize(decoder.Frames[0]);
+                }
+                catch (Exception ex) when ((ex is NotSupportedException || ex is FileFormatException || ex is System.Runtime.InteropServices.COMException)
+                    && IsSimpleLosslessWebP(bytes))
+                {
+                    var pixels = NoCap.Output.WebPLosslessDecoder.Decode(bytes, out int width, out int height, out _);
+                    return CaptureGeometry.ToBgraSource(pixels, width, height);
+                }
             }
         }
+
+        private static bool IsSimpleLosslessWebP(byte[] bytes) => bytes.Length >= 25 && bytes[20] == 0x2f
+            && System.Text.Encoding.ASCII.GetString(bytes, 8, 8) == "WEBPVP8L";
 
         private void OpenWithDialog()
         {
             var dlg = new OpenFileDialog
             {
                 Title = "Open in the editor",
-                Filter = "Images and NoCap projects|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.nocap|NoCap project (*.nocap)|*.nocap|All files|*.*",
+                Filter = "Images and NoCap projects|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.heif;*.avif;*.nocap|NoCap project (*.nocap)|*.nocap|All files|*.*",
                 InitialDirectory = Directory.Exists(_settings.EffectiveCaptureFolder) ? _settings.EffectiveCaptureFolder : null,
                 Multiselect = true,
             };

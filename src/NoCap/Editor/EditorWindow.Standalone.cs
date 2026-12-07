@@ -26,7 +26,7 @@ namespace NoCap.Editor
         /// <summary>True while a capture is being taken (set by NoCapApp).</summary>
         public static Func<bool> CaptureBusy { get; set; }
 
-        internal static readonly string[] OpenableExtensions = { ".nocap", ".png", ".jpg", ".jpeg", ".jpe", ".bmp", ".dib", ".gif", ".tif", ".tiff", ".ico", ".wdp", ".jxr" };
+        internal static readonly string[] OpenableExtensions = { ".nocap", ".png", ".jpg", ".jpeg", ".jpe", ".bmp", ".dib", ".gif", ".tif", ".tiff", ".ico", ".wdp", ".jxr", ".webp", ".heic", ".heif", ".avif" };
 
         private DispatcherTimer _restoreAfterCapture;
         private System.Windows.Controls.Button _captureButton;
@@ -79,17 +79,27 @@ namespace NoCap.Editor
         private void InitDropAndPaste()
         {
             AllowDrop = true;
-            PreviewDragOver += (s, e) =>
+            AddHandler(DragDrop.PreviewDragEnterEvent, new DragEventHandler(SetImageDropEffect), true);
+            AddHandler(DragDrop.PreviewDragOverEvent, new DragEventHandler(SetImageDropEffect), true);
+            AddHandler(DragDrop.PreviewDropEvent, new DragEventHandler((s, e) =>
             {
-                bool image = DroppedFiles(e.Data).Count > 0 || e.Data.GetDataPresent("PNG") || e.Data.GetDataPresent(DataFormats.Bitmap);
-                e.Effects = image && (e.AllowedEffects & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None;
+                var effect = ImageDropEffect(e.AllowedEffects);
+                e.Effects = effect != DragDropEffects.None && ImportDrop(e.Data) ? effect : DragDropEffects.None;
                 e.Handled = true;
-            };
-            PreviewDrop += (s, e) =>
-            {
-                e.Handled = true;
-                e.Effects = ImportDrop(e.Data) ? DragDropEffects.Copy : DragDropEffects.None;
-            };
+            }), true);
+        }
+
+        private void SetImageDropEffect(object sender, DragEventArgs e)
+        {
+            e.Effects = DroppedFiles(e.Data).Count > 0 || ImageDropData.HasImage(e.Data)
+                ? ImageDropEffect(e.AllowedEffects) : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private static DragDropEffects ImageDropEffect(DragDropEffects effects)
+        {
+            if ((effects & DragDropEffects.Copy) != 0) return DragDropEffects.Copy;
+            return (effects & DragDropEffects.Link) != 0 ? DragDropEffects.Link : DragDropEffects.None;
         }
 
         internal bool ImportDrop(IDataObject data)
@@ -97,22 +107,26 @@ namespace NoCap.Editor
             var files = DroppedFiles(data);
             if (files.Count > 0)
             {
-                foreach (var file in files) OpenFileWithErrors(file);
-                BringWindowToFront();
-                return true;
+                bool opened = false;
+                foreach (var file in files)
+                {
+                    try { OpenFile(file); opened = true; }
+                    catch (Exception ex)
+                    {
+                        Log.Warn("Couldn't open dropped file " + file + ": " + ex.Message);
+                        Flash("Couldn't open " + Path.GetFileName(file));
+                    }
+                }
+                if (opened) BringWindowToFront();
+                return opened;
             }
 
             try
             {
-                BitmapSource image = null;
-                if (data.GetDataPresent("PNG") && data.GetData("PNG") is Stream png)
-                {
-                    if (png.CanSeek) png.Position = 0;
-                    image = BitmapDecoder.Create(png, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames.FirstOrDefault();
-                }
-                if (image == null) image = data.GetData(DataFormats.Bitmap) as BitmapSource;
+                var bytes = ImageDropData.ReadImage(data, out string name);
+                var image = bytes != null ? DecodeImageBytes(bytes) : data.GetData(DataFormats.Bitmap) as BitmapSource;
                 if (image == null) return false;
-                AddImported(image, "Dropped image", "Drop");
+                AddImported(image, string.IsNullOrWhiteSpace(name) ? "Dropped image" : Path.GetFileNameWithoutExtension(name), "Drop", name);
                 BringWindowToFront();
                 return true;
             }

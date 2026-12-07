@@ -4,7 +4,7 @@ using System.Text;
 namespace NoCap.Output
 {
     /// <summary>
-    /// A small VP8L decoder used by the self-test to prove NoCap's WebP files decode to the exact pixels
+    /// A small VP8L decoder for lossless WebP files written by NoCap
     /// (Windows only has a WebP codec when the optional extension is installed). It handles what the
     /// encoder writes: subtract-green, one prefix-code group, simple and normal codes, all distance codes.
     /// Other transforms, color cache and meta prefix codes are reported as unsupported.
@@ -30,9 +30,9 @@ namespace NoCap.Output
             uint riffSize = U32(file, 4);
             if (riffSize + 8 != file.Length) throw new FormatException("RIFF size " + riffSize + " doesn't match the file length " + file.Length + ".");
             if (Ascii(file, 12, 4) != "VP8L") throw new FormatException("Not a lossless (VP8L) WebP.");
-            int chunk = (int)U32(file, 16);
-            if (20 + chunk > file.Length) throw new FormatException("VP8L chunk runs past the end of the file.");
-            var br = new BitReader(file, 20, chunk);
+            uint chunkSize = U32(file, 16);
+            if (chunkSize < 5 || chunkSize > file.Length - 20) throw new FormatException("VP8L chunk runs past the end of the file.");
+            var br = new BitReader(file, 20, (int)chunkSize);
             if (br.Read(8) != 0x2F) throw new FormatException("Bad VP8L signature.");
             width = br.Read(14) + 1;
             height = br.Read(14) + 1;
@@ -56,6 +56,7 @@ namespace NoCap.Output
             var dist = ReadCode(br, 40);
 
             int n = width * height;
+            if (n > 64_000_000) throw new NotSupportedException("This WebP exceeds the built-in decoder’s pixel limit.");
             var px = new int[n];
             int pos = 0;
             while (pos < n)
