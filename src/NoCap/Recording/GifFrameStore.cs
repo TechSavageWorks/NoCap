@@ -21,6 +21,7 @@ namespace NoCap.Recording
         public long EndTime { get; set; }
         /// <summary>The rate the frames were recorded at (0 when unknown).</summary>
         public int Fps { get; set; }
+        public bool PreserveTransparency { get; set; }
         public long BytesOnDisk { get; private set; }
         public int Count { get { lock (_gate) return _times.Count; } }
         public IList<long> Times { get { lock (_gate) return _times.ToArray(); } }

@@ -72,7 +72,7 @@ namespace NoCap.Recording
             _gifLoopBox = new CheckBox { Content = "Repeat forever", ToolTip = "Off: the GIF plays once and stops on its last frame", VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(_gifLoopBox, "GIF repeats forever");
             _ditherBox.Click += (s, e) => GifChanged(o => o.Dither = _ditherBox.IsChecked == true);
-            _gifLoopBox.Click += (s, e) => GifChanged(o => o.Loop = _gifLoopBox.IsChecked == true);
+            _gifLoopBox.Click += (s, e) => SetGifLoop(_gifLoopBox.IsChecked == true);
             _fpsBox.SelectionChanged += (s, e) => { if (_fpsBox.SelectedItem is ComboBoxItem i) GifChanged(o => o.Fps = (int)i.Tag); };
             _sizeBox.SelectionChanged += (s, e) => { if (_sizeBox.SelectedItem is ComboBoxItem i) GifChanged(o => o.MaxWidth = (int)i.Tag); };
             _colourBox.SelectionChanged += (s, e) => { if (_colourBox.SelectedItem is ComboBoxItem i) GifChanged(o => o.Colours = (int)i.Tag); };
@@ -81,6 +81,11 @@ namespace NoCap.Recording
             stack.Children.Add(row);
             _gifNote.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
             stack.Children.Add(_gifNote);
+            if (IsGif)
+            {
+                _gifPreviewStatus.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
+                stack.Children.Add(_gifPreviewStatus);
+            }
             card.Child = stack;
             SyncGifControls();
             return card;
@@ -147,6 +152,7 @@ namespace NoCap.Recording
             RecordingSettings.Store(_app.Settings, _gif);
             _app.SaveSettingsSoon();
             SyncGifControls();
+            if (IsGif) { InvalidateGifPreview(); RequestGifPreview(); }
             RefreshButtons();
             if (IsGif && _gifEncoded && Dirty) SetStatus("Save writes the GIF again with these settings.", warning: false);
         }
@@ -206,7 +212,7 @@ namespace NoCap.Recording
             b?.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         }
 
-        internal void SetGifLoop(bool on) { _gifLoopBox.IsChecked = on; GifChanged(o => o.Loop = on); }
+        internal void SetGifLoop(bool on) { _gifLoopBox.IsChecked = on; GifChanged(o => { o.Loop = on; o.SourceLoopCount = null; }); }
         internal string GifPresetInUse => GifPreset.Matching(_gif)?.Name;
         internal bool SaveEnabled => _save.IsEnabled;
         internal System.Threading.Tasks.Task<bool> SaveForTest() => SaveAsync();

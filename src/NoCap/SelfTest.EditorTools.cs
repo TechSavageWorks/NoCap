@@ -51,11 +51,29 @@ namespace NoCap
             }
             finally { editor.DiscardAndClose(); }
             EditorGifPlayback(settings, dir);
+            EditorImageDrop(settings, dir);
             EditorPathAnchors(settings, dir);
             EditorNeonOverlap(dir);
             EditorPointer(settings, dir);
             EditorStampEffects(settings, dir);
             EditorArgs(dir);
+        }
+
+        private static void EditorImageDrop(AppSettings settings, string dir)
+        {
+            var image = SampleImage(30, 20);
+            string path = Path.Combine(dir, "dropped-image.png");
+            ImageFiles.Write(image, path);
+            var editor = new EditorWindow(image, null, "Before drop", settings, null) { ShowActivated = false, Left = -20000 };
+            try
+            {
+                Check(editor.ImportDrop(new DataObject(DataFormats.FileDrop, new[] { path }))
+                    && editor.Tabs.Any(tab => tab.SavedPath == path), "editor drop opens an image file in its own tab");
+                using (var png = File.OpenRead(path))
+                    Check(editor.ImportDrop(new DataObject("PNG", png)) && editor.CurrentImage.PixelWidth == 30
+                        && editor.Info?.Mode == "Drop", "editor drop accepts PNG data as an editable image");
+            }
+            finally { editor.DiscardAndClose(); }
         }
 
         private static void EditorGifPlayback(AppSettings settings, string dir)

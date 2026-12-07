@@ -14,6 +14,8 @@ namespace NoCap.Recording
     {
         public RecordingKind Kind;
         public string Path;                 // the MP4, or where the GIF goes
+        public bool ImportedGif;
+        public int GifTotalPlays;
         public GifFrameStore Store;         // GIF frames (GIF only)
         public long Duration;               // 100 ns
         public int Width, Height, Fps;

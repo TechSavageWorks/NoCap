@@ -14,6 +14,7 @@ namespace NoCap.Recording
         public int LoopCount;
         /// <summary>Most colours in a frame's palette (2 to 256). Fewer colours make a smaller file.</summary>
         public int MaxColours = 256;
+        public bool PreserveTransparency;
     }
 
     /// <summary>
@@ -95,7 +96,7 @@ namespace NoCap.Recording
             }
         }
 
-        /// <summary>Adds a frame shown for <paramref name="durationMs"/>. Pixels are Width x Height, 0xAARRGGBB with alpha ignored.</summary>
+        /// <summary>Adds a frame shown for <paramref name="durationMs"/>. Pixels are Width x Height, 0xAARRGGBB. Alpha is used when transparency is enabled.</summary>
         public void AddFrame(uint[] pixels, double durationMs)
         {
             if (_finished) throw new InvalidOperationException("The GIF is finished.");
@@ -104,7 +105,7 @@ namespace NoCap.Recording
 
             int x0 = 0, y0 = 0, x1 = Width - 1, y1 = Height - 1;
             bool first = _previous == null;
-            if (!first && !ChangedRect(pixels, out x0, out y0, out x1, out y1))
+            if (!first && !_options.PreserveTransparency && !ChangedRect(pixels, out x0, out y0, out x1, out y1))
             {
                 _pending.DurationMs += durationMs; // nothing changed: keep showing the last frame longer
                 return;
@@ -113,7 +114,7 @@ namespace NoCap.Recording
             int w = x1 - x0 + 1, h = y1 - y0 + 1, n = w * h;
             var rect = new uint[n];
             var changed = new bool[n];
-            bool anyUnchanged = false;
+            bool anyUnchanged = _options.PreserveTransparency;
             for (int y = 0; y < h; y++)
             {
                 int src = (y0 + y) * Width + x0;
@@ -121,7 +122,8 @@ namespace NoCap.Recording
                 {
                     uint c = pixels[src + x] & 0xFFFFFF;
                     rect[y * w + x] = c;
-                    bool ch = first || c != (_previous[src + x] & 0xFFFFFF);
+                    bool ch = _options.PreserveTransparency ? (pixels[src + x] >> 24) >= 128
+                        : first || c != (_previous[src + x] & 0xFFFFFF);
                     changed[y * w + x] = ch;
                     if (!ch) anyUnchanged = true;
                 }
@@ -139,7 +141,9 @@ namespace NoCap.Recording
             }
             else
             {
-                int max = Math.Min(Math.Max(2, Math.Min(256, _options.MaxColours)), anyUnchanged ? 255 : 256);
+                int max = Math.Max(2, Math.Min(256, _options.MaxColours));
+                if (_options.PreserveTransparency) max--;
+                else if (anyUnchanged) max = Math.Min(255, max);
                 var exactColours = GifQuantizer.ExactColors(rect, n, max, i => changed[i]);
                 exact = exactColours != null;
                 var palette = exactColours ?? GifQuantizer.BuildPalette(rect, n, max, i => changed[i]);
@@ -237,7 +241,8 @@ namespace NoCap.Recording
 
             // graphic control extension: disposal 1 (leave in place), transparency flag
             _out.WriteByte(0x21); _out.WriteByte(0xF9); _out.WriteByte(4);
-            _out.WriteByte((byte)((1 << 2) | (f.Transparent >= 0 ? 1 : 0)));
+            int disposal = _options.PreserveTransparency ? 2 : 1;
+            _out.WriteByte((byte)((disposal << 2) | (f.Transparent >= 0 ? 1 : 0)));
             WriteShort(delay);
             _out.WriteByte((byte)Math.Max(0, f.Transparent));
             _out.WriteByte(0);

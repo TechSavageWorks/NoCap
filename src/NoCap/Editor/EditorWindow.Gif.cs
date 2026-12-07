@@ -13,7 +13,7 @@ namespace NoCap.Editor
 {
     internal sealed partial class EditorWindow
     {
-        private Button _gifButton;
+        private Button _gifButton, _editGifButton;
         private EditorDocument _gifDocument;
         private GifAnimation _gif;
         private DispatcherTimer _gifTimer;
@@ -35,6 +35,36 @@ namespace NoCap.Editor
             _gifButton.Click += (s, e) => ToggleGifPlayback();
             DockPanel.SetDock(_gifButton, Dock.Left);
             return _gifButton;
+        }
+
+        private Button BuildEditGifButton()
+        {
+            _editGifButton = new Button
+            {
+                Content = "Edit GIF",
+                ToolTip = "Trim or cut the animation and change GIF quality",
+                Visibility = Visibility.Collapsed,
+                Margin = new Thickness(0, 0, 10, 0),
+                MinHeight = 22,
+                Padding = new Thickness(6, 0, 6, 0)
+            };
+            _editGifButton.Click += async (s, e) =>
+            {
+                var open = EditorExtensions.EditGif;
+                if (open == null || _gif == null) return;
+                var document = _doc;
+                StopGifPreview();
+                if (!await open(document.AnimatedGifPath, this) || _closing || !_docs.Contains(document)) return;
+                if (document.UndoStack.Count == 0 && document.Items.Count == 0)
+                {
+                    document.AnimatedGifPath = null;
+                    document.Image = LoadImageFile(document.SavedPath);
+                }
+                if (_doc == document) { CloseGif(); LoadImage(); }
+                RefreshRecent(force: true);
+            };
+            DockPanel.SetDock(_editGifButton, Dock.Left);
+            return _editGifButton;
         }
 
         private void RefreshGif()
@@ -66,6 +96,7 @@ namespace NoCap.Editor
 
             StopGifPreview();
             _gifButton.Visibility = _gif == null ? Visibility.Collapsed : Visibility.Visible;
+            _editGifButton.Visibility = _gif == null || EditorExtensions.EditGif == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void ToggleGifPlayback()
@@ -165,6 +196,8 @@ namespace NoCap.Editor
         private int[] _previous;
         private int _index = -1;
         public int FrameCount => _frames.Count;
+        public int Width => _width;
+        public int Height => _height;
         public int TotalPlays { get; }
 
         private GifAnimation(MemoryStream stream, GifBitmapDecoder decoder)
@@ -196,14 +229,16 @@ namespace NoCap.Editor
             }
         }
 
-        public static GifAnimation Open(string path)
+        public static GifAnimation Open(string path) => Open(File.ReadAllBytes(path));
+
+        public static GifAnimation Open(byte[] bytes, bool allowStill = false)
         {
-            var stream = new MemoryStream(File.ReadAllBytes(path), writable: false);
+            var stream = new MemoryStream(bytes, writable: false);
             GifAnimation animation = null;
             try
             {
                 var decoder = new GifBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
-                if (decoder.Frames.Count > 1) animation = new GifAnimation(stream, decoder);
+                if (decoder.Frames.Count > (allowStill ? 0 : 1)) animation = new GifAnimation(stream, decoder);
                 return animation;
             }
             finally { if (animation == null) stream.Dispose(); }

@@ -86,14 +86,15 @@ namespace NoCap.Recording
         public int MaxWidth = 800;    // 0: the recorded size
         public int Colours = 256;     // palette entries per frame
         public bool Dither = true;
+        public int? SourceLoopCount;
         public bool Loop = true;      // false: play once
 
         public GifOutput Copy() => (GifOutput)MemberwiseClone();
-        public string Key => Fps + "/" + MaxWidth + "/" + Colours + "/" + Dither + "/" + Loop;
+        public string Key => Fps + "/" + MaxWidth + "/" + Colours + "/" + Dither + "/" + Loop + "/" + SourceLoopCount;
         /// <summary>Same look, ignoring looping (the presets don't set it).</summary>
         public bool SameQuality(GifOutput o) => o != null && o.Fps == Fps && o.MaxWidth == MaxWidth && o.Colours == Colours && o.Dither == Dither;
 
-        public GifEncoderOptions EncoderOptions() => new GifEncoderOptions { Dither = Dither, MaxColours = Colours, LoopCount = Loop ? 0 : -1 };
+        public GifEncoderOptions EncoderOptions() => new GifEncoderOptions { Dither = Dither, MaxColours = Colours, LoopCount = SourceLoopCount ?? (Loop ? 0 : -1) };
     }
 
     /// <summary>A named GIF quality: the review window shows these as tiles with a preview of what each does.</summary>
