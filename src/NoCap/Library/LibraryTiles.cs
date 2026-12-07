@@ -60,7 +60,6 @@ namespace NoCap.Library
         private readonly Border _starHost; // the click target for the star: bigger than the glyph, never starts a drag
         private readonly TextBlock _badge = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, Padding = new Thickness(5, 1, 5, 1) };
         private readonly Border _badgeHost;
-        private readonly FrameworkElement _check = NoCap.Ui.Icons.SelectedBadge(); // the tick in the top-left corner of a selected tile
         private Point? _pressAt;
         private bool _hover;
         private bool _selectOnRelease;
@@ -105,9 +104,6 @@ namespace NoCap.Library
             picture.Children.Add(frame);
             picture.Children.Add(_starHost);
             picture.Children.Add(_badgeHost);
-            _check.HorizontalAlignment = HorizontalAlignment.Left; _check.VerticalAlignment = VerticalAlignment.Top; _check.Margin = new Thickness(5);
-            _check.Visibility = Visibility.Collapsed;
-            picture.Children.Add(_check);
             var stack = new DockPanel();
             var text = new StackPanel { Margin = new Thickness(2, 6, 2, 0) };
             text.Children.Add(_name);
@@ -168,10 +164,9 @@ namespace NoCap.Library
             bool selected = Item != null && _owner.IsSelected(Item);
             SetResourceReference(BackgroundProperty, selected ? "Nc.AccentSoft" : _hover ? "Nc.Hover" : "Nc.Panel");
             SetResourceReference(BorderBrushProperty, selected ? "Nc.AccentText" : "Nc.Line");
-            // a selected tile keeps a thick accent frame and a tick whatever the pointer does (hover only tints others)
+            // a selected tile keeps a thick accent frame whatever the pointer does (hover only tints others)
             BorderThickness = new Thickness(selected ? 5 : 2);
             Padding = new Thickness(selected ? 3 : 6);
-            _check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
             UpdateStar();
         }
 
@@ -196,8 +191,6 @@ namespace NoCap.Library
         internal FrameworkElement StarButton => _starHost;
         internal bool StarShown => _starHost.Visibility == Visibility.Visible;
 
-        /// <summary>The tick shows (self-test).</summary>
-        internal bool SelectedMarkShown => _check.Visibility == Visibility.Visible;
 
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
