@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: render borders, glow and feathering on image items using their visible shape. Verify on the captured pointer and transparent stamps.
 - In flight: remove a captured mouse pointer with a left-hold and right-click gesture. Undo restores the pointer.
 - In flight: capture the mouse pointer as a selectable image item and preserve it with capture edit history.
 - v0.1.78: upward scrolling capture from the current view, with a top arrow and manual wheel detection. Windows run 47717884730 passed live upward arrow and wheel checks. Verify the final pixel-order regression with distinct page rows.

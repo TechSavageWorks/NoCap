@@ -51,6 +51,7 @@ namespace NoCap
             }
             finally { editor.DiscardAndClose(); }
             EditorPointer(settings, dir);
+            EditorStampEffects(settings, dir);
             EditorArgs(dir);
         }
 
@@ -112,6 +113,57 @@ namespace NoCap
                 Check(cursor != null && cursor.InCapture(image, elsewhere) == null && CapturedPointer.Read(false) == null,
                     "screenshots exclude the cursor when it is outside the area or disabled");
             }
+        }
+
+        private static void EditorStampEffects(AppSettings settings, string dir)
+        {
+            var ground = Solid(192, 160, Colors.White);
+            var stamp = Solid(80, 80, Colors.Transparent, new Int32Rect(20, 20, 35, 42), Colors.Black);
+            var item = new Annotation
+            {
+                Kind = Tool.Stamp, StampId = CapturedPointer.StampId, StampData = PixelArea.Png(stamp),
+                A = new Point(48, 32), B = new Point(128, 112), Colour = Colors.Blue,
+            };
+            var border = StampContour.For((BitmapSource)Stamps.Get(item.StampId, item.StampData));
+            Check(!border.FillContains(new Point(0.02, 0.02)) && border.FillContains(new Point(0.4, 0.4)),
+                "stamp contours exclude transparent pixels");
+
+            var editor = new EditorWindow(ground, null, "Stamp effects", settings, null, pointer: item);
+            try
+            {
+                editor.SetSelection(editor.Items);
+                editor.SetBorder(Colors.Red);
+                editor.SetBorderWidth(4);
+                var outlined = ReadPixels(editor.RenderFinal());
+                Check(Near(Px(outlined, 192, 66, 65), Colors.Red, 14) && Near(Px(outlined, 192, 48, 65), Colors.White, 0)
+                    && Near(Px(outlined, 192, 80, 65), Colors.Black, 0), "stamp borders follow the visible edge and preserve the original fill");
+                editor.SetBorder(Colors.Transparent);
+                editor.SetColour(Colors.Blue);
+                editor.SetGlow(16);
+                var glowing = ReadPixels(editor.RenderFinal());
+                var halo = Px(glowing, 192, 66, 65);
+                Check(Bl(halo) > R(halo) && Near(Px(glowing, 192, 48, 65), Colors.White, 0)
+                    && Near(Px(glowing, 192, 80, 65), Colors.Black, 0), "stamp glow lights the visible edge, leaving transparent padding clear");
+                editor.SetBorder(Colors.Red);
+                editor.SetFeather(4);
+                string path = Path.Combine(dir, "stamp-effects.nocap");
+                editor.SaveProject(path);
+                var saved = ProjectFile.Load(path).Items.Single();
+                Check(saved.Glow == 16 && saved.Feather == 4 && saved.BorderColour == Colors.Red
+                    && saved.StampGlowColour == Colors.Blue, "stamp effects and colours survive reopening a project");
+            }
+            finally { editor.DiscardAndClose(); }
+
+            var builtIn = StampContour.For(Stamps.Get("check", null));
+            bool centre = builtIn.FillContains(new Point(0.5, 0.5), 0.0001, ToleranceType.Absolute);
+            bool corner = builtIn.FillContains(new Point(0.02, 0.02), 0.0001, ToleranceType.Absolute);
+            Check(centre && !corner, "built-in stamps trace their shape instead of the transparent frame (centre "
+                + centre + ", corner " + corner + ", bounds " + builtIn.Bounds + ")");
+            var ring = Solid(40, 40, Colors.Black, new Int32Rect(10, 10, 20, 20), Colors.Transparent);
+            var ringContour = StampContour.For(ring);
+            Check(ringContour.FillContains(new Point(0.1, 0.1), 0.0001, ToleranceType.Absolute)
+                && !ringContour.FillContains(new Point(0.5, 0.5), 0.0001, ToleranceType.Absolute),
+                "stamp contours retain transparent holes inside opaque pixels");
         }
 
         private static int Px(int[] px, int width, int x, int y) => px[y * width + x];
