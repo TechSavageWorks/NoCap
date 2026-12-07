@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- v0.1.84: keep the image-item Neon core bright while softening its edge.
 - v0.1.83: soften and tint the bright inner edge of image-item Neon glow.
 - v0.1.82: group image-item glow controls and add an optional Neon style.
 - In flight: render borders, glow and feathering on image items using their visible shape. Verify on the captured pointer and transparent stamps.
