@@ -117,7 +117,8 @@ namespace NoCap.Recording
                 long estimatedBytes = complete ? sample.Item1.LongLength
                     : (long)Math.Ceiling(sample.Item1.LongLength * (double)plan.OutputDuration / Math.Max(1, sampledDuration));
                 _gifPreviewStatus.Text = "Encoded preview · " + preview.Width + " × " + preview.Height + " px · "
-                    + (complete ? "File size " : "Estimated file size ") + FormatSize(estimatedBytes);
+                    + (complete ? "File size " : "Estimated file size ")
+                    + (estimatedBytes < 1024 ? estimatedBytes + " B" : FormatSize(estimatedBytes));
                 ShowEncodedGif(_playhead);
             }
             catch (OperationCanceledException) { }
