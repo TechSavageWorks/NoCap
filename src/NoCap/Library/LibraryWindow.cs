@@ -696,6 +696,7 @@ namespace NoCap.Library
                 switch (item.Kind)
                 {
                     case LibraryKind.Image:
+                    case LibraryKind.Gif:
                         EditorWindow.OpenPath(item.Path, _settings, _saveSettings);
                         break;
                     case LibraryKind.Project:

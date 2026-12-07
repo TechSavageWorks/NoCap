@@ -50,11 +50,56 @@ namespace NoCap
                 EditorTemplates(editor, settings);
             }
             finally { editor.DiscardAndClose(); }
+            EditorGifPlayback(settings, dir);
             EditorPathAnchors(settings, dir);
             EditorNeonOverlap(dir);
             EditorPointer(settings, dir);
             EditorStampEffects(settings, dir);
             EditorArgs(dir);
+        }
+
+        private static void EditorGifPlayback(AppSettings settings, string dir)
+        {
+            string path = Path.Combine(dir, "editor-animation.gif");
+            const int width = 16, height = 12;
+            var pixels = Enumerable.Repeat(0xFFFF0000u, width * height).ToArray();
+            using (var stream = File.Create(path))
+            using (var gif = new Recording.GifEncoder(stream, width, height, new Recording.GifEncoderOptions()))
+            {
+                gif.AddFrame(pixels, 300);
+                pixels[width + 1] = 0xFF0000FFu;
+                gif.AddFrame(pixels, 300);
+            }
+
+            var original = File.ReadAllBytes(path);
+            var editor = new EditorWindow(SampleImage(width, height), null, "Still", settings, null);
+            try
+            {
+                editor.OpenFile(path);
+                var play = editor.GifPlaybackButton;
+                Check(play.Visibility == Visibility.Visible && play.IsEnabled, "GIF: animated file shows playback controls");
+                var first = editor.CurrentImage;
+                Click(play);
+                Check(Equals(play.Content, "Pause GIF"), "GIF: play starts the animation");
+                bool advanced = ScPumpUntil(() => (uint)ReadPixels(editor.DisplayedImage)[width + 1] == 0xFF0000FFu, 2500);
+                Click(play);
+                var paused = editor.DisplayedImage;
+                ScPumpFor(340);
+                Check(advanced && ReferenceEquals(paused, editor.DisplayedImage)
+                    && (uint)ReadPixels(paused)[0] == 0xFFFF0000u, "GIF: partial frames keep unchanged pixels and pause freezes playback");
+                Check(ReferenceEquals(first, editor.CurrentImage), "GIF: preview keeps the still editing image");
+                editor.SelectTab(0);
+                Check(play.Visibility == Visibility.Collapsed && ReferenceEquals(editor.CurrentImage, editor.DisplayedImage),
+                    "GIF: switching to a still tab restores its image and hides playback");
+                editor.SelectTab(1);
+                Click(play);
+                editor.AddAnnotation(new Annotation { Kind = Tool.Line, A = new Point(1, 1), B = new Point(8, 8), Stroke = 2 });
+                Check(!play.IsEnabled && ReferenceEquals(editor.CurrentImage, editor.DisplayedImage), "GIF: edits return to the still image");
+                Throws(() => editor.SaveImage(path), "original GIF", "GIF: saving a still over its animation is blocked");
+                editor.SaveImage(Path.Combine(dir, "editor-animation-edited.png"));
+                Check(original.SequenceEqual(File.ReadAllBytes(path)), "GIF: saving still edits preserves the source animation");
+            }
+            finally { editor.DiscardAndClose(); }
         }
 
         private static void EditorNeonOverlap(string dir)
