@@ -51,9 +51,33 @@ namespace NoCap
             }
             finally { editor.DiscardAndClose(); }
             EditorPathAnchors(settings, dir);
+            EditorNeonOverlap(dir);
             EditorPointer(settings, dir);
             EditorStampEffects(settings, dir);
             EditorArgs(dir);
+        }
+
+        private static void EditorNeonOverlap(string dir)
+        {
+            var doc = new EditorDocument { Image = Solid(240, 220, Colors.Black) };
+            Annotation Line(Point start, Point end) => new Annotation
+            {
+                Kind = Tool.Line, A = start, B = end, Colour = Colors.Red, Stroke = 10, Glow = 12,
+            };
+            var first = Line(new Point(30, 105), new Point(210, 105));
+            var second = Line(new Point(125, 25), new Point(125, 195));
+            doc.Items.Add(first);
+            doc.Items.Add(second);
+            var layered = ReadPixels(EditorWindow.RenderDocument(doc));
+            first.CombineNeonCores = second.CombineNeonCores = true;
+            var combined = ReadPixels(EditorWindow.RenderDocument(doc));
+            int oldCross = Px(layered, 240, 124, 104), newCross = Px(combined, 240, 124, 104);
+            Check(G(newCross) > G(oldCross) + 25 && Px(layered, 240, 60, 104) == Px(combined, 240, 60, 104),
+                "combined Neon brightens the crossing while the isolated core stays the same (green "
+                + G(oldCross) + " to " + G(newCross) + ")");
+            string project = Path.Combine(dir, "neon-overlap.nocap");
+            ProjectFile.Save(project, doc.Image, doc.Items, null, "Neon overlap");
+            Check(ProjectFile.Load(project).Items.All(a => a.CombineNeonCores), "project files retain the Neon overlap mode");
         }
 
         private static void EditorPathAnchors(AppSettings settings, string dir)

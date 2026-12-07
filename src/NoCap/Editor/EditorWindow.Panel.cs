@@ -515,7 +515,13 @@ namespace NoCap.Editor
             }
             if (size > 0)
             {
-                if (!stamp) Hint("The line colour is the glow; the middle burns almost white.");
+                if (!stamp || (item?.StampNeonGlow ?? _stampNeonGlow))
+                {
+                    bool combine = item?.CombineNeonCores ?? _combineNeonCores;
+                    var overlap = Section("Neon overlap");
+                    overlap.Children.Add(Choice("Layered", "Layered Neon overlap", !combine, () => SetNeonOverlap(false)));
+                    overlap.Children.Add(Choice("Combine cores", "Combine overlapping Neon cores", combine, () => SetNeonOverlap(true)));
+                }
                 var q = Section("Glow strength");
                 if (strength <= 0) strength = 75;
                 foreach (var (name, pc) in GlowStrengths)
@@ -525,6 +531,15 @@ namespace NoCap.Editor
                 }
             }
             if (stamp) ColourSection(first);
+        }
+
+        public void SetNeonOverlap(bool combine)
+        {
+            _combineNeonCores = combine;
+            SaveToolStyle();
+            ApplyToSelection(a => Annotation.TakesGlow(a.Kind), a => a.CombineNeonCores = combine);
+            RefreshPresetHighlight();
+            RefreshProperties();
         }
 
         public void SetStampNeonGlow(bool neon)

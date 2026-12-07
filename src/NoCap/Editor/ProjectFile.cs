@@ -221,6 +221,7 @@ namespace NoCap.Editor
             Anchors = a.Anchors?.SelectMany(n => P(n.At).Concat(P(n.In)).Concat(P(n.Out))).ToArray(),
             ClosedPath = a.ClosedPath,
             StampNeonGlow = a.Kind == Tool.Stamp && a.StampNeonGlow,
+            CombineNeonCores = Annotation.TakesGlow(a.Kind) && a.CombineNeonCores,
         };
 
         private static Annotation FromDto(ItemDto d)
@@ -242,6 +243,7 @@ namespace NoCap.Editor
             a.Glow = Annotation.TakesGlow(kind) ? Math.Max(0, d.Glow) : 0;
             a.GlowStrength = Math.Max(0, d.GlowStrength);
             a.StampNeonGlow = kind == Tool.Stamp && d.StampNeonGlow;
+            a.CombineNeonCores = Annotation.TakesGlow(kind) && d.CombineNeonCores;
             if (d.Outline != null && d.Outline.Length >= 6)
             {
                 a.Outline = new List<Point>();
@@ -323,6 +325,7 @@ namespace NoCap.Editor
         [DataMember(Name = "glow", Order = 26, EmitDefaultValue = false)] public double Glow { get; set; }          // neon glow px; missing = off
         [DataMember(Name = "glowStrength", Order = 27, EmitDefaultValue = false)] public double GlowStrength { get; set; } // %; missing = the usual
         [DataMember(Name = "dash", Order = 28, EmitDefaultValue = false)] public double DashLength { get; set; }    // px, 0 = the usual
+        [DataMember(Name = "combineNeonCores", Order = 33, EmitDefaultValue = false)] public bool CombineNeonCores { get; set; }
         [DataMember(Name = "anchors", Order = 31, EmitDefaultValue = false)] public double[] Anchors { get; set; }
         [DataMember(Name = "closedPath", Order = 32, EmitDefaultValue = false)] public bool ClosedPath { get; set; }
         [DataMember(Name = "stampNeonGlow", Order = 30, EmitDefaultValue = false)] public bool StampNeonGlow { get; set; }
