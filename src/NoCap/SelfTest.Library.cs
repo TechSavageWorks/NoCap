@@ -513,6 +513,13 @@ namespace NoCap
                     Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
                         && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
                         theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
+                    var menu = editor.BuildRecentMenu(paths[1]);
+                    NcMenu.ShowAt(menu, byPath[paths[1]], new Rect(0, 0, byPath[paths[1]].ActualWidth, byPath[paths[1]].ActualHeight));
+                    Pump();
+                    Check(menu.IsOpen && AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
+                        && !menu.IsOpen && paths.All(File.Exists),
+                        theme + " Delete works while the advertised Recents context menu is open");
+                    if (menu.IsOpen) { menu.IsOpen = false; Pump(); }
                     // The canvas is not a tab stop: a real click must still move focus away from Recents.
                     byPath[paths[1]].Focus(); Pump();
                     RealCtrlClick(ScreenCentre(editor.CanvasFocusTarget), ctrl: false); Pump();

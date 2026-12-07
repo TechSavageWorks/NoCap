@@ -420,7 +420,7 @@ namespace NoCap.Library
         {
             var button = new Button
             {
-                Content = Icons.Make("M3,4 L13,4 M6,4 L6,2 L10,2 L10,4 M4,4 L5,14 L11,14 L12,4 M7,7 L7,11 M9,7 L9,11", 13),
+                Content = Icons.Make(EditorIcons.Delete, 13),
                 Style = (Style)Application.Current.Resources["Nc.Button"],
                 Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0),
                 Margin = new Thickness(0, 0, 3, 3), HorizontalAlignment = HorizontalAlignment.Right,
@@ -524,6 +524,18 @@ namespace NoCap.Library
             if (GuideAction == null) guide.Visibility = Visibility.Collapsed;
             NcMenu.Separator(m);
             NcMenu.Item(m, "delete", "_Delete", t.Delete, "Del", EditorIcons.Delete, any && t.Delete != null);
+            if (any && t.Delete != null)
+            {
+                // The popup owns key events while open; the gesture text does not bind a shortcut.
+                m.PreviewKeyDown += (s, e) =>
+                {
+                    if (e.Key != Key.Delete || Keyboard.Modifiers != ModifierKeys.None) return;
+                    e.Handled = true;
+                    if (e.IsRepeat) return;
+                    m.IsOpen = false;
+                    m.Dispatcher.BeginInvoke(t.Delete, System.Windows.Threading.DispatcherPriority.Input);
+                };
+            }
             return m;
         }
 
