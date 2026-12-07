@@ -63,7 +63,7 @@ namespace NoCap
         {
             var image = SampleImage(30, 20);
             string path = Path.Combine(dir, "dropped-image.png");
-            ImageFiles.Write(image, path);
+            ImageFiles.Write(image, path, settings.JpegQuality);
             var editor = new EditorWindow(image, null, "Before drop", settings, null) { ShowActivated = false, Left = -20000 };
             try
             {

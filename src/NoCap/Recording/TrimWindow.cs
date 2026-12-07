@@ -645,7 +645,8 @@ namespace NoCap.Recording
                 if (IsGif)
                 {
                     var store = _r.Store;
-                    frame = BitmapSource.Create(store.Width, store.Height, 96, 96, PixelFormats.Bgr32, null, store.Read(store.IndexAt(t)), store.Width * 4);
+                    frame = BitmapSource.Create(store.Width, store.Height, 96, 96,
+                        store.PreserveTransparency ? PixelFormats.Bgra32 : PixelFormats.Bgr32, null, store.Read(store.IndexAt(t)), store.Width * 4);
                 }
                 else
                 {

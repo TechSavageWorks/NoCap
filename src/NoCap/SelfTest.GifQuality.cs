@@ -56,6 +56,23 @@ namespace NoCap
                 Check(new FileInfo(small).Length < new FileInfo(full).Length, "the Small settings make a smaller file (" + new FileInfo(small).Length + " vs " + new FileInfo(full).Length + " bytes)");
             }
             finally { store.Delete(); }
+
+            string alphaPath = Path.Combine(dir, "quality-alpha.gif");
+            using (var stream = File.Create(alphaPath))
+            using (var encoder = new GifEncoder(stream, 2, 1, new GifEncoderOptions { PreserveTransparency = true }))
+            {
+                encoder.AddFrame(new[] { 0xFFFF0000u, 0u }, 100);
+                encoder.AddFrame(new[] { 0u, 0xFF00FF00u }, 200);
+                encoder.Finish();
+            }
+            var imported = NoCapApp.ImportGif(alphaPath);
+            using (imported.Store)
+            {
+                Check(imported.Store.Count == 2 && imported.Duration == 3 * S && imported.Store.PreserveTransparency
+                    && imported.Store.ReadPixels(0).SequenceEqual(new[] { 0xFFFF0000u, 0u })
+                    && imported.Store.ReadPixels(1).SequenceEqual(new[] { 0u, 0xFF00FF00u }),
+                    "importing an existing GIF for timeline edits keeps timing and transparency");
+            }
         }
 
         private static void TestRecReviewLoopAndQuality(TrimWindow tw, AppSettings settings, string path)
