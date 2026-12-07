@@ -15,6 +15,7 @@ namespace NoCap.Editor
         private Annotation _pathDraft;
         private int _activeAnchor;
         private Annotation _pointSelection;
+        private bool _convertPathPoint;
 
         private void PenPoint(Point point, int clicks)
         {
@@ -27,6 +28,8 @@ namespace NoCap.Editor
                 FinishPen(close);
                 return;
             }
+            if (anchors.Count > 0 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                point = Constrain(anchors.Last().At, point, Tool.Line);
             anchors.Add(new PathAnchor(point));
             StartDrag(DragMode.PenAnchor);
             Redraw();
@@ -35,6 +38,8 @@ namespace NoCap.Editor
         private void ShapePenPoint(Point pointer)
         {
             var anchor = _pathDraft.Anchors.Last();
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                pointer = Constrain(anchor.At, pointer, Tool.Line);
             var offset = pointer - anchor.At;
             if (offset.Length < 2 * Unit) offset = new Vector();
             anchor.In = anchor.At - offset;
@@ -147,6 +152,7 @@ namespace NoCap.Editor
 
         private void ActivatePathHandle()
         {
+            _convertPathPoint = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
             if (_handle.StartsWith("pt", StringComparison.Ordinal))
             {
                 _activeAnchor = int.Parse(_handle.Substring(2));
@@ -155,13 +161,22 @@ namespace NoCap.Editor
             }
         }
 
-        private bool MovePathHandle(Annotation item, string id, Point point, bool independent)
+        private void FinishPathHandle()
+        {
+            if (!_convertPathPoint || _pointSelection == null || !_handle.StartsWith("pt", StringComparison.Ordinal)) return;
+            var anchor = _pointSelection.Anchors[_activeAnchor];
+            if (anchor.In != anchor.At || anchor.Out != anchor.At)
+                Commit(() => anchor.In = anchor.Out = anchor.At);
+        }
+
+        private bool MovePathHandle(Annotation item, string id, Point point, bool constrain)
         {
             if (item.Anchors == null) return false;
             if (id.StartsWith("pt", StringComparison.Ordinal))
             {
                 var anchor = item.Anchors[int.Parse(id.Substring(2))];
-                if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0)
+                if (constrain) point = Constrain(anchor.At, point, Tool.Line);
+                if (_convertPathPoint)
                 {
                     anchor.In = anchor.At - (point - anchor.At);
                     anchor.Out = point;
@@ -172,9 +187,10 @@ namespace NoCap.Editor
             {
                 bool incoming = id.StartsWith("in", StringComparison.Ordinal);
                 var a = item.Anchors[int.Parse(id.Substring(incoming ? 2 : 3))];
+                if (constrain) point = Constrain(a.At, point, Tool.Line);
                 Vector tangent = point - a.At;
                 if (incoming) a.In = point; else a.Out = point;
-                if (!independent && tangent.Length > 0.01)
+                if (!_convertPathPoint && (Keyboard.Modifiers & ModifierKeys.Alt) == 0 && tangent.Length > 0.01)
                 {
                     tangent.Normalize();
                     if (incoming) a.Out = a.At - tangent * (a.Out - a.At).Length;

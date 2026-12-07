@@ -97,11 +97,18 @@ namespace NoCap.Editor
         {
             CommitText();
             var p = ImagePoint(e);
-            if (_tool == Tool.PathPen) { PenPoint(p, e.ClickCount); e.Handled = true; return; }
+            var modifiers = Keyboard.Modifiers;
+            bool temporaryPointSelect = _tool == Tool.PathPen && (modifiers & ModifierKeys.Control) != 0;
+            if (_tool == Tool.PathPen && (!temporaryPointSelect || _pathDraft != null))
+            {
+                if (temporaryPointSelect) FinishPen(false); else PenPoint(p, e.ClickCount);
+                e.Handled = true;
+                return;
+            }
             _dragStart = p; _moveOrigin = p; _moved = false;
             _selectOnRelease = null;
             _pointSelection = null;
-            bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
+            bool add = !temporaryPointSelect && (modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
             TrackPointerPress(p);
             if (_heldPointer != null && _tool != Tool.Select)
             {
@@ -110,8 +117,8 @@ namespace NoCap.Editor
                 e.Handled = true;
                 return;
             }
-            if (GrabSelected(p, add, e.ClickCount)) { e.Handled = true; return; }
-            switch (_tool)
+            if (!temporaryPointSelect && GrabSelected(p, add, e.ClickCount)) { e.Handled = true; return; }
+            switch (temporaryPointSelect ? Tool.Select : _tool)
             {
                 case Tool.Select:
                     if (_selection.Count == 1 && HitHandle(_selection[0], p, out _handle))
@@ -125,6 +132,12 @@ namespace NoCap.Editor
                     var hit = _doc.Items.LastOrDefault(i => i.Hit(p));
                     if (hit != null)
                     {
+                        if (temporaryPointSelect && SupportsPath(hit))
+                        {
+                            if (hit.Anchors == null) Commit(() => EnsurePath(hit));
+                            SetSelection(new[] { hit });
+                            break;
+                        }
                         if (!add && e.ClickCount == 2 && SupportsPath(hit)) { InsertPathPoint(hit, p); break; }
                         if (e.ClickCount == 2 && hit.HasText) { _selection.Clear(); _selection.Add(hit); BeginEdit(hit, false); break; }
                         if (add)
@@ -317,6 +330,7 @@ namespace NoCap.Editor
             _heldPointer = null;
             var selectOnRelease = _selectOnRelease;
             _selectOnRelease = null;
+            _convertPathPoint = false;
             if (_mode == DragMode.None) return;
             var mode = _mode;
             _mode = DragMode.None;
@@ -327,6 +341,7 @@ namespace NoCap.Editor
                     return;
                 case DragMode.Move:
                 case DragMode.Handle:
+                    if (e != null && !_moved && mode == DragMode.Handle) FinishPathHandle();
                     if (e != null && !_moved && selectOnRelease != null) SetSelection(new[] { selectOnRelease });
                     Redraw();
                     if (_moved) RefreshProperties();
