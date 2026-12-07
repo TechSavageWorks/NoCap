@@ -69,6 +69,7 @@ namespace NoCap
                 gif.AddFrame(pixels, 300);
                 pixels[width + 1] = 0xFF0000FFu;
                 gif.AddFrame(pixels, 300);
+                gif.Finish();
             }
 
             var original = File.ReadAllBytes(path);
