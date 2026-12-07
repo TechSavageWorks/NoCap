@@ -33,6 +33,7 @@ namespace NoCap.Editor
         private Point _dragStart, _moveOrigin;
         private bool _moved;
         private Annotation _heldPointer;
+        private Annotation _selectOnRelease;
         private TextBox _textEditor;
         private TextEdit _textEdit;
 
@@ -95,6 +96,7 @@ namespace NoCap.Editor
             CommitText();
             var p = ImagePoint(e);
             _dragStart = p; _moveOrigin = p; _moved = false;
+            _selectOnRelease = null;
             bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
             TrackPointerPress(p);
             if (_heldPointer != null && _tool != Tool.Select)
@@ -124,6 +126,7 @@ namespace NoCap.Editor
                             if (_selection.Contains(hit)) _selection.Remove(hit); else _selection.Add(hit);
                         }
                         else if (!_selection.Contains(hit)) { _selection.Clear(); _selection.Add(hit); }
+                        else if (_selection.Count > 1) _selectOnRelease = hit;
                         if (_selection.Contains(hit)) StartDrag(DragMode.Move);
                     }
                     else
@@ -171,7 +174,7 @@ namespace NoCap.Editor
         }
 
         /// <summary>With a drawing tool and something selected (the item just drawn, or pasted shapes): a press on its
-        /// handle resizes it and a press on a selected item moves it. Anywhere else drops the selection and draws as usual.</summary>
+        /// handle resizes it and a press on an item selects or moves it. Empty space drops the selection and draws.</summary>
         private bool GrabSelected(Point p, bool add, int clicks = 1)
         {
             if (!DrawingTool(_tool) || _selection.Count == 0) return false;
@@ -182,11 +185,13 @@ namespace NoCap.Editor
                 StartDrag(DragMode.Handle);
                 return true;
             }
-            // a freehand stroke often starts on the last one (handwriting), so the pen only grabs by the handles
-            var hit = add || _tool == Tool.Pen ? null : _selection.LastOrDefault(a => a.Hit(p));
-            if (hit != null)
+            var hit = add ? null : _doc.Items.LastOrDefault(a => a.Hit(p));
+            // The pen can start another stroke over an already selected item.
+            if (hit != null && (_tool != Tool.Pen || !_selection.Contains(hit)))
             {
                 if (clicks == 2 && hit.HasText) { SetSelection(new[] { hit }); BeginEdit(hit, false); return true; }
+                if (!_selection.Contains(hit)) SetSelection(new[] { hit });
+                else if (_selection.Count > 1) _selectOnRelease = hit;
                 StartDrag(DragMode.Move);
                 return true;
             }
@@ -300,6 +305,8 @@ namespace NoCap.Editor
         private void OnUp(object sender, MouseButtonEventArgs e)
         {
             _heldPointer = null;
+            var selectOnRelease = _selectOnRelease;
+            _selectOnRelease = null;
             if (_mode == DragMode.None) return;
             var mode = _mode;
             _mode = DragMode.None;
@@ -308,6 +315,7 @@ namespace NoCap.Editor
             {
                 case DragMode.Move:
                 case DragMode.Handle:
+                    if (e != null && !_moved && selectOnRelease != null) SetSelection(new[] { selectOnRelease });
                     Redraw();
                     if (_moved) RefreshProperties();
                     return;
@@ -372,6 +380,7 @@ namespace NoCap.Editor
         private void CancelDrag()
         {
             _heldPointer = null;
+            _selectOnRelease = null;
             if (_mode == DragMode.None && _draft == null) return;
             _mode = DragMode.None;
             _draft = null; _band = null; _bandBase = null; _areaDraft = null; _areaPath = null;
