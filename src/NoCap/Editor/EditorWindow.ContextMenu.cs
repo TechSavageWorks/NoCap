@@ -465,7 +465,8 @@ namespace NoCap.Editor
             foreach (var b in RecentButtons)
             {
                 if (!(b.Content is Border ring)) continue;
-                bool on = _recentSelected.Contains(RecentPathOf(b) ?? "");
+                var path = RecentPathOf(b);
+                bool on = _recentSelected.Count > 0 ? _recentSelected.Contains(path ?? "") : _doc?.IsAt(path) == true;
                 if (on) { ring.SetResourceReference(Border.BorderBrushProperty, "Nc.AccentText"); ring.SetResourceReference(Border.BackgroundProperty, "Nc.AccentSoft"); }
                 else { ring.BorderBrush = Brushes.Transparent; ring.Background = null; }
                 // a thicker ring and a tick, so a picked thumbnail reads as picked on any picture and with the pointer on it

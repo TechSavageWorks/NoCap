@@ -498,6 +498,13 @@ namespace NoCap
             LibraryService.SetFavourite(new[] { newest, older }, false, Path.GetDirectoryName(newest));
             Pump();
             Check(!editor.IsRecentFavourite(newest) && !EditorWindow.RecentStarShown(StarOf(newest)), "a favourite taken off in the library (or anywhere else) clears the strip's star too");
+            var olderTile = editor.RecentButtons.First(b => EditorWindow.RecentPathOf(b) == older);
+            olderTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, olderTile));
+            Check(MarkShown(older) && !MarkShown(newest) && editor.RecentSelection.Count == 0,
+                "a plain click marks the current capture in Recents without adding it to the batch selection");
+            editor.OpenFile(newest);
+            Check(!MarkShown(older) && MarkShown(newest), "the Recents highlight follows the active editor tab");
+
         }
 
         /// <summary>A left click raised on an element (the press and release, preview first, like the real thing).</summary>
