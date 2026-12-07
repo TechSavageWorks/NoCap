@@ -252,6 +252,20 @@ namespace NoCap.Editor
             PathKey(Key.Enter, ctrl: false);
         }
 
+        internal void TestConvertPathPoint(Annotation item, int index, Point mouseEnd)
+        {
+            SetSelection(new[] { item });
+            _pointSelection = item;
+            _activeAnchor = index;
+            _handle = "pt" + index;
+            _convertPathPoint = true;
+            _dragStart = item.Anchors[index].At;
+            _moved = false;
+            UpdateHandleDrag(mouseEnd, keepAspect: false);
+            if (!_moved) FinishPathHandle();
+            _moved = _convertPathPoint = false;
+        }
+
         private bool PathKey(Key key, bool ctrl)
         {
             if (_pathDraft == null) return false;

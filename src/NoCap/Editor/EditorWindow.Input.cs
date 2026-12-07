@@ -98,10 +98,12 @@ namespace NoCap.Editor
             CommitText();
             var p = ImagePoint(e);
             var modifiers = Keyboard.Modifiers;
-            bool temporaryPointSelect = _tool == Tool.PathPen && (modifiers & ModifierKeys.Control) != 0;
+            bool finishPath = (modifiers & ModifierKeys.Control) != 0;
+            bool temporaryPointSelect = _tool == Tool.PathPen
+                && (finishPath || (_pathDraft == null && (modifiers & ModifierKeys.Alt) != 0));
             if (_tool == Tool.PathPen && (!temporaryPointSelect || _pathDraft != null))
             {
-                if (temporaryPointSelect) FinishPen(false); else PenPoint(p, e.ClickCount);
+                if (finishPath) FinishPen(false); else PenPoint(p, e.ClickCount);
                 e.Handled = true;
                 return;
             }
@@ -264,9 +266,7 @@ namespace NoCap.Editor
                     Redraw();
                     break;
                 case DragMode.Handle:
-                    if (!_moved) { BeginLiveChange(); _moved = true; }
-                    DragHandle(_selection[0], _handle, p, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
-                    Redraw();
+                    UpdateHandleDrag(p, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
                     break;
                 case DragMode.Band:
                     _band = new Rect(_dragStart, p);
@@ -553,6 +553,20 @@ namespace NoCap.Editor
                 }
             id = null;
             return false;
+        }
+
+        private void UpdateHandleDrag(Point point, bool keepAspect)
+        {
+            if (!_moved)
+            {
+                // Ignore mouse jitter during Alt-click so a corner conversion is not treated as a drag.
+                if (_convertPathPoint && _handle.StartsWith("pt", StringComparison.Ordinal)
+                    && (point - _dragStart).Length < 3 * Unit) return;
+                BeginLiveChange();
+                _moved = true;
+            }
+            DragHandle(_selection[0], _handle, point, keepAspect);
+            Redraw();
         }
 
         private void DragHandle(Annotation a, string handle, Point p, bool keepAspect)
