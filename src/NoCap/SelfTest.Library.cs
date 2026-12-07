@@ -22,6 +22,15 @@ namespace NoCap
         static partial void TestLibrary(AppSettings settings)
         {
             string work = WorkDir("library");
+            var before = SampleImage(240, 120);
+            var after = SampleImage(180, 180);
+            var horizontal = CaptureComparison.Compose(before, after, false, out var labels);
+            var stacked = CaptureComparison.Compose(before, after, true, out var stackLabels);
+            Check(horizontal.PixelWidth == 372 && horizontal.PixelHeight == 158
+                && labels[0].Text == "Before" && labels[1].Text == "After" && labels[1].A.X > labels[0].A.X,
+                "Library comparison aligns images side by side with editable labels");
+            Check(stacked.PixelWidth == 180 && stacked.PixelHeight == 358 && stackLabels[1].A.Y > stackLabels[0].A.Y,
+                "Library comparison stacks images at a matched width");
             TestLibrarySettings();
             TestRedactionPatterns();
             TestRedactionRects();
