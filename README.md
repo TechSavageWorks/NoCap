@@ -72,16 +72,35 @@ Choose **More > Guide branding** to add your logo, company name, colours, font, 
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%" align="center"><b>Library: every capture with where it came from</b><br><img src="docs/images/library.png" alt="NoCap library window, dark theme, a grid of captures with details and tags"></td>
-    <td width="50%" align="center"><b>Settings</b><br><img src="docs/images/settings-general.png" alt="NoCap settings, General page, light theme"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Guides: captures become numbered steps</b><br><img src="docs/images/guide-builder.png" alt="NoCap guide builder, dark theme, a four-step domain join guide"></td>
-    <td align="center"><b>Hotkeys you can record</b><br><img src="docs/images/settings-hotkeys.png" alt="NoCap settings, Hotkeys page, dark theme"></td>
-  </tr>
-</table>
+Expand a screenshot to view it here without leaving the README.
+
+<details>
+<summary>Library: every capture with where it came from</summary>
+
+<img src="docs/images/library.png" alt="NoCap library window, dark theme, a grid of captures with details and tags">
+
+</details>
+
+<details>
+<summary>Settings</summary>
+
+<img src="docs/images/settings-general.png" alt="NoCap settings, General page, light theme">
+
+</details>
+
+<details>
+<summary>Guides: captures become numbered steps</summary>
+
+<img src="docs/images/guide-builder.png" alt="NoCap guide builder, dark theme, a four-step domain join guide">
+
+</details>
+
+<details>
+<summary>Hotkeys you can record</summary>
+
+<img src="docs/images/settings-hotkeys.png" alt="NoCap settings, Hotkeys page, dark theme">
+
+</details>
 
 ## Download
 
