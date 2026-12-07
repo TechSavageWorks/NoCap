@@ -34,11 +34,19 @@ env:
   PROJECT: src/NoCap/NoCap.csproj
 
 jobs:
+  route-windows:
+    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@2fef18d93f0c5da21a1e097c52fff62430148153
+    with:
+      jobs: release
+      use-server: 'true'
+    secrets: inherit
+
   release:
+    needs: route-windows
     # SERVER2025, James's own build server (self-hosted runner, label server2025).
     # Only tags and manual runs start this workflow, and both need write access
     # to this repository, so no outside contributor's code ever runs there.
-    runs-on: [self-hosted, server2025]
+    runs-on: ${{ fromJSON(needs.route-windows.outputs.runners).release }}
     timeout-minutes: 30
     # The Entra federated credential matches this environment's OIDC subject.
     environment: release
