@@ -638,7 +638,7 @@ namespace NoCap.Library
             // grid keys only while the grid (or nothing in particular) has focus, so buttons, combo boxes and
             // tag chips keep their own Enter, Space and arrow keys
             var focused = Keyboard.FocusedElement as DependencyObject;
-            if (focused != null && focused != this && !_list.IsKeyboardFocusWithin) return;
+            if (focused != null && focused != this && focused != _list) return;
             if (ctrl && e.Key == Key.A) { foreach (var i in _results) _selected.Add(i); _anchor = _results.FirstOrDefault(); _focus = _focus ?? _anchor; OnSelectionChanged(); e.Handled = true; return; }
             if (ctrl && e.Key == Key.C) { CopySelected(); e.Handled = true; return; }
             if (e.Key == Key.Apps || (shift && !ctrl && (e.Key == Key.System ? e.SystemKey : e.Key) == Key.F10)) { ShowFocusMenu(); e.Handled = true; return; }

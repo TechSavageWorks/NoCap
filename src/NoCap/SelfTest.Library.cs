@@ -7,13 +7,18 @@ using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using NoCap.Capture;
 using NoCap.Editor;
 using NoCap.Library;
 using NoCap.Text;
 using NoCap.Themes;
+using NoCap.Ui;
 
 namespace NoCap
 {
@@ -43,6 +48,7 @@ namespace NoCap
             TestCaptureHooks(settings);
             TestGrabTextWindow(settings);
             TestLibraryWindow(settings, query.Item1, query.Item2, work);
+            TestCaptureTileDeletion(settings, work);
             TestOcr();
         }
 
@@ -467,6 +473,123 @@ namespace NoCap
             Pump();
             Check(Render(sw2).PixelWidth > 400, "settings page 'library' renders");
             sw2.Close();
+        }
+
+        private static void TestCaptureTileDeletion(AppSettings settings, string work)
+        {
+            var s = settings.Clone();
+            s.LibraryReadText = false;
+            s.LibraryTileSize = 120;
+            s.EditorShowRecent = true;
+            s.EditorRecentHeight = 64;
+            CloseScreenSnipping();
+            foreach (var theme in new[] { ThemeManager.Dark, ThemeManager.Light })
+            {
+                ThemeManager.Apply(theme);
+                var folder = Path.Combine(work, "discardable-" + theme);
+                Directory.CreateDirectory(folder);
+                s.CaptureFolder = folder;
+                var paths = Enumerable.Range(0, 5).Select(i => Path.Combine(folder, "delete-fixture-" + i + ".png")).ToArray();
+                foreach (var path in paths) Save(SampleImage(160, 90), path);
+                var editor = new EditorWindow(SampleImage(400, 250), null, "Capture deletion fixture", s, null)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = 30, Top = 30, Width = 560, Height = 505,
+                };
+                try
+                {
+                    editor.Show(); editor.Activate(); Pump();
+                    editor.ReloadRecent();
+                    bool ready = ScPumpUntil(() => editor.RecentButtons.Count == paths.Length, 7000);
+                    Check(ready, theme + " compact editor shows the synthetic Recents");
+                    if (!ready) continue;
+                    var byPath = editor.RecentButtons.ToDictionary(EditorWindow.RecentPathOf, StringComparer.OrdinalIgnoreCase);
+                    byPath[paths[1]].BringIntoView(); byPath[paths[1]].Focus(); Pump();
+                    editor.SelectRecent(paths[0], true, false);
+                    editor.SelectRecent(paths[1], true, false);
+                    string batchTitle = "Move 2 captures to the Recycle Bin?";
+                    Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
+                        && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
+                        theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
+                    var delete = editor.RecentDeleteButtons.First(b => AutomationProperties.GetName(b) == "Delete " + Path.GetFileName(paths[0]));
+                    delete.BringIntoView(); delete.Focus(); Pump();
+                    Check(delete.ActualWidth >= 22 && delete.ActualHeight >= 22 && delete.ToolTip is string,
+                        theme + " compact Recents trash button fits and has a tooltip");
+                    Check(!AnswerCaptureDelete(editor, () => DoKey(0x2E), null, false) && paths.All(File.Exists),
+                        theme + " Delete with the Recents trash button focused does not act on the selection");
+                    Check(AnswerCaptureDelete(editor, () => DoKey(0x20), "Move " + Path.GetFileName(paths[0]) + " to the Recycle Bin?", true)
+                        && !File.Exists(paths[0]) && paths.Skip(1).All(File.Exists)
+                        && editor.RecentSelection.SequenceEqual(new[] { paths[1] }),
+                        theme + " keyboard activation of Recents trash deletes one capture and keeps the other selected");
+                }
+                finally { editor.Close(); Pump(); }
+
+                var index = new LibraryIndex(new LibraryStore(Path.Combine(work, "discardable-index-" + theme)));
+                index.Rescan(folder);
+                var thumbs = new ThumbnailCache(Path.Combine(work, "discardable-thumbs-" + theme));
+                var library = new LibraryWindow(s, null, index, thumbs, () => folder, false)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = 30, Top = 30, Width = 880, Height = 570,
+                };
+                try
+                {
+                    library.Show(); library.Activate(); Wait(library.Ready); Pump();
+                    var first = index.Find(paths[1]);
+                    var second = index.Find(paths[2]);
+                    var third = index.Find(paths[3]);
+                    Check(first != null && second != null && third != null, theme + " compact Library lists fixture files");
+                    if (first == null || second == null || third == null) continue;
+                    library.Select(first, false, false); library.Select(second, true, false); library.Select(third, true, false);
+                    var search = CaptureDeleteVisuals(library).OfType<TextBox>().First(b => b.MinWidth == 220);
+                    search.Focus(); Pump();
+                    Check(!AnswerCaptureDelete(library, () => DoKey(0x2E), null, false) && File.Exists(paths[1]) && File.Exists(paths[2]),
+                        theme + " Delete in Library search never deletes captures");
+                    var tile = library.TileFor(first);
+                    Check(tile != null && tile.DeleteButton.ActualWidth >= 22 && AutomationProperties.GetName(tile.DeleteButton) == "Delete " + first.Name,
+                        theme + " compact Library trash button fits and has a per-item accessible name");
+                    if (tile == null) continue;
+                    Check(AnswerCaptureDelete(library, () => RealCtrlClick(ScreenCentre(tile.DeleteButton), ctrl: false),
+                        "Move " + first.Name + " to the Recycle Bin?", true)
+                        && !File.Exists(paths[1]) && File.Exists(paths[2]) && library.Selection.Count == 2 && library.Selection.Contains(second) && library.Selection.Contains(third),
+                        theme + " pointer click on Library trash does not expand deletion or change unaffected selection");
+                    library.FocusGrid(); Pump();
+                    Check(AnswerCaptureDelete(library, () => DoKey(0x2E), "Move 2 captures to the Recycle Bin?", true)
+                        && !File.Exists(paths[2]) && !File.Exists(paths[3]) && File.Exists(paths[4]) && library.Selection.Count == 0,
+                        theme + " focused Library Delete recycles the remaining selection only");
+                }
+                finally { library.Close(); Pump(); }
+            }
+            ThemeManager.Apply(ThemeManager.Dark);
+        }
+
+        private static IEnumerable<DependencyObject> CaptureDeleteVisuals(DependencyObject parent)
+        {
+            yield return parent;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                foreach (var x in CaptureDeleteVisuals(VisualTreeHelper.GetChild(parent, i))) yield return x;
+        }
+
+        private static bool AnswerCaptureDelete(Window owner, Action trigger, string title, bool approve)
+        {
+            int confirmations = 0;
+            bool matched = false;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+            timer.Tick += (s, e) =>
+            {
+                foreach (var dialog in Application.Current.Windows.OfType<NcDialog>().Where(d => d.Owner == owner && d.IsVisible).ToList())
+                {
+                    confirmations++;
+                    if (dialog.Title != title || confirmations != 1) { dialog.Close(); continue; }
+                    var answer = CaptureDeleteVisuals(dialog).OfType<Button>()
+                        .FirstOrDefault(b => Equals(b.Content, approve ? "Move to Recycle Bin" : "Cancel"));
+                    if (answer == null) { dialog.Close(); continue; }
+                    matched = true;
+                    answer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+            };
+            timer.Start();
+            try { trigger(); ScPumpUntil(() => confirmations > 0, title == null ? 300 : 3000); Pump(); }
+            finally { timer.Stop(); }
+            return title == null ? confirmations > 0 : confirmations == 1 && matched;
         }
 
         // ---------------- text recognition ----------------
