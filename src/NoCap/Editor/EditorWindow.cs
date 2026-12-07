@@ -865,6 +865,7 @@ namespace NoCap.Editor
             var p = _doc.SavedPath ?? _doc.ProjectPath;
             _pathButton.Content = p ?? "Not saved yet";
             _pathButton.IsEnabled = p != null;
+            ShowRecentSelection();
         }
 
         /// <summary>A capture taken while an editor is open joins it as a tab when the setting allows. True when it did.</summary>
