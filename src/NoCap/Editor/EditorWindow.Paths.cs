@@ -21,8 +21,8 @@ namespace NoCap.Editor
         {
             if (_pathDraft == null)
             {
-                _pathDraft = new Annotation { Kind = Tool.Pen, A = point, B = point, Colour = _colour, Stroke = _stroke, Anchors = new List<PathAnchor>() };
                 SetSelection(Array.Empty<Annotation>());
+                _pathDraft = new Annotation { Kind = Tool.Pen, A = point, B = point, Colour = _colour, Stroke = _stroke, Anchors = new List<PathAnchor>() };
             }
             var anchors = _pathDraft.Anchors;
             bool close = anchors.Count >= 3 && (anchors[0].At - point).Length <= 8 * Unit;
@@ -219,7 +219,7 @@ namespace NoCap.Editor
 
         private void DrawPenDraft(double unit)
         {
-            if (_pathDraft == null) return;
+            if (_pathDraft == null || _pathDraft.Anchors.Count == 0) return;
             _overlay.Children.Add(new Path
             {
                 Data = PathAnchor.GeometryOf(_pathDraft.Anchors, false), Stroke = new SolidColorBrush(_pathDraft.Colour),
@@ -240,6 +240,16 @@ namespace NoCap.Editor
                 Canvas.SetTop(marker, node.At.Y - marker.Height / 2);
                 _overlay.Children.Add(marker);
             }
+        }
+
+        internal void TestDrawPenCurve(Point start, Point handle, Point end)
+        {
+            PenPoint(start, clicks: 1);
+            ShapePenPoint(handle);
+            OnUp(null, null);
+            PenPoint(end, clicks: 1);
+            OnUp(null, null);
+            PathKey(Key.Enter, ctrl: false);
         }
 
         private bool PathKey(Key key, bool ctrl)
