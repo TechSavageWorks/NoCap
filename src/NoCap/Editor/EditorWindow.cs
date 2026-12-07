@@ -52,6 +52,7 @@ namespace NoCap.Editor
         private double _dashLength, _dashGap; // px, 0 = the usual
         private double _feather;             // soft edge in px (0 = sharp)
         private double _glow;                // neon glow size in px (0 = off)
+        private bool _stampNeonGlow;
         private double _glowStrength;        // neon intensity in % (0 = the usual)
         private ShapeKind _calloutShape = ShapeKind.Rounded;
         private ShapeKind _focusShape = ShapeKind.Ellipse;

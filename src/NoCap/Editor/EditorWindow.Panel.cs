@@ -498,7 +498,14 @@ namespace NoCap.Editor
             var item = first != null && Annotation.TakesGlow(first.Kind) ? first : null;
             double size = item?.Glow ?? _glow, strength = item?.GlowStrength ?? _glowStrength;
             bool stamp = ShowsGlowColour(first);
-            var p = Section(stamp ? "Glow" : "Neon glow");
+            if (stamp)
+            {
+                bool neon = item?.StampNeonGlow ?? _stampNeonGlow;
+                var styles = Section("Glow style");
+                styles.Children.Add(Choice("Soft", "Soft glow style", !neon, () => SetStampNeonGlow(false)));
+                styles.Children.Add(Choice("Neon", "Neon glow style", neon, () => SetStampNeonGlow(true)));
+            }
+            var p = Section(stamp ? "Glow size" : "Neon glow");
             foreach (var (name, px) in GlowSizes)
             {
                 var v = px;
@@ -516,6 +523,14 @@ namespace NoCap.Editor
                 }
             }
             if (stamp) ColourSection(first);
+        }
+
+        public void SetStampNeonGlow(bool neon)
+        {
+            _stampNeonGlow = neon;
+            SaveToolStyle();
+            ApplyToSelection(a => a.Kind == Tool.Stamp, a => a.StampNeonGlow = neon);
+            RefreshProperties();
         }
 
         public void SetGlow(double px)

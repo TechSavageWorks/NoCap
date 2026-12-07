@@ -144,13 +144,17 @@ namespace NoCap
                 var halo = Px(glowing, 192, 66, 65);
                 Check(Bl(halo) > R(halo) && Near(Px(glowing, 192, 48, 65), Colors.White, 0)
                     && Near(Px(glowing, 192, 80, 65), Colors.Black, 0), "stamp glow lights the visible edge, leaving transparent padding clear");
+                editor.SetStampNeonGlow(true);
+                var neon = ReadPixels(editor.RenderFinal());
+                Check(!neon.SequenceEqual(glowing) && Near(Px(neon, 192, 67, 65), Color.FromRgb(204, 204, 255), 15)
+                    && Near(Px(neon, 192, 80, 65), Colors.Black, 0), "the neon stamp style adds a bright contour and keeps the original fill");
                 editor.SetBorder(Colors.Red);
                 editor.SetFeather(4);
                 string path = Path.Combine(dir, "stamp-effects.nocap");
                 editor.SaveProject(path);
                 var saved = ProjectFile.Load(path).Items.Single();
                 Check(saved.Glow == 16 && saved.Feather == 4 && saved.BorderColour == Colors.Red
-                    && saved.StampGlowColour == Colors.Blue, "stamp effects and colours survive reopening a project");
+                    && saved.StampGlowColour == Colors.Blue && saved.StampNeonGlow, "stamp effects and colours survive reopening a project");
             }
             finally { editor.DiscardAndClose(); }
 
