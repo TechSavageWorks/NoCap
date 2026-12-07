@@ -111,7 +111,7 @@ namespace NoCap.Editor
     /// <summary>The preset lists for each tool: shipped defaults until the user changes a tool's list, then their own list (in their order).</summary>
     internal static class ToolPresets
     {
-        public static bool Has(Tool t) => t != Tool.Select && t != Tool.Crop && t != Tool.CutOut && t != Tool.Eyedropper && t != Tool.Stamp && t != Tool.Area;
+        public static bool Has(Tool t) => t != Tool.Select && t != Tool.Crop && t != Tool.CutOut && t != Tool.Eyedropper && t != Tool.Stamp && t != Tool.Area && t != Tool.PathPen;
 
         public static bool UsesColour(Tool k) => k != Tool.Blur && k != Tool.Pixelate && k != Tool.Spotlight && k != Tool.Crop && k != Tool.CutOut && k != Tool.Eyedropper && k != Tool.Area;
         public static bool UsesStroke(Tool k) => k == Tool.Arrow || k == Tool.Line || k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Pen || k == Tool.Callout

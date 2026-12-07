@@ -55,7 +55,7 @@ namespace NoCap.Editor
             CancelDrag();
             ClearPen();
             _tool = t;
-            LoadToolStyle(t);
+            LoadToolStyle(t == Tool.PathPen ? Tool.Pen : t);
             foreach (var kv in _toolButtons) kv.Value.IsChecked = kv.Key == t;
             if (t != Tool.Select) _selection.Clear();
             if (t != Tool.Area) { _area = null; _areaDraft = null; _areaPath = null; }
