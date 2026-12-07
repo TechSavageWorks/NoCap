@@ -323,6 +323,9 @@ namespace NoCap
             var t = cache.GetOrCreate(wide);
             Check(t != null && t.PixelWidth == 320 && t.PixelHeight == 160 && reportedW == 1000 && reportedH == 500, "landscape 1000x500 -> 320x160 thumbnail; source size reported");
             Check(File.Exists(cache.PathFor(wide)), "thumbnail cached on disk");
+            Check(cache.FromMemory(wide) != null, "the decoded thumbnail is cached in memory");
+            cache.ClearMemory();
+            Check(cache.FromMemory(wide) == null && File.Exists(cache.PathFor(wide)), "clearing thumbnail memory leaves the disk cache available");
             var fresh = new ThumbnailCache(cache.Directory).GetOrCreate(wide);
             Check(fresh.PixelWidth == 320 && fresh.PixelHeight == 160, "cached thumbnail loads back at the same size");
             var tall = cache.GetOrCreate(Item("tall.png", SampleImage(300, 900)));

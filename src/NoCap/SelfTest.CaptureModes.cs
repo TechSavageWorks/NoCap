@@ -293,6 +293,8 @@ namespace NoCap
 
             var docs = CapturePreset.New("Docs 1280", CaptureAction.FixedRegion);
             docs.DelaySeconds = 2; docs.IncludeCursor = true; docs.ImageFormat = "jpg"; docs.AutoSave = false; docs.OpenEditor = false; docs.Hotkey = "Ctrl+Alt+Shift+F10";
+            docs.SaveFolder = WorkDir("preset-workflow");
+            docs.FileNamePattern = "Ticket {source} {date} {time}";
             s.CapturePresets.Add(docs);
             s.FixedRegionWidth = 800; s.FixedRegionHeight = 600; s.ScrollHorizontal = true; s.MultiRegionTransparent = false;
             s.Save();
@@ -301,6 +303,7 @@ namespace NoCap
             File.Delete(AppPaths.SettingsFile);
             var d = back.CapturePresets.FirstOrDefault(p => p.Id == docs.Id);
             Check(d != null && d.Name == "Docs 1280" && d.ActionValue == CaptureAction.FixedRegion && d.DelaySeconds == 2 && d.IncludeCursor && d.ImageFormat == "jpg"
+                  && d.SaveFolder == docs.SaveFolder && d.FileNamePattern == docs.FileNamePattern
                   && !d.AutoSave && !d.OpenEditor && d.CopyToClipboard && d.Hotkey == "Ctrl+Alt+Shift+F10", "preset save and load round trip");
             Check(back.CapturePresets.Count == 3 && back.FixedRegionWidth == 800 && back.FixedRegionHeight == 600 && back.ScrollHorizontal && !back.MultiRegionTransparent, "capture mode settings round trip");
             Check(json.Contains("\"CapturePresets\""), "presets are stored in settings.json");
@@ -310,6 +313,15 @@ namespace NoCap
             var eff = docs.ApplyTo(s);
             Check(eff.ImageFormat == "jpg" && eff.IncludeCursor && !eff.AutoSave && !eff.OpenEditor && eff.CopyToClipboard, "a preset overrides format, pointer, save, editor and copy");
             Check(s.ImageFormat == "png" && !s.IncludeCursor && s.AutoSave, "the user's settings are left alone");
+            var now = new DateTime(2026, 12, 6, 13, 14, 15);
+            var path = ImageFiles.NextCapturePath(eff, now, new CaptureInfo { AppName = "PowerShell" });
+            Check(path == Path.Combine(docs.SaveFolder, "2026-12", "Ticket PowerShell 2026-12-06 13.14.15.jpg")
+                && s.CaptureFolder != docs.SaveFolder, "a preset routes its capture to its own folder and filename");
+            var ticket = CapturePreset.TicketEvidence();
+            var evidence = ticket.ApplyTo(s);
+            Check(ticket.ActionValue == CaptureAction.Region && evidence.AutoSave && evidence.CopyToClipboard && !evidence.OpenEditor
+                && evidence.FileNamePattern.StartsWith("Evidence ") && string.IsNullOrEmpty(ticket.Hotkey),
+                "Ticket evidence saves and copies a region without claiming a hotkey");
             Check(new CapturePreset { Action = "RecordVideo" }.ActionValue == CaptureAction.Region && new CapturePreset { Action = "nonsense" }.ActionValue == CaptureAction.Region, "unknown preset actions fall back to a region");
 
             HotkeyGesture.TryParse("Ctrl+Alt+Shift+F10", out var f10);

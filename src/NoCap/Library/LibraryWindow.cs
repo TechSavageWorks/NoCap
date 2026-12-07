@@ -378,6 +378,7 @@ namespace NoCap.Library
             _open = false;
             _textCts?.Cancel();
             _refreshTimer.Stop();
+            _thumbs.ClearMemory();
             _index.Changed -= OnIndexChanged;
             ThemeManager.Changed -= OnThemeChanged;
             if (Instance == this) Instance = null;

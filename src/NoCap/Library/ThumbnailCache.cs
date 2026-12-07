@@ -22,6 +22,7 @@ namespace NoCap.Library
     {
         public const int MaxSize = 320;
         private const int MemoryLimit = 600;
+        private const long PixelBudget = 24L * 1024 * 1024;
 
         private readonly string _dir;
         private readonly object _gate = new object();
@@ -30,6 +31,8 @@ namespace NoCap.Library
         private readonly LinkedList<string> _lru = new LinkedList<string>();
         private Thread _worker;
         private bool _disposed;
+        private long _memoryBytes;
+        private int _memoryGeneration;
 
         private sealed class PendingThumb
         {
@@ -70,14 +73,39 @@ namespace NoCap.Library
             }
         }
 
-        private void Remember(string key, BitmapSource b)
+        private static long PixelBytes(BitmapSource bitmap) => (long)bitmap.PixelWidth * bitmap.PixelHeight * 4;
+
+        private void Remember(string key, BitmapSource bitmap, int generation)
         {
             lock (_gate)
             {
-                if (_memory.ContainsKey(key)) { _lru.Remove(key); }
-                _memory[key] = b;
+                if (_disposed || generation != _memoryGeneration) return;
+                if (_memory.TryGetValue(key, out var existing))
+                {
+                    _lru.Remove(key);
+                    _memoryBytes -= PixelBytes(existing);
+                }
+                _memory[key] = bitmap;
+                _memoryBytes += PixelBytes(bitmap);
                 _lru.AddFirst(key);
-                while (_lru.Count > MemoryLimit) { _memory.Remove(_lru.Last.Value); _lru.RemoveLast(); }
+                while (_memoryBytes > PixelBudget || _lru.Count > MemoryLimit)
+                {
+                    string oldest = _lru.Last.Value;
+                    _memoryBytes -= PixelBytes(_memory[oldest]);
+                    _memory.Remove(oldest);
+                    _lru.RemoveLast();
+                }
+            }
+        }
+
+        public void ClearMemory()
+        {
+            lock (_gate)
+            {
+                _memoryGeneration++;
+                _memory.Clear();
+                _lru.Clear();
+                _memoryBytes = 0;
             }
         }
 
@@ -124,6 +152,8 @@ namespace NoCap.Library
         /// <summary>The cached thumbnail, made now if needed. Null when the file can't be previewed (a placeholder is shown instead).</summary>
         public BitmapSource GetOrCreate(LibraryItem item)
         {
+            int generation;
+            lock (_gate) generation = _memoryGeneration;
             string key = KeyFor(item);
             string path = PathFor(item);
             if (File.Exists(path))
@@ -131,7 +161,7 @@ namespace NoCap.Library
                 try
                 {
                     var cached = LoadPng(path);
-                    Remember(key, cached);
+                    Remember(key, cached, generation);
                     return cached;
                 }
                 catch (Exception ex) { Log.Warn("Cached thumbnail unreadable, making it again: " + ex.Message); }
@@ -150,7 +180,7 @@ namespace NoCap.Library
                 File.Move(temp, path);
             }
             catch (Exception ex) { Log.Warn("Thumbnail not cached: " + ex.Message); }
-            Remember(key, made);
+            Remember(key, made, generation);
             return made;
         }
 
@@ -297,6 +327,7 @@ namespace NoCap.Library
         public void Dispose()
         {
             lock (_gate) { _disposed = true; _queue.Clear(); Monitor.PulseAll(_gate); }
+            ClearMemory();
         }
     }
 }

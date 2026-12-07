@@ -19,6 +19,8 @@ namespace NoCap.Capture
         [DataMember(Order = 8)] public bool CopyToClipboard { get; set; }
         [DataMember(Order = 9)] public string ImageFormat { get; set; }     // png, jpg, bmp; empty = as in Settings
         [DataMember(Order = 10)] public string Hotkey { get; set; }         // e.g. "Ctrl+Alt+1"; empty = none
+        [DataMember(Order = 11, EmitDefaultValue = false)] public string FileNamePattern { get; set; }
+        [DataMember(Order = 12, EmitDefaultValue = false)] public string SaveFolder { get; set; }
         public ExtensionDataObject ExtensionData { get; set; }
 
         public static CapturePreset New(string name, CaptureAction action) => new CapturePreset
@@ -26,6 +28,15 @@ namespace NoCap.Capture
             Id = Guid.NewGuid().ToString("N"), Name = name, Action = action.ToString(),
             OpenEditor = true, AutoSave = true, CopyToClipboard = true, Hotkey = "",
         };
+
+        public static CapturePreset TicketEvidence()
+        {
+            var preset = New("Ticket evidence", CaptureAction.Region);
+            preset.ImageFormat = "png";
+            preset.FileNamePattern = "Evidence {source} {date} {time}";
+            preset.OpenEditor = false;
+            return preset;
+        }
 
         public CaptureAction ActionValue =>
             Enum.TryParse(Action, true, out CaptureAction a) && CapturePresets.Actions.Contains(a) ? a : CaptureAction.Region;
@@ -41,6 +52,8 @@ namespace NoCap.Capture
             s.AutoSave = AutoSave;
             s.CopyToClipboard = CopyToClipboard;
             if (!string.IsNullOrWhiteSpace(ImageFormat)) s.ImageFormat = ImageFiles.Extension(ImageFormat);
+            if (!string.IsNullOrWhiteSpace(FileNamePattern)) s.FileNamePattern = FileNamePattern.Trim();
+            if (!string.IsNullOrWhiteSpace(SaveFolder)) s.CaptureFolder = SaveFolder.Trim();
             return s;
         }
     }
@@ -60,6 +73,10 @@ namespace NoCap.Capture
             new CapturePreset { Id = "sample-clipboard", Name = "Region to the clipboard only", Action = CaptureAction.Region.ToString(), CopyToClipboard = true, Hotkey = "" },
             new CapturePreset { Id = "sample-menu", Name = "Menu or tooltip (3 second delay)", Action = CaptureAction.DelayedRegion.ToString(), DelaySeconds = 3, AutoSave = true, CopyToClipboard = true, OpenEditor = true, Hotkey = "" },
         };
+
+        public static string[] SaveFolders(AppSettings settings) => (settings.CapturePresets ?? new List<CapturePreset>())
+            .Where(p => p.AutoSave && !string.IsNullOrWhiteSpace(p.SaveFolder))
+            .Select(p => p.SaveFolder.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
         public static CapturePreset Find(AppSettings s, string id) => s.CapturePresets?.FirstOrDefault(p => p.Id == id);
 

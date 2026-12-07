@@ -1003,12 +1003,13 @@ namespace NoCap.Editor
             _recentLoaded = DateTime.Now;
             int gen = ++_recentGeneration;
             string folder = _settings.EffectiveCaptureFolder;
+            var presetFolders = CapturePresets.SaveFolders(_settings);
             int decode = ThumbDecodeHeight;
             _recentDecoded = decode;
             Task.Run(() =>
             {
                 List<(string, BitmapSource)> found;
-                try { found = FindRecent(folder, decode); }
+                try { found = FindRecent(folder, decode, presetFolders); }
                 catch (Exception ex) { Log.Warn("Recent captures failed: " + ex.Message); return; }
                 HashSet<string> favs = null;
                 try { favs = NoCap.Library.LibraryService.Favourites(found.Select(f => f.Item1)); } // loads the index here, off the UI thread
@@ -1022,7 +1023,7 @@ namespace NoCap.Editor
             });
         }
 
-        internal static List<(string Path, BitmapSource Thumb)> FindRecent(string folder, int decodeHeight = 56)
+        internal static List<(string Path, BitmapSource Thumb)> FindRecent(string folder, int decodeHeight = 56, IReadOnlyList<string> presetFolders = null)
         {
             var result = new List<(string, BitmapSource)>();
             var files = new List<FileInfo>();
@@ -1043,11 +1044,12 @@ namespace NoCap.Editor
                 }
             }
             catch (Exception ex) { Log.Warn("Recent captures not listed: " + ex.Message); }
-            var editedExternal = NoCap.Library.LibraryService.Index.Items
+            var additional = NoCap.Library.LibraryService.Index.Items
                 .Where(i => RecentExtensions.Contains(Path.GetExtension(i.Path).ToLowerInvariant()) &&
-                    File.Exists(CaptureEditHistory.PathFor(i.Path)) && File.Exists(i.Path))
+                    (File.Exists(CaptureEditHistory.PathFor(i.Path)) ||
+                        presetFolders?.Any(root => NoCap.Library.LibraryIndex.Under(i.Path, root)) == true) && File.Exists(i.Path))
                 .Select(i => new FileInfo(i.Path));
-            foreach (var f in files.Concat(editedExternal).GroupBy(i => i.FullName, StringComparer.OrdinalIgnoreCase)
+            foreach (var f in files.Concat(additional).GroupBy(i => i.FullName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First()).OrderByDescending(f => f.LastWriteTimeUtc).Take(RecentLimit))
             {
                 try
