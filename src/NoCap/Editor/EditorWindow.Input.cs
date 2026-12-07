@@ -55,6 +55,7 @@ namespace NoCap.Editor
             CancelDrag();
             ClearPen();
             _tool = t;
+            _pointSelection = null;
             LoadToolStyle(t == Tool.PathPen ? Tool.Pen : t);
             foreach (var kv in _toolButtons) kv.Value.IsChecked = kv.Key == t;
             if (t != Tool.Select) _selection.Clear();
@@ -99,6 +100,7 @@ namespace NoCap.Editor
             if (_tool == Tool.PathPen) { PenPoint(p, e.ClickCount); e.Handled = true; return; }
             _dragStart = p; _moveOrigin = p; _moved = false;
             _selectOnRelease = null;
+            _pointSelection = null;
             bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
             TrackPointerPress(p);
             if (_heldPointer != null && _tool != Tool.Select)
@@ -123,6 +125,7 @@ namespace NoCap.Editor
                     var hit = _doc.Items.LastOrDefault(i => i.Hit(p));
                     if (hit != null)
                     {
+                        if (!add && e.ClickCount == 2 && SupportsPath(hit)) { InsertPathPoint(hit, p); break; }
                         if (e.ClickCount == 2 && hit.HasText) { _selection.Clear(); _selection.Add(hit); BeginEdit(hit, false); break; }
                         if (add)
                         {
@@ -608,6 +611,8 @@ namespace NoCap.Editor
                     Shape s = h.Id == "tail" || h.Id == "source" || h.Id.StartsWith("in", StringComparison.Ordinal) || h.Id.StartsWith("out", StringComparison.Ordinal) ? (Shape)new Ellipse() : new Rectangle();
                     s.Width = size; s.Height = size; s.StrokeThickness = 1.5 * u;
                     s.Fill = Brushes.White;
+                    if (ReferenceEquals(_pointSelection, _selection[0]) && h.Id == "pt" + _activeAnchor)
+                        s.SetResourceReference(Shape.FillProperty, "Nc.Accent");
                     s.SetResourceReference(Shape.StrokeProperty, "Nc.Accent");
                     Canvas.SetLeft(s, h.P.X - size / 2); Canvas.SetTop(s, h.P.Y - size / 2);
                     _overlay.Children.Add(s);
@@ -747,7 +752,10 @@ namespace NoCap.Editor
             else if (ctrl && (key == Key.D1 || key == Key.NumPad1)) SetZoom(1);
             else if (ctrl && (key == Key.OemPlus || key == Key.Add)) SetZoom(_zoom * 1.25);
             else if (ctrl && (key == Key.OemMinus || key == Key.Subtract)) SetZoom(_zoom / 1.25);
-            else if ((key == Key.Delete || key == Key.Back) && _selection.Count > 0) DeleteSelection();
+            else if ((key == Key.Delete || key == Key.Back) && _selection.Count > 0)
+            {
+                if (!DeleteSelectedPathPoint()) DeleteSelection();
+            }
             else if (_selection.Count > 0 && (key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down) && !(focused is ButtonBase))
             {
                 double step = shift ? 10 : 1;
@@ -768,6 +776,7 @@ namespace NoCap.Editor
 
         public void SetSelection(IEnumerable<Annotation> items)
         {
+            _pointSelection = null;
             var list = items.Where(i => _doc.Items.Contains(i)).Distinct().ToList();
             _selection.Clear();
             _selection.AddRange(list);

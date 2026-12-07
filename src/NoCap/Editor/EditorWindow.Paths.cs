@@ -14,6 +14,7 @@ namespace NoCap.Editor
     {
         private Annotation _pathDraft;
         private int _activeAnchor;
+        private Annotation _pointSelection;
 
         private void PenPoint(Point point, int clicks)
         {
@@ -80,28 +81,47 @@ namespace NoCap.Editor
                 SetSelection(new[] { item });
             }, null, EditorIcons.PathPen);
             bool onPath = item.Hit(at);
-            NcMenu.Item(menu, "addpoint", "_Add point here", () =>
-            {
-                Commit(() =>
-                {
-                    EnsurePath(item);
-                    _activeAnchor = PathAnchor.Insert(item.Anchors, item.ClosedPath, at);
-                });
-                SelectTool(Tool.Select);
-                SetSelection(new[] { item });
-            }, null, EditorIcons.PathPen, onPath);
+            NcMenu.Item(menu, "addpoint", "_Add point here", () => InsertPathPoint(item, at), null, EditorIcons.PathPen, onPath);
             var anchors = item.Anchors;
             if (anchors == null) return;
             int index = anchors.FindIndex(a => (a.At - at).Length <= 8 * Unit);
             if (index < 0) return;
-            NcMenu.Item(menu, "removepoint", "_Remove point", () =>
-            {
-                Commit(() => anchors.RemoveAt(index));
-                _activeAnchor = Math.Max(0, Math.Min(index, anchors.Count - 1));
-                DrawSelection();
-            }, null, EditorIcons.Delete, anchors.Count > (item.ClosedPath ? 3 : 2));
+            NcMenu.Item(menu, "removepoint", "_Remove point", () => RemovePathPoint(item, index), null, EditorIcons.Delete,
+                anchors.Count > (item.ClosedPath ? 3 : 2));
             NcMenu.Item(menu, "smoothpoint", "_Smooth point", () => Commit(() => SmoothPoint(item, index)), null, EditorIcons.PathPen);
             NcMenu.Item(menu, "cornerpoint", "Make _corner", () => Commit(() => anchors[index].In = anchors[index].Out = anchors[index].At), null, EditorIcons.PathPen);
+        }
+
+        private void InsertPathPoint(Annotation item, Point at)
+        {
+            Commit(() =>
+            {
+                EnsurePath(item);
+                _activeAnchor = PathAnchor.Insert(item.Anchors, item.ClosedPath, at);
+            });
+            SelectTool(Tool.Select);
+            SetSelection(new[] { item });
+            _pointSelection = item;
+            DrawSelection();
+        }
+
+        private void RemovePathPoint(Annotation item, int index)
+        {
+            if (item.Anchors.Count <= (item.ClosedPath ? 3 : 2))
+            {
+                Flash("A path needs at least two points, or three when closed.");
+                return;
+            }
+            Commit(() => item.Anchors.RemoveAt(index));
+            _activeAnchor = Math.Min(index, item.Anchors.Count - 1);
+            DrawSelection();
+        }
+
+        private bool DeleteSelectedPathPoint()
+        {
+            if (_selection.Count != 1 || !ReferenceEquals(_pointSelection, _selection[0])) return false;
+            RemovePathPoint(_pointSelection, _activeAnchor);
+            return true;
         }
 
         private static void SmoothPoint(Annotation item, int index)
@@ -130,6 +150,7 @@ namespace NoCap.Editor
             if (_handle.StartsWith("pt", StringComparison.Ordinal))
             {
                 _activeAnchor = int.Parse(_handle.Substring(2));
+                _pointSelection = _selection[0];
                 DrawSelection();
             }
         }
@@ -137,7 +158,16 @@ namespace NoCap.Editor
         private bool MovePathHandle(Annotation item, string id, Point point, bool independent)
         {
             if (item.Anchors == null) return false;
-            if (id.StartsWith("pt", StringComparison.Ordinal)) item.Anchors[int.Parse(id.Substring(2))].Move(point);
+            if (id.StartsWith("pt", StringComparison.Ordinal))
+            {
+                var anchor = item.Anchors[int.Parse(id.Substring(2))];
+                if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0)
+                {
+                    anchor.In = anchor.At - (point - anchor.At);
+                    anchor.Out = point;
+                }
+                else anchor.Move(point);
+            }
             else
             {
                 bool incoming = id.StartsWith("in", StringComparison.Ordinal);
