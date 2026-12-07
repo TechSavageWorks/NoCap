@@ -526,35 +526,49 @@ namespace NoCap
                     // Otherwise the previous modal can retain the hosted desktop's popup input grab.
                     if (theme == ThemeManager.Dark)
                     {
-                        // Use the on-screen thumbnail as the physical pointer and keyboard target.
-                        byPath[paths[1]].BringIntoView();
-                        editor.Activate();
-                        DoSetForeground(new System.Windows.Interop.WindowInteropHelper(editor).Handle);
+                        // Drive the same native mouse route a person uses; do not synthesize
+                        // a menu that may never acquire a WindowSource keyboard grab.
                         var thumbnail = byPath[paths[1]];
-                        thumbnail.Focus();
-                        bool ownerActive = ScPumpUntil(() => editor.IsActive && thumbnail.IsKeyboardFocused, 3000);
-                        if (ownerActive)
+                        var handle = new System.Windows.Interop.WindowInteropHelper(editor).Handle;
+                        editor.Activate(); DoSetForeground(handle);
+                        if (GetWindowRect(handle, out var frame))
+                            RealCtrlClick(new Point((frame.Left + frame.Right) / 2, frame.Top + 14), ctrl: false);
+                        thumbnail.BringIntoView(); Pump(); editor.UpdateLayout();
+                        var at = ScreenCentre(thumbnail);
+                        var pixel = new System.Drawing.Point((int)Math.Round(at.X), (int)Math.Round(at.Y));
+                        var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
+                        int nx = (int)Math.Round((pixel.X - vs.Left) * 65535.0 / Math.Max(1, vs.Width - 1));
+                        int ny = (int)Math.Round((pixel.Y - vs.Top) * 65535.0 / Math.Max(1, vs.Height - 1));
+                        bool ownerHit = CaptureNative.WindowFromPoint(pixel) == handle;
+                        ContextMenu menu = null;
+                        if (ownerHit)
                         {
-                            var pointer = ScreenCentre(thumbnail);
-                            CaptureNative.SetCursorPos((int)Math.Round(pointer.X), (int)Math.Round(pointer.Y));
+                            const uint move = 0x0001, rightDown = 0x0008, rightUp = 0x0010, abs = 0x8000, desk = 0x4000;
+                            ScMouseEvent(move | abs | desk | rightDown, nx, ny, 0, UIntPtr.Zero);
+                            ScPumpFor(40);
+                            ScMouseEvent(move | abs | desk | rightUp, nx, ny, 0, UIntPtr.Zero);
                         }
-                        var menu = editor.BuildRecentMenu(paths[1]);
-                        NcMenu.ShowAt(menu, byPath[paths[1]], new Rect(0, 0, byPath[paths[1]].ActualWidth, byPath[paths[1]].ActualHeight));
-                        var top = NcMenu.Find(menu, "open");
-                        bool menuFocused = ScPumpUntil(() =>
+                        bool menuOpened = ownerHit && ScPumpUntil(() =>
                         {
-                            if (!menu.IsOpen || !menu.IsLoaded || top?.IsLoaded != true) return false;
-                            if (menu.IsKeyboardFocusWithin || top.IsKeyboardFocused) return true;
-                            menu.Focus();
-                            return menu.IsKeyboardFocusWithin || ReferenceEquals(Keyboard.Focus(top), top);
+                            menu = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>()
+                                .Where(source => source.RootVisual != null)
+                                .SelectMany(source => CaptureDeleteVisuals(source.RootVisual).OfType<ContextMenu>())
+                                .FirstOrDefault(candidate => candidate.IsOpen && ReferenceEquals(candidate.PlacementTarget, thumbnail));
+                            return menu != null;
                         }, 3000);
-                        bool popupDelete = ownerActive && menuFocused
+                        bool menuFocused = menuOpened && ScPumpUntil(() =>
+                        {
+                            if (menu.IsKeyboardFocusWithin) return true;
+                            var first = NcMenu.Find(menu, "open");
+                            return first != null && ReferenceEquals(Keyboard.Focus(first), first);
+                        }, 3000);
+                        bool popupDelete = menuFocused && intendedSelection.SetEquals(editor.RecentSelection)
                             && AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false);
                         Check(popupDelete && !menu.IsOpen && paths.All(File.Exists),
-                            "Delete works while the advertised Recents context menu is open (owner active="
-                            + ownerActive + ", menu focused=" + menuFocused + ", dialog=" + popupDelete
-                            + ", open=" + menu.IsOpen + ", loaded=" + menu.IsLoaded + ")");
-                        if (menu.IsOpen) { menu.IsOpen = false; Pump(); }
+                            "Delete works while the advertised Recents context menu is open (owner hit="
+                            + ownerHit + ", menu opened=" + menuOpened + ", menu focused=" + menuFocused
+                            + ", dialog=" + popupDelete + ")");
+                        if (menu?.IsOpen == true) { menu.IsOpen = false; Pump(); }
                     }
                     editor.Activate(); byPath[paths[1]].Focus(); Pump();
                     Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
