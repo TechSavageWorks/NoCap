@@ -330,7 +330,7 @@ namespace NoCap.Editor
             _recentToggle = new Button { Style = (Style)Application.Current.Resources["Nc.Link"], MinHeight = 22, Padding = new Thickness(4, 0, 4, 0) };
             _recentToggle.Click += (s, e) => { _settings.EditorShowRecent = !_settings.EditorShowRecent; _saveSettings?.Invoke(); RefreshRecent(force: true); };
             DockPanel.SetDock(_sizeText, Dock.Left); DockPanel.SetDock(_zoomText, Dock.Left); DockPanel.SetDock(_recentToggle, Dock.Right); DockPanel.SetDock(_statusText, Dock.Right);
-            dock.Children.Add(_sizeText); dock.Children.Add(_zoomText); dock.Children.Add(BuildGifButton()); dock.Children.Add(_recentToggle); dock.Children.Add(_statusText);
+            dock.Children.Add(_sizeText); dock.Children.Add(_zoomText); dock.Children.Add(BuildGifButton()); dock.Children.Add(BuildEditGifButton()); dock.Children.Add(_recentToggle); dock.Children.Add(_statusText);
             _pathButton.HorizontalAlignment = HorizontalAlignment.Left;
             dock.Children.Add(_pathButton);
             bar.Child = dock;

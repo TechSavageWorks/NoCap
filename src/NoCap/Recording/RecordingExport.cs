@@ -118,24 +118,31 @@ namespace NoCap.Recording
             {
                 var frames = ResampleFrames(plan.MapFrames(store.Times, store.EndTime), output.Fps, store.Fps);
                 if (frames.Count == 0) throw new InvalidOperationException("Nothing is left to save: every part of the recording was cut.");
-                GifSize(store.Width, store.Height, output.MaxWidth, out int gw, out int gh);
                 using (var fs = File.Create(temp))
-                {
-                    var gif = new GifEncoder(fs, gw, gh, output.EncoderOptions());
-                    for (int i = 0; i < frames.Count; i++)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        var pixels = gw == store.Width && gh == store.Height
-                            ? store.ReadPixels(frames[i].Key)
-                            : GifFrameStore.ToPixels(Scale(store.Read(frames[i].Key), store.Width, store.Height, gw, gh));
-                        gif.AddFrame(pixels, frames[i].Value / 10_000.0);
-                        progress?.Report((i + 1.0) / frames.Count);
-                    }
-                    gif.Finish();
-                }
-                MoveInto(temp, dest);
+                    EncodeGifFrames(store, fs, frames, output, progress, ct);
+                ct.ThrowIfCancellationRequested();
+                if (File.Exists(dest)) File.Replace(temp, dest, null, true);
+                else File.Move(temp, dest);
             }
             catch { TryDelete(temp); throw; }
+        }
+
+        internal static void EncodeGifFrames(GifFrameStore store, Stream stream, IList<KeyValuePair<int, long>> frames,
+            GifOutput output, IProgress<double> progress, CancellationToken ct)
+        {
+            GifSize(store.Width, store.Height, output.MaxWidth, out int width, out int height);
+            var options = output.EncoderOptions();
+            options.PreserveTransparency = store.PreserveTransparency;
+            var gif = new GifEncoder(stream, width, height, options);
+            for (int i = 0; i < frames.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var source = store.Read(frames[i].Key);
+                byte[] scaled = Scale(source, store.Width, store.Height, width, height, store.PreserveTransparency);
+                gif.AddFrame(GifFrameStore.ToPixels(scaled), frames[i].Value / 10_000.0);
+                progress?.Report((i + 1.0) / frames.Count);
+            }
+            gif.Finish();
         }
 
         /// <summary>
@@ -175,7 +182,7 @@ namespace NoCap.Recording
         }
 
         /// <summary>Area-average downscale (plain copy when the size is the same).</summary>
-        public static byte[] Scale(byte[] src, int w, int h, int nw, int nh)
+        public static byte[] Scale(byte[] src, int w, int h, int nw, int nh, bool alpha = false)
         {
             if (nw == w && nh == h) return src;
             var dst = new byte[nw * nh * 4];
@@ -185,18 +192,22 @@ namespace NoCap.Recording
                 for (int x = 0; x < nw; x++)
                 {
                     int sx0 = (int)((long)x * w / nw), sx1 = Math.Max(sx0 + 1, (int)((long)(x + 1) * w / nw));
-                    int b = 0, g = 0, r = 0, n = 0;
+                    long b = 0, g = 0, r = 0, a = 0;
+                    int n = 0;
                     for (int sy = sy0; sy < sy1 && sy < h; sy++)
                     {
                         int row = sy * w * 4;
                         for (int sx = sx0; sx < sx1 && sx < w; sx++)
                         {
                             int i = row + sx * 4;
-                            b += src[i]; g += src[i + 1]; r += src[i + 2]; n++;
+                            int weight = alpha ? src[i + 3] : 1;
+                            b += src[i] * weight; g += src[i + 1] * weight; r += src[i + 2] * weight; a += weight; n++;
                         }
                     }
                     int d = (y * nw + x) * 4;
-                    dst[d] = (byte)(b / n); dst[d + 1] = (byte)(g / n); dst[d + 2] = (byte)(r / n); dst[d + 3] = 255;
+                    long divisor = Math.Max(1, a);
+                    dst[d] = (byte)(b / divisor); dst[d + 1] = (byte)(g / divisor); dst[d + 2] = (byte)(r / divisor);
+                    dst[d + 3] = alpha ? (byte)(a / n) : (byte)255;
                 }
             }
             return dst;

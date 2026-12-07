@@ -56,6 +56,23 @@ namespace NoCap
                 Check(new FileInfo(small).Length < new FileInfo(full).Length, "the Small settings make a smaller file (" + new FileInfo(small).Length + " vs " + new FileInfo(full).Length + " bytes)");
             }
             finally { store.Delete(); }
+
+            string alphaPath = Path.Combine(dir, "quality-alpha.gif");
+            using (var stream = File.Create(alphaPath))
+            using (var encoder = new GifEncoder(stream, 2, 1, new GifEncoderOptions { PreserveTransparency = true }))
+            {
+                encoder.AddFrame(new[] { 0xFFFF0000u, 0u }, 100);
+                encoder.AddFrame(new[] { 0u, 0xFF00FF00u }, 200);
+                encoder.Finish();
+            }
+            var imported = NoCapApp.ImportGif(alphaPath);
+            using (imported.Store)
+            {
+                Check(imported.Store.Count == 2 && imported.Duration == 3 * S && imported.Store.PreserveTransparency
+                    && imported.Store.ReadPixels(0).SequenceEqual(new[] { 0xFFFF0000u, 0u })
+                    && imported.Store.ReadPixels(1).SequenceEqual(new[] { 0u, 0xFF00FF00u }),
+                    "importing an existing GIF for timeline edits keeps timing and transparency");
+            }
         }
 
         private static void TestRecReviewLoopAndQuality(TrimWindow tw, AppSettings settings, string path)
@@ -79,6 +96,10 @@ namespace NoCap
             tw.SetGifLoop(false); Pump();
             Wait(tw.SaveForTest(), 30000); Pump();
             var g = RecDecodeGif(path);
+            Wait(tw.GifPreviewWork, 30000); Pump();
+            Check(tw.GifPreviewImage != null && tw.GifPreviewImage.PixelWidth == g.Width
+                && g.Frames.Any(frame => frame.SequenceEqual(ReadPixels(tw.GifPreviewImage).Select(pixel => (uint)pixel))),
+                "quality preview shows real encoded pixels matching the saved GIF");
             Check(!g.Loops && g.Frames.Count <= 6, "saving writes the GIF again: plays once, " + g.Frames.Count + " frames");
             Check(!tw.SaveEnabled, "after saving there's nothing left to save");
             // back to the defaults for the tests that follow (the window itself stays saved, so closing it doesn't ask)

@@ -79,18 +79,49 @@ namespace NoCap.Editor
         private void InitDropAndPaste()
         {
             AllowDrop = true;
-            DragOver += (s, e) =>
+            PreviewDragOver += (s, e) =>
             {
-                e.Effects = DroppedFiles(e.Data).Count > 0 || e.Data.GetDataPresent(DataFormats.Bitmap) ? DragDropEffects.Copy : DragDropEffects.None;
+                bool image = DroppedFiles(e.Data).Count > 0 || e.Data.GetDataPresent("PNG") || e.Data.GetDataPresent(DataFormats.Bitmap);
+                e.Effects = image && (e.AllowedEffects & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None;
                 e.Handled = true;
             };
-            Drop += (s, e) =>
+            PreviewDrop += (s, e) =>
             {
                 e.Handled = true;
-                var files = DroppedFiles(e.Data);
-                if (files.Count > 0) { foreach (var f in files) OpenFileWithErrors(f); BringWindowToFront(); return; }
-                if (e.Data.GetData(DataFormats.Bitmap) is BitmapSource b) { AddImported(b, "Dropped image", "Drop"); BringWindowToFront(); }
+                e.Effects = ImportDrop(e.Data) ? DragDropEffects.Copy : DragDropEffects.None;
             };
+        }
+
+        internal bool ImportDrop(IDataObject data)
+        {
+            var files = DroppedFiles(data);
+            if (files.Count > 0)
+            {
+                foreach (var file in files) OpenFileWithErrors(file);
+                BringWindowToFront();
+                return true;
+            }
+
+            try
+            {
+                BitmapSource image = null;
+                if (data.GetDataPresent("PNG") && data.GetData("PNG") is Stream png)
+                {
+                    if (png.CanSeek) png.Position = 0;
+                    image = BitmapDecoder.Create(png, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames.FirstOrDefault();
+                }
+                if (image == null) image = data.GetData(DataFormats.Bitmap) as BitmapSource;
+                if (image == null) return false;
+                AddImported(image, "Dropped image", "Drop");
+                BringWindowToFront();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Couldn't import a dropped image: " + ex.Message);
+                Flash("Couldn't open the dropped image");
+                return false;
+            }
         }
 
         internal static List<string> DroppedFiles(IDataObject data)

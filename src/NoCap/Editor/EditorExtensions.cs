@@ -40,6 +40,8 @@ namespace NoCap.Editor
         /// <summary>Recognises the text in an image. Null when not available.</summary>
         public static Func<BitmapSource, Task<string>> GrabText { get; set; }
 
+        public static Func<string, Window, Task<bool>> EditGif { get; set; }
+
         /// <summary>Called after the editor saves a file (path, info) so the library can index it.</summary>
         public static Action<string, CaptureInfo> Saved { get; set; }
 

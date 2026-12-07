@@ -58,7 +58,7 @@ namespace NoCap.Recording
             _r = result;
             _plan = new TrimPlan(Math.Max(1, result.Kind == RecordingKind.Gif && result.Store != null ? result.Store.EndTime : result.Duration));
             _out = _plan.Duration;
-            Title = "Review recording - NoCap";
+            Title = result.ImportedGif ? "Edit GIF - NoCap" : "Review recording - NoCap";
             Style = (Style)Application.Current.Resources["NcWindow"];
             Icon = AppIcons.WindowIcon;
             Width = 960; Height = 680; MinWidth = 640; MinHeight = 460;
@@ -96,6 +96,13 @@ namespace NoCap.Recording
             _save.Click += (s, e) => Save();
 
             _gif = RecordingSettings.GifOutputOf(app.Settings);
+            if (result.ImportedGif)
+            {
+                _gif.Loop = result.GifTotalPlays == 0;
+                _gif.SourceLoopCount = result.GifTotalPlays > 1 ? result.GifTotalPlays - 1 : (int?)null;
+                _gifEncoded = true;
+                _savedSignature = Signature;
+            }
             _loop = new ToggleButton
             {
                 Style = (Style)Application.Current.Resources["Nc.Tool"], Content = Icons.WithText(RecIcons.Loop, "Loop"), Margin = new Thickness(0, 0, 6, 0),
@@ -121,7 +128,11 @@ namespace NoCap.Recording
             Loaded += (s, e) =>
             {
                 Topmost = true; Topmost = false;
-                if (_r.Kind == RecordingKind.Gif) EncodeInitialGif();
+                if (IsGif)
+                {
+                    RequestGifPreview();
+                    if (!_r.ImportedGif) EncodeInitialGif();
+                }
                 else _gifEncoded = true;
                 _timeline.Focus();
             };
@@ -400,11 +411,12 @@ namespace NoCap.Recording
         {
             var store = _r.Store;
             if (store == null || store.Count == 0) return;
+            if (ShowEncodedGif(t)) return;
             int i = store.IndexAt(t);
             if (i == _shownFrame) return;
             try
             {
-                var bmp = BitmapSource.Create(store.Width, store.Height, 96, 96, PixelFormats.Bgr32, null, store.Read(i), store.Width * 4);
+                var bmp = BitmapSource.Create(store.Width, store.Height, 96, 96, store.PreserveTransparency ? PixelFormats.Bgra32 : PixelFormats.Bgr32, null, store.Read(i), store.Width * 4);
                 bmp.Freeze();
                 _image.Source = bmp;
                 _shownFrame = i;
@@ -458,6 +470,7 @@ namespace NoCap.Recording
                 SetStatus("That would cut the whole recording, so nothing was changed.", warning: true);
             }
             _in = 0; _out = _plan.Duration;
+            InvalidateGifPreview();
             Seek(_plan.NextKept(_playhead) >= _plan.Duration ? (_plan.Kept.FirstOrDefault().Start) : _plan.NextKept(_playhead));
             RefreshButtons();
             if (_plan.IsEdited) SetStatus("Edits aren't saved yet. Save writes them to this file; Save as makes a new one.", warning: false);
@@ -532,6 +545,8 @@ namespace NoCap.Recording
             catch (Exception ex) { Log.Warn("Library hook failed: " + ex.Message); }
         }
 
+        internal bool SavedGifInPlace { get; private set; }
+
         private async void Save() => await SaveAsync();
 
         private async Task<bool> SaveAsync()
@@ -544,6 +559,8 @@ namespace NoCap.Recording
                 var store = _r.Store; var output = _gif.Copy(); string saved = Signature;
                 if (!await RunBusy("Saving the GIF...", (p, ct) => RecordingExport.StoreToGif(store, path, plan, output, p, ct))) return false;
                 _savedSignature = saved;
+                SavedGifInPlace = true;
+                if (_r.ImportedGif) ReportToLibrary(path, "GIF");
             }
             else
             {
@@ -626,7 +643,8 @@ namespace NoCap.Recording
                 if (IsGif)
                 {
                     var store = _r.Store;
-                    frame = BitmapSource.Create(store.Width, store.Height, 96, 96, PixelFormats.Bgr32, null, store.Read(store.IndexAt(t)), store.Width * 4);
+                    frame = BitmapSource.Create(store.Width, store.Height, 96, 96,
+                        store.PreserveTransparency ? PixelFormats.Bgra32 : PixelFormats.Bgr32, null, store.Read(store.IndexAt(t)), store.Width * 4);
                 }
                 else
                 {
@@ -721,7 +739,10 @@ namespace NoCap.Recording
             _tick.Stop();
             CloseMedia();
             var store = _r.Store;
-            var work = CurrentWork;
+            _previewClosed = true;
+            _previewCancel?.Cancel();
+            _encodedPreview?.Dispose();
+            var work = Task.WhenAll(CurrentWork, _previewWork);
             // the frames go once nothing reads them any more
             if (store != null) work.ContinueWith(_ => store.Delete(), TaskScheduler.Default);
         }
