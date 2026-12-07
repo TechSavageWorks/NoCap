@@ -50,39 +50,35 @@ function Get-SignTool {
     return $exe
 }
 
-# Signs one file. Where the Azure CLI is signed in (azure/login on GitHub's
-# runners) the signing client uses that. Otherwise it signs in with the job's
-# GitHub OIDC token (workload identity federation, the same federated credential
-# azure/login uses), fetched fresh for each file because the token is
-# short-lived. No password is stored anywhere.
+# Sign with the release job's existing GitHub OIDC identity. The pinned tool
+# may not understand --azure-credential-type; supplying a fresh federated
+# token makes WorkloadIdentityCredential available before ManagedIdentity.
 function Invoke-Sign([string]$file) {
     $sign = Get-SignTool
-    $extra = @()
-    if ($env:NOCAP_AZ_LOGGED_IN -eq 'true') {
-        # On Azure-hosted runners the default chain can stop at managed identity
-        # before reaching the CLI, even though azure/login succeeded via OIDC.
-        & $sign code trusted-signing $file --azure-credential-type azure-cli `
+    if (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL -or -not $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
+        throw "No OIDC token available; the release job needs permissions: id-token: write"
+    }
+    if (-not $env:AZURE_CLIENT_ID -or -not $env:AZURE_TENANT_ID) {
+        throw "The release job must supply the configured signing identity and tenant"
+    }
+    $uri = $env:ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=api://AzureADTokenExchange'
+    $token = (Invoke-RestMethod $uri -Headers @{ Authorization = "bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" } -UseBasicParsing).value
+    if ([string]::IsNullOrWhiteSpace($token)) { throw "GitHub did not return a signing identity token" }
+    $tokenFile = Join-Path $env:RUNNER_TEMP ('azure-federated-token-' + [Guid]::NewGuid().ToString('N'))
+    $previousTokenFile = $env:AZURE_FEDERATED_TOKEN_FILE
+    try {
+        [IO.File]::WriteAllText($tokenFile, $token)
+        $env:AZURE_FEDERATED_TOKEN_FILE = $tokenFile
+        & $sign code trusted-signing $file `
             --trusted-signing-endpoint $env:SIGN_ENDPOINT `
             --trusted-signing-account $env:SIGN_ACCOUNT `
             --trusted-signing-certificate-profile $env:SIGN_PROFILE
         if ($LASTEXITCODE -ne 0) { throw "signing $file failed" }
-        return
     }
-    if ((& $sign code trusted-signing --help 2>&1 | Out-String) -match 'azure-credential-type') { $extra = @('--azure-credential-type', 'workload-identity') }
-    if (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) { throw "No OIDC token available; the job needs permissions: id-token: write" }
-    $uri = $env:ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=api://AzureADTokenExchange'
-    $token = (Invoke-RestMethod $uri -Headers @{ Authorization = "bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" } -UseBasicParsing).value
-    $tokenFile = Join-Path $env:RUNNER_TEMP 'azure-federated-token'
-    [IO.File]::WriteAllText($tokenFile, $token)
-    $env:AZURE_FEDERATED_TOKEN_FILE = $tokenFile
-    try {
-        & $sign code trusted-signing $file `
-            --trusted-signing-endpoint $env:SIGN_ENDPOINT `
-            --trusted-signing-account $env:SIGN_ACCOUNT `
-            --trusted-signing-certificate-profile $env:SIGN_PROFILE @extra
-        if ($LASTEXITCODE -ne 0) { throw "signing $file failed" }
+    finally {
+        $env:AZURE_FEDERATED_TOKEN_FILE = $previousTokenFile
+        Remove-Item -LiteralPath $tokenFile -ErrorAction SilentlyContinue
     }
-    finally { Remove-Item $tokenFile -ErrorAction SilentlyContinue }
 }
 
 # NoCap's version from the project file (<Version> in src/NoCap/NoCap.csproj).
