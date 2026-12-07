@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: v0.1.97 adds before-and-after comparisons from two Library images.
 - v0.1.96: per-preset output naming and folders, Ticket evidence starter and a 24 MiB Library thumbnail pixel budget. Windows release checks passed on 33cf3b5 in run 47753059352. The earlier expanded run passed the new feature tests before timing out in live scrolling capture.
 - v0.1.95: Windows shell file-drop support. Windows Checks run 47746992495 passed on d7d53fc, including an actual File Explorer drag onto the editor canvas.
 - v0.1.94: editor image drops, a themed GIF toolbar, and pre-export file sizes. Windows Checks run 47745867776 passed on 65cf01e.
