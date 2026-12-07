@@ -533,8 +533,8 @@ namespace NoCap.Editor
         private void LoadImage()
         {
             _area = null; _areaDraft = null; _areaPath = null; // a marked area belongs to the picture it was drawn on
-            var img = _doc.Image;
             RefreshGif();
+            var img = _doc.Image;
             _imageView.Width = img.PixelWidth; _imageView.Height = img.PixelHeight;
             _layer.Width = _editLayer.Width = _overlay.Width = img.PixelWidth;
             _layer.Height = _editLayer.Height = _overlay.Height = img.PixelHeight;
