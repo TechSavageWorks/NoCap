@@ -71,7 +71,7 @@ namespace NoCap.Editor
                     document.UndoStack, document.RedoStack, preview: RenderDocument(document));
                 NotifySaved(document.ProjectPath, document.Info);
             }
-            if (document.SavedPath == null) return;
+            if (document.SavedPath == null || document.AnimatedGifPath != null) return;
             if (document.SavedHash != null)
                 document.SavedHash = CaptureEditHistory.Save(document.SavedPath, document, _settings.JpegQuality);
             else ImageFiles.Write(RenderDocument(document), document.SavedPath, _settings.JpegQuality);

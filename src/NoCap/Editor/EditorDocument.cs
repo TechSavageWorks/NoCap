@@ -20,6 +20,7 @@ namespace NoCap.Editor
         public readonly Stack<State> UndoStack = new Stack<State>();
         public readonly Stack<State> RedoStack = new Stack<State>();
         public string SavedHash;
+        public string AnimatedGifPath;
         public string SavedPath;      // the image file (png/jpg/bmp), or null
         public string ProjectPath;    // the .nocap project, or null
         public string Title;

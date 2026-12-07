@@ -95,6 +95,7 @@ namespace NoCap.Editor
 
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
+            if (_gif != null) StopGifPreview();
             CommitText();
             var p = ImagePoint(e);
             var modifiers = Keyboard.Modifiers;

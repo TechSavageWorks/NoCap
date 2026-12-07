@@ -150,7 +150,7 @@ namespace NoCap.Editor
             _scroller.PreviewMouseWheel += OnWheel;
             PreviewKeyDown += OnKey;
             Closing += OnClosing;
-            Closed += (s, e) => { _closing = true; _autoSaveTimer?.Stop(); ThemeManager.Changed -= OnThemeChanged; NoCap.Library.LibraryIndex.FavouriteChanged -= OnFavouriteChanged; };
+            Closed += (s, e) => { _closing = true; _autoSaveTimer?.Stop(); CloseGif(); ThemeManager.Changed -= OnThemeChanged; NoCap.Library.LibraryIndex.FavouriteChanged -= OnFavouriteChanged; };
             NoCap.Library.LibraryIndex.FavouriteChanged += OnFavouriteChanged;
             SourceInitialized += (s, e) => { ThemeManager.ApplyTitleBar(this); EditorIdentity.Attach(this); };
             ThemeManager.Changed += OnThemeChanged;
@@ -330,7 +330,7 @@ namespace NoCap.Editor
             _recentToggle = new Button { Style = (Style)Application.Current.Resources["Nc.Link"], MinHeight = 22, Padding = new Thickness(4, 0, 4, 0) };
             _recentToggle.Click += (s, e) => { _settings.EditorShowRecent = !_settings.EditorShowRecent; _saveSettings?.Invoke(); RefreshRecent(force: true); };
             DockPanel.SetDock(_sizeText, Dock.Left); DockPanel.SetDock(_zoomText, Dock.Left); DockPanel.SetDock(_recentToggle, Dock.Right); DockPanel.SetDock(_statusText, Dock.Right);
-            dock.Children.Add(_sizeText); dock.Children.Add(_zoomText); dock.Children.Add(_recentToggle); dock.Children.Add(_statusText);
+            dock.Children.Add(_sizeText); dock.Children.Add(_zoomText); dock.Children.Add(BuildGifButton()); dock.Children.Add(_recentToggle); dock.Children.Add(_statusText);
             _pathButton.HorizontalAlignment = HorizontalAlignment.Left;
             dock.Children.Add(_pathButton);
             bar.Child = dock;
@@ -533,8 +533,8 @@ namespace NoCap.Editor
         private void LoadImage()
         {
             _area = null; _areaDraft = null; _areaPath = null; // a marked area belongs to the picture it was drawn on
+            RefreshGif();
             var img = _doc.Image;
-            _imageView.Source = img;
             _imageView.Width = img.PixelWidth; _imageView.Height = img.PixelHeight;
             _layer.Width = _editLayer.Width = _overlay.Width = img.PixelWidth;
             _layer.Height = _editLayer.Height = _overlay.Height = img.PixelHeight;
@@ -576,6 +576,7 @@ namespace NoCap.Editor
         {
             bool was = _doc.Dirty;
             _doc.Dirty = true;
+            if (_gif != null) StopGifPreview();
             if (!was) RefreshTabs();
             QueueAutoCopy();
             QueueCaptureAutoSave();
@@ -1131,7 +1132,12 @@ namespace NoCap.Editor
         private bool SaveDoc(EditorDocument d)
         {
             CommitText();
-            if (string.IsNullOrEmpty(d.SavedPath) && string.IsNullOrEmpty(d.ProjectPath)) { if (d != _doc) SwitchTo(d); return SaveAs(); }
+            if (d.AnimatedGifPath != null && !d.Dirty) return true;
+            if ((string.IsNullOrEmpty(d.SavedPath) || d.AnimatedGifPath != null) && string.IsNullOrEmpty(d.ProjectPath))
+            {
+                if (d != _doc) SwitchTo(d);
+                return SaveAs();
+            }
             try
             {
                 WriteDocument(d);
@@ -1169,8 +1175,13 @@ namespace NoCap.Editor
         /// <summary>Writes the finished image of the current tab to a file and remembers it as the tab's file.</summary>
         public void SaveImage(string path)
         {
+            if (_doc.AnimatedGifPath != null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(_doc.AnimatedGifPath), StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a different file name to keep the original GIF animation.");
             ImageFiles.Write(RenderFinal(), path, _settings.JpegQuality);
             _doc.SavedPath = path;
+            _doc.AnimatedGifPath = null;
+            CloseGif();
+            RefreshGif();
             _doc.SavedHash = null;
             if (CaptureEditHistory.Supports(path, stillGif: true))
             {
@@ -1191,7 +1202,8 @@ namespace NoCap.Editor
             {
                 Title = "Save capture as",
                 Filter = ImageFiles.SaveDialogFilter + "|NoCap project, markup stays editable (*.nocap)|*.nocap",
-                FileName = current != null ? Path.GetFileName(current) : ImageFiles.DefaultName("png"),
+                FileName = _doc.AnimatedGifPath != null ? Path.GetFileNameWithoutExtension(current) + "-edited.png"
+                    : current != null ? Path.GetFileName(current) : ImageFiles.DefaultName("png"),
                 InitialDirectory = current != null ? Path.GetDirectoryName(current) : _settings.EffectiveCaptureFolder,
                 AddExtension = true,
                 FilterIndex = ProjectFile.IsProject(current) ? ImageFiles.SaveDialogFilter.Split('|').Length / 2 + 1 : 1,
