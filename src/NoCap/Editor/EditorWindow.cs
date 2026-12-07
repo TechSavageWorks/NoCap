@@ -140,6 +140,7 @@ namespace NoCap.Editor
             RenderOptions.SetBitmapScalingMode(_imageView, BitmapScalingMode.HighQuality);
             var canvasHost = new Border { Padding = new Thickness(12), Child = _surface };
             canvasHost.SetResourceReference(Border.BackgroundProperty, "Nc.Canvas");
+            _scroller.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = (Style)Application.Current.Resources["Nc.EditorScrollBar"];
             _scroller.Content = canvasHost;
             _scroller.SetResourceReference(Control.BackgroundProperty, "Nc.Canvas");
             root.Children.Add(_scroller);
