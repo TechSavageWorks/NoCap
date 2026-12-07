@@ -20,7 +20,10 @@ namespace NoCap.Editor
         private void PenPoint(Point point, int clicks)
         {
             if (_pathDraft == null)
+            {
                 _pathDraft = new Annotation { Kind = Tool.Pen, A = point, B = point, Colour = _colour, Stroke = _stroke, Anchors = new List<PathAnchor>() };
+                SetSelection(Array.Empty<Annotation>());
+            }
             var anchors = _pathDraft.Anchors;
             bool close = anchors.Count >= 3 && (anchors[0].At - point).Length <= 8 * Unit;
             if (close || (clicks >= 2 && anchors.Count >= 2))
@@ -51,11 +54,10 @@ namespace NoCap.Editor
         {
             var path = _pathDraft;
             _pathDraft = null;
+            CancelDrag();
             if (path == null || path.Anchors.Count < 2) { Redraw(); return; }
             path.ClosedPath = closed;
-            SelectTool(Tool.Select);
             AddAnnotation(path);
-            SetSelection(new[] { path });
         }
 
         private void ClearPen()
