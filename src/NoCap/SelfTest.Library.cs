@@ -499,16 +499,27 @@ namespace NoCap
                 {
                     editor.Show(); editor.Activate(); Pump();
                     editor.ReloadRecent();
-                    bool ready = ScPumpUntil(() => editor.RecentButtons.Count == paths.Length, 7000);
-                    Check(ready, theme + " compact editor shows the synthetic Recents");
+                    // Recents also legitimately shows saved edit history from earlier self-test sections.
+                    // Select only our generated paths and verify them before approving any test deletion.
+                    var expected = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+                    var byPath = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+                    bool ready = ScPumpUntil(() =>
+                    {
+                        byPath = editor.RecentButtons
+                            .Where(b => expected.Contains(EditorWindow.RecentPathOf(b)))
+                            .ToDictionary(EditorWindow.RecentPathOf, StringComparer.OrdinalIgnoreCase);
+                        return expected.SetEquals(byPath.Keys);
+                    }, 7000);
+                    Check(ready, theme + " compact editor shows all five synthetic Recents (" + byPath.Count
+                        + " fixtures among " + editor.RecentButtons.Count + " visible Recents)");
                     if (!ready) continue;
-                    var byPath = editor.RecentButtons.ToDictionary(EditorWindow.RecentPathOf, StringComparer.OrdinalIgnoreCase);
-                    bool safe = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase).SetEquals(byPath.Keys);
-                    Check(safe, theme + " Recents contains only the discardable fixtures");
-                    if (!safe) continue;
                     byPath[paths[1]].BringIntoView(); byPath[paths[1]].Focus(); Pump();
                     editor.SelectRecent(paths[0], true, false);
                     editor.SelectRecent(paths[1], true, false);
+                    var intendedSelection = new HashSet<string>(new[] { paths[0], paths[1] }, StringComparer.OrdinalIgnoreCase);
+                    bool onlyFixtures = intendedSelection.SetEquals(editor.RecentSelection);
+                    Check(onlyFixtures, theme + " the active Recents selection contains only the intended test captures");
+                    if (!onlyFixtures) continue;
                     string batchTitle = "Move 2 captures to the Recycle Bin?";
                     Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
                         && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
