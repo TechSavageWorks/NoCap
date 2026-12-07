@@ -26,8 +26,9 @@ namespace NoCap.Editor
         {
             int width = bitmap.PixelWidth, height = bitmap.PixelHeight, stride = width + 1;
             var pixels = new int[width * height];
-            var bgra = bitmap.Format == PixelFormats.Bgra32 ? bitmap : new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
-            bgra.CopyPixels(pixels, width * 4, 0);
+            var alpha = bitmap.Format == PixelFormats.Bgra32 || bitmap.Format == PixelFormats.Pbgra32
+                ? bitmap : new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+            alpha.CopyPixels(pixels, width * 4, 0);
             var edges = new byte[stride * (height + 1)];
             const uint Visible = 16;
             bool VisibleAt(int pixel) => ((uint)pixels[pixel] >> 24) >= Visible;

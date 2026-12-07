@@ -155,8 +155,15 @@ namespace NoCap
             finally { editor.DiscardAndClose(); }
 
             var builtIn = StampContour.For(Stamps.Get("check", null));
-            Check(builtIn.FillContains(new Point(0.5, 0.5)) && !builtIn.FillContains(new Point(0.02, 0.02)),
-                "built-in stamps trace their shape instead of the transparent frame");
+            bool centre = builtIn.FillContains(new Point(0.5, 0.5), 0.0001, ToleranceType.Absolute);
+            bool corner = builtIn.FillContains(new Point(0.02, 0.02), 0.0001, ToleranceType.Absolute);
+            Check(centre && !corner, "built-in stamps trace their shape instead of the transparent frame (centre "
+                + centre + ", corner " + corner + ", bounds " + builtIn.Bounds + ")");
+            var ring = Solid(40, 40, Colors.Black, new Int32Rect(10, 10, 20, 20), Colors.Transparent);
+            var ringContour = StampContour.For(ring);
+            Check(ringContour.FillContains(new Point(0.1, 0.1), 0.0001, ToleranceType.Absolute)
+                && !ringContour.FillContains(new Point(0.5, 0.5), 0.0001, ToleranceType.Absolute),
+                "stamp contours retain transparent holes inside opaque pixels");
         }
 
         private static int Px(int[] px, int width, int x, int y) => px[y * width + x];
