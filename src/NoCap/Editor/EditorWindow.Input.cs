@@ -32,6 +32,7 @@ namespace NoCap.Editor
         private Rect _handleStartBox;
         private Point _dragStart, _moveOrigin;
         private bool _moved;
+        private Annotation _heldPointer;
         private TextBox _textEditor;
         private TextEdit _textEdit;
 
@@ -95,6 +96,14 @@ namespace NoCap.Editor
             var p = ImagePoint(e);
             _dragStart = p; _moveOrigin = p; _moved = false;
             bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
+            TrackPointerPress(p);
+            if (_heldPointer != null && _tool != Tool.Select)
+            {
+                SetSelection(new[] { _heldPointer });
+                StartDrag(DragMode.Move);
+                e.Handled = true;
+                return;
+            }
             if (GrabSelected(p, add, e.ClickCount)) { e.Handled = true; return; }
             switch (_tool)
             {
@@ -269,8 +278,28 @@ namespace NoCap.Editor
             return a + new Vector(Math.Sign(v.X) * side, Math.Sign(v.Y) * side);
         }
 
+        internal void TrackPointerPress(Point at)
+        {
+            var hit = _doc.Items.LastOrDefault(item => item.Hit(at));
+            _heldPointer = hit != null && hit.IsCapturedPointer ? hit : null;
+        }
+
+        internal bool TryRemoveHeldPointer(bool leftPressed)
+        {
+            var pointer = _heldPointer;
+            if (!leftPressed || pointer == null || !_doc.Items.Contains(pointer)) return false;
+            CancelDrag();
+            _heldPointer = null;
+            _selection.Remove(pointer);
+            if (_hover == pointer) _hover = null;
+            Commit(() => _doc.Items.Remove(pointer));
+            RefreshProperties();
+            return true;
+        }
+
         private void OnUp(object sender, MouseButtonEventArgs e)
         {
+            _heldPointer = null;
             if (_mode == DragMode.None) return;
             var mode = _mode;
             _mode = DragMode.None;
@@ -342,6 +371,7 @@ namespace NoCap.Editor
 
         private void CancelDrag()
         {
+            _heldPointer = null;
             if (_mode == DragMode.None && _draft == null) return;
             _mode = DragMode.None;
             _draft = null; _band = null; _bandBase = null; _areaDraft = null; _areaPath = null;
