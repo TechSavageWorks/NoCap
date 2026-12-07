@@ -522,36 +522,44 @@ namespace NoCap
                     Check(onlyFixtures, theme + " the active Recents selection contains only the intended test captures");
                     if (!onlyFixtures) continue;
                     string batchTitle = "Move 2 captures to the Recycle Bin?";
-                    Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
-                        && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
-                        theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
-                    // Opening this native popup twice in a row on the hosted desktop can lose the second keyboard grab.
-                    // The menu uses the same shortcut in either theme; exercise the actual popup once.
+                    // Exercise popup Delete before opening a confirmation from the owner window.
+                    // Otherwise the previous modal can retain the hosted desktop's popup input grab.
                     if (theme == ThemeManager.Dark)
                     {
-                        // The preceding modal can leave foreground ownership with the runner desktop.
-                        // Re-establish the editor and the real popup's keyboard focus before sending a native key.
+                        // Use the on-screen thumbnail as the physical pointer and keyboard target.
                         byPath[paths[1]].BringIntoView();
                         editor.Activate();
                         DoSetForeground(new System.Windows.Interop.WindowInteropHelper(editor).Handle);
-                        byPath[paths[1]].Focus();
-                        bool ownerActive = ScPumpUntil(() => editor.IsActive, 3000);
+                        var thumbnail = byPath[paths[1]];
+                        thumbnail.Focus();
+                        bool ownerActive = ScPumpUntil(() => editor.IsActive && thumbnail.IsKeyboardFocused, 3000);
+                        if (ownerActive)
+                        {
+                            var pointer = ScreenCentre(thumbnail);
+                            CaptureNative.SetCursorPos((int)Math.Round(pointer.X), (int)Math.Round(pointer.Y));
+                        }
                         var menu = editor.BuildRecentMenu(paths[1]);
                         NcMenu.ShowAt(menu, byPath[paths[1]], new Rect(0, 0, byPath[paths[1]].ActualWidth, byPath[paths[1]].ActualHeight));
                         var top = NcMenu.Find(menu, "open");
                         bool menuFocused = ScPumpUntil(() =>
                         {
                             if (!menu.IsOpen || !menu.IsLoaded || top?.IsLoaded != true) return false;
-                            if (top.IsKeyboardFocused) return true;
-                            return ReferenceEquals(Keyboard.Focus(top), top);
+                            if (menu.IsKeyboardFocusWithin || top.IsKeyboardFocused) return true;
+                            menu.Focus();
+                            return menu.IsKeyboardFocusWithin || ReferenceEquals(Keyboard.Focus(top), top);
                         }, 3000);
                         bool popupDelete = ownerActive && menuFocused
                             && AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false);
                         Check(popupDelete && !menu.IsOpen && paths.All(File.Exists),
                             "Delete works while the advertised Recents context menu is open (owner active="
-                            + ownerActive + ", menu focused=" + menuFocused + ", dialog=" + popupDelete + ")");
+                            + ownerActive + ", menu focused=" + menuFocused + ", dialog=" + popupDelete
+                            + ", open=" + menu.IsOpen + ", loaded=" + menu.IsLoaded + ")");
                         if (menu.IsOpen) { menu.IsOpen = false; Pump(); }
                     }
+                    editor.Activate(); byPath[paths[1]].Focus(); Pump();
+                    Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
+                        && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
+                        theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
                     // The canvas is not a tab stop: a real click must still move focus away from Recents.
                     byPath[paths[1]].Focus(); Pump();
                     RealCtrlClick(ScreenCentre(editor.CanvasFocusTarget), ctrl: false); Pump();
