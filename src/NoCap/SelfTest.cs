@@ -160,6 +160,7 @@ namespace NoCap
             if (_only != null && !_only.Contains(name)) { _skippedSections++; return; }
             Line("");
             Line("== " + name);
+            File.WriteAllText(Path.Combine(_dir, "self-test.txt"), Report.ToString());
             try { body(); }
             catch (Exception ex) { Fail(name + " crashed: " + ex); }
         }

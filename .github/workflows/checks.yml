@@ -135,8 +135,15 @@ jobs:
           $argv = @('--self-test', "`"$out`"")
           foreach ($a in @(ConvertFrom-Json $env:SELFTEST_ARGS)) { if ($a) { $argv += "`"$a`"" } }
           Write-Host ("NoCap.exe " + ($argv -join ' '))
-          $p = Start-Process src/NoCap/bin/Release/net48/NoCap.exe -ArgumentList $argv -Wait -PassThru
-          Get-Content (Join-Path $out 'self-test.txt')
+          $report = Join-Path $out 'self-test.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $p = Start-Process src/NoCap/bin/Release/net48/NoCap.exe -ArgumentList $argv -PassThru
+          if (!$p.WaitForExit(300000)) {
+            Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if (Test-Path $report) { Get-Content $report }
+            throw 'Self-test timed out after five minutes'
+          }
+          Get-Content $report
           if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
 
       - name: Print README screenshots
