@@ -146,9 +146,15 @@ namespace NoCap
                     && Near(Px(glowing, 192, 80, 65), Colors.Black, 0), "stamp glow lights the visible edge, leaving transparent padding clear");
                 editor.SetStampNeonGlow(true);
                 var neon = ReadPixels(editor.RenderFinal());
-                int innerGlow = Px(neon, 192, 67, 65), outerGlow = Px(neon, 192, 64, 65);
-                Check(!neon.SequenceEqual(glowing) && Bl(innerGlow) - R(innerGlow) > 65 && R(outerGlow) > R(innerGlow)
-                    && Near(Px(neon, 192, 80, 65), Colors.Black, 0), "neon stamp glow fades from a coloured edge into the halo while preserving the source pixels");
+                var dark = new EditorDocument { Image = Solid(192, 160, Colors.Black) };
+                dark.Items.Add(editor.Items.Single());
+                var neonOnDark = ReadPixels(EditorWindow.RenderDocument(dark));
+                int innerGlow = Px(neonOnDark, 192, 67, 65), midGlow = Px(neonOnDark, 192, 64, 65), outerGlow = Px(neonOnDark, 192, 60, 65);
+                Check(!neon.SequenceEqual(glowing) && R(innerGlow) > 120 && R(innerGlow) > R(midGlow)
+                    && R(midGlow) > R(outerGlow) && Bl(outerGlow) > R(outerGlow)
+                    && Near(Px(neon, 192, 80, 65), Colors.Black, 0),
+                    "neon stamp glow has a bright core that fades progressively into the coloured halo (red "
+                    + R(innerGlow) + ", " + R(midGlow) + ", " + R(outerGlow) + ")");
                 editor.SetBorder(Colors.Red);
                 editor.SetFeather(4);
                 string path = Path.Combine(dir, "stamp-effects.nocap");

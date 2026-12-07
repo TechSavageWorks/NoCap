@@ -429,11 +429,9 @@ namespace NoCap.Editor
                 }
                 if (HasGlow && StampNeonGlow)
                 {
-                    var tint = StampGlowColour;
-                    byte Lift(byte channel) => (byte)(channel + (255 - channel) * 0.25);
-                    var core = Edge(Color.FromArgb(tint.A, Lift(tint.R), Lift(tint.G), Lift(tint.B)), Math.Max(2, Glow / 5));
-                    core.Effect = Softened(Math.Max(2, Glow / 4));
-                    core.Opacity = GlowOpacity;
+                    var core = Edge(WhiteHot(StampGlowColour), Math.Max(3, Glow * 0.45));
+                    core.Effect = Softened(Math.Max(2, Glow * 0.3));
+                    core.Opacity = Math.Min(1, GlowOpacity * 1.25);
                     host.Children.Add(core);
                 }
             }
