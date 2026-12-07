@@ -103,7 +103,7 @@ namespace NoCap.Editor
             bool selectOnly = _tool == Tool.Select && _selection.Count == 0;
             var presetKind = PresetKind;
             if (presetKind != null) PresetsSection(presetKind.Value);
-            if (selectOnly || kinds.Any(HasColour)) ColourSection(first);
+            if (!ShowsGlowColour(first) && (selectOnly || kinds.Any(HasColour))) ColourSection(first);
             if (kinds.Any(UsesFill)) FillSection(first);
             if (kinds.Any(HasStroke)) StrokeSection(first, kinds.First(HasStroke));
             if (kinds.Any(HasFont)) FontSection(first);
@@ -176,9 +176,11 @@ namespace NoCap.Editor
             return b;
         }
 
+        private bool ShowsGlowColour(Annotation first) => first?.Kind == Tool.Stamp || (first == null && _tool == Tool.Stamp);
+
         private void ColourSection(Annotation first)
         {
-            bool stamp = first?.Kind == Tool.Stamp || (first == null && _tool == Tool.Stamp);
+            bool stamp = ShowsGlowColour(first);
             var current = first != null && HasColour(first.Kind) ? (stamp ? first.StampGlowColour : first.Colour) : _colour;
             var p = Section(stamp ? "Glow colour" : "Colour");
             foreach (var (name, hex) in Palette)
@@ -495,22 +497,40 @@ namespace NoCap.Editor
         {
             var item = first != null && Annotation.TakesGlow(first.Kind) ? first : null;
             double size = item?.Glow ?? _glow, strength = item?.GlowStrength ?? _glowStrength;
-            bool stamp = item?.Kind == Tool.Stamp || (item == null && _tool == Tool.Stamp);
-            var p = Section(stamp ? "Glow" : "Neon glow");
+            bool stamp = ShowsGlowColour(first);
+            if (stamp)
+            {
+                bool neon = item?.StampNeonGlow ?? _stampNeonGlow;
+                var styles = Section("Glow style");
+                styles.Children.Add(Choice("Soft", "Soft glow style", !neon, () => SetStampNeonGlow(false)));
+                styles.Children.Add(Choice("Neon", "Neon glow style", neon, () => SetStampNeonGlow(true)));
+            }
+            var p = Section(stamp ? "Glow size" : "Neon glow");
             foreach (var (name, px) in GlowSizes)
             {
                 var v = px;
                 p.Children.Add(Choice(name, "Neon glow " + name.ToLowerInvariant(), px == 0 ? size <= 0 : size > 0 && GlowSizes.Where(g => g.Px > 0).OrderBy(g => Math.Abs(g.Px - size)).First().Px == px, () => SetGlow(v)));
             }
-            if (size <= 0) return;
-            if (!stamp) Hint("The line colour is the glow; the middle burns almost white.");
-            var q = Section("Glow strength");
-            if (strength <= 0) strength = 75;
-            foreach (var (name, pc) in GlowStrengths)
+            if (size > 0)
             {
-                var v = pc;
-                q.Children.Add(Choice(name, "Glow strength " + name.ToLowerInvariant(), GlowStrengths.OrderBy(g => Math.Abs(g.Percent - strength)).First().Percent == pc, () => SetGlowStrength(v)));
+                if (!stamp) Hint("The line colour is the glow; the middle burns almost white.");
+                var q = Section("Glow strength");
+                if (strength <= 0) strength = 75;
+                foreach (var (name, pc) in GlowStrengths)
+                {
+                    var v = pc;
+                    q.Children.Add(Choice(name, "Glow strength " + name.ToLowerInvariant(), GlowStrengths.OrderBy(g => Math.Abs(g.Percent - strength)).First().Percent == pc, () => SetGlowStrength(v)));
+                }
             }
+            if (stamp) ColourSection(first);
+        }
+
+        public void SetStampNeonGlow(bool neon)
+        {
+            _stampNeonGlow = neon;
+            SaveToolStyle();
+            ApplyToSelection(a => a.Kind == Tool.Stamp, a => a.StampNeonGlow = neon);
+            RefreshProperties();
         }
 
         public void SetGlow(double px)

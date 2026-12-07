@@ -55,6 +55,7 @@ namespace NoCap.Editor
         public double DashGap;                    // dashed: space between dashes; dotted: dot centre to dot centre, in px (0 = 2 x the line width)
         public double Feather;                    // soft edge in pixels (TakesFeather kinds); 0 = a sharp edge, as before v0.1.41
         public double Glow;                       // neon glow size in pixels (TakesGlow kinds): the line colour glows round a white-hot core; 0 = off
+        public bool StampNeonGlow;                // image items can use a white-hot outline instead of the soft halo
         public double GlowStrength;               // neon glow intensity in %, 0 = the usual (75)
 
         // arrows: the stroke the head is sized for, so a neon arrow's core and glow share one head (0 = Stroke)
@@ -139,7 +140,10 @@ namespace NoCap.Editor
         /// <summary>The glow's intensity, 0..1.</summary>
         public double GlowOpacity => (GlowStrength > 0 ? Math.Min(100, GlowStrength) : 75) / 100.0;
         /// <summary>The neon core: the line colour run almost to white, so it looks white-hot inside its colour.</summary>
-        public Color GlowCore => Color.FromArgb(Colour.A, (byte)(Colour.R + (255 - Colour.R) * 0.8), (byte)(Colour.G + (255 - Colour.G) * 0.8), (byte)(Colour.B + (255 - Colour.B) * 0.8));
+        public Color GlowCore => WhiteHot(Colour);
+
+        private static Color WhiteHot(Color colour) => Color.FromArgb(colour.A,
+            (byte)(colour.R + (255 - colour.R) * 0.8), (byte)(colour.G + (255 - colour.G) * 0.8), (byte)(colour.B + (255 - colour.B) * 0.8));
         /// <summary>Pixels lifted out of the picture with the Select area tool (a stamp carrying its own PNG).</summary>
         public bool IsCapturedPointer => Kind == Tool.Stamp && StampId == NoCap.Capture.CapturedPointer.StampId && StampData != null;
         public bool IsPiece => Kind == Tool.Stamp && StampId == EditorWindow.PieceId && StampData != null;
@@ -383,7 +387,7 @@ namespace NoCap.Editor
             var host = (Canvas)Boxed(new Canvas());
             image.Width = host.Width;
             image.Height = host.Height;
-            if (HasGlow)
+            if (HasGlow && !StampNeonGlow)
             {
                 image.Effect = new DropShadowEffect
                 {
@@ -391,24 +395,40 @@ namespace NoCap.Editor
                     Opacity = GlowOpacity, RenderingBias = RenderingBias.Quality,
                 };
             }
-            if (HasBorder && source != null)
+            if (source != null && (HasBorder || (HasGlow && StampNeonGlow)))
             {
                 var outline = StampContour.For(source).Clone();
                 outline.Transform = new ScaleTransform(host.Width, host.Height);
                 outline.Freeze();
-                var border = new Path
+                Path Edge(Color colour, double width) => new Path
                 {
-                    Data = outline, Stroke = Frozen(BorderColour), StrokeThickness = 2 * BorderPx,
-                    StrokeLineJoin = PenLineJoin.Round,
+                    Data = outline, Stroke = Frozen(colour), StrokeThickness = width, StrokeLineJoin = PenLineJoin.Round,
                 };
-                // The image covers the inside half of the stroke, leaving the chosen width outside its contour.
-                var dashes = DashArray(BorderLine, DashLength, DashGap, BorderPx);
-                if (dashes != null)
+                if (HasGlow && StampNeonGlow)
                 {
-                    border.StrokeDashArray = new DoubleCollection(dashes.Select(d => d / 2));
-                    border.StrokeDashCap = BorderLine == LineStyle.Dotted ? PenLineCap.Round : PenLineCap.Flat;
+                    var wide = Edge(StampGlowColour, Glow);
+                    wide.Effect = Softened(Glow);
+                    wide.Opacity = GlowOpacity;
+                    var tight = Edge(StampGlowColour, Math.Max(2, Glow / 2));
+                    tight.Effect = Softened(Math.Max(2, Glow / 3));
+                    tight.Opacity = Math.Min(1, GlowOpacity * 1.2);
+                    host.Children.Add(wide);
+                    host.Children.Add(tight);
                 }
-                host.Children.Add(border);
+                if (HasBorder)
+                {
+                    var border = Edge(BorderColour, 2 * BorderPx);
+                    // The source covers the inside half, leaving the chosen width outside its contour.
+                    var dashes = DashArray(BorderLine, DashLength, DashGap, BorderPx);
+                    if (dashes != null)
+                    {
+                        border.StrokeDashArray = new DoubleCollection(dashes.Select(d => d / 2));
+                        border.StrokeDashCap = BorderLine == LineStyle.Dotted ? PenLineCap.Round : PenLineCap.Flat;
+                    }
+                    host.Children.Add(border);
+                }
+                if (HasGlow && StampNeonGlow)
+                    host.Children.Add(Edge(WhiteHot(StampGlowColour), Math.Max(2, Glow / 4)));
             }
             host.Children.Add(image);
             return host;

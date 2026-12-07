@@ -24,10 +24,11 @@ namespace NoCap.Editor
         {
             if (t == Tool.Stamp)
             {
-                // stamps have no presets; their border is remembered on its own
+                // stamps keep their own look without a list of named presets
                 var s = LookItem(t);
                 (_settings.EditorStampLook ?? new ToolPreset { Tool = "Stamp" }).ApplyTo(s);
                 LoadBorder(s);
+                _colour = s.StampGlowColour;
                 return;
             }
             if (!ToolPresets.Has(t)) return;
@@ -48,6 +49,7 @@ namespace NoCap.Editor
         {
             if (Annotation.TakesBorder(a.Kind)) { _border = a.BorderColour; _borderWidth = a.BorderWidth; }
             if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) { _borderLine = a.BorderLine; _dashLength = a.DashLength; _dashGap = a.DashGap; }
+            if (a.Kind == Tool.Stamp) _stampNeonGlow = a.StampNeonGlow;
             _feather = Annotation.TakesFeather(a.Kind) ? a.Feather : 0;
             if (Annotation.TakesGlow(a.Kind)) { _glow = a.Glow; _glowStrength = a.GlowStrength; } else { _glow = 0; _glowStrength = 0; }
         }
@@ -57,6 +59,7 @@ namespace NoCap.Editor
         {
             if (Annotation.TakesBorder(a.Kind)) { a.BorderChoice = _border; a.BorderWidth = _borderWidth; }
             if (Annotation.TakesBorder(a.Kind) || Annotation.TakesOutlineStyle(a.Kind)) { a.BorderLine = _borderLine; a.DashLength = _dashLength; a.DashGap = _dashGap; }
+            if (a.Kind == Tool.Stamp) a.StampNeonGlow = _stampNeonGlow;
             if (Annotation.TakesFeather(a.Kind)) a.Feather = _feather;
             if (Annotation.TakesGlow(a.Kind)) { a.Glow = _glow; a.GlowStrength = _glowStrength; }
         }

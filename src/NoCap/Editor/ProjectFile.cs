@@ -218,6 +218,7 @@ namespace NoCap.Editor
             Feather = Annotation.TakesFeather(a.Kind) ? a.Feather : 0,
             Glow = Annotation.TakesGlow(a.Kind) ? a.Glow : 0,
             GlowStrength = Annotation.TakesGlow(a.Kind) && a.Glow > 0 ? a.GlowStrength : 0,
+            StampNeonGlow = a.Kind == Tool.Stamp && a.StampNeonGlow,
         };
 
         private static Annotation FromDto(ItemDto d)
@@ -238,6 +239,7 @@ namespace NoCap.Editor
             a.Feather = Annotation.TakesFeather(kind) ? Math.Max(0, d.Feather) : 0;
             a.Glow = Annotation.TakesGlow(kind) ? Math.Max(0, d.Glow) : 0;
             a.GlowStrength = Math.Max(0, d.GlowStrength);
+            a.StampNeonGlow = kind == Tool.Stamp && d.StampNeonGlow;
             if (d.Outline != null && d.Outline.Length >= 6)
             {
                 a.Outline = new List<Point>();
@@ -308,6 +310,7 @@ namespace NoCap.Editor
         [DataMember(Name = "glow", Order = 26, EmitDefaultValue = false)] public double Glow { get; set; }          // neon glow px; missing = off
         [DataMember(Name = "glowStrength", Order = 27, EmitDefaultValue = false)] public double GlowStrength { get; set; } // %; missing = the usual
         [DataMember(Name = "dash", Order = 28, EmitDefaultValue = false)] public double DashLength { get; set; }    // px, 0 = the usual
+        [DataMember(Name = "stampNeonGlow", Order = 30, EmitDefaultValue = false)] public bool StampNeonGlow { get; set; }
         [DataMember(Name = "gap", Order = 29, EmitDefaultValue = false)] public double DashGap { get; set; }        // px (dotted: centre to centre), 0 = the usual
     }
 
