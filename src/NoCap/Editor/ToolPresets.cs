@@ -32,6 +32,7 @@ namespace NoCap.Editor
         [DataMember(Order = 19)] public double DashLength { get; set; } // dashed: px, 0 = the usual
         [DataMember(Order = 20)] public double DashGap { get; set; }    // dashed gap or dotted spacing: px, 0 = the usual
         [DataMember(Order = 21, EmitDefaultValue = false)] public bool StampNeonGlow { get; set; }
+        [DataMember(Order = 22, EmitDefaultValue = false)] public bool CombineNeonCores { get; set; }
         public ExtensionDataObject ExtensionData { get; set; }
 
         public ToolPreset Copy() => (ToolPreset)MemberwiseClone();
@@ -59,6 +60,7 @@ namespace NoCap.Editor
             if (Annotation.TakesBorder(k) || Annotation.TakesOutlineStyle(k)) { a.BorderLine = LineValue; a.DashLength = Math.Max(0, DashLength); a.DashGap = Math.Max(0, DashGap); }
             if (Annotation.TakesFeather(k)) a.Feather = Math.Max(0, Feather);
             if (k == Editor.Tool.Stamp) a.StampNeonGlow = StampNeonGlow;
+            a.CombineNeonCores = Annotation.TakesGlow(k) && CombineNeonCores;
             if (Annotation.TakesGlow(k)) { a.Glow = Math.Max(0, Glow); a.GlowStrength = Math.Max(0, GlowStrength); }
         }
 
@@ -90,6 +92,7 @@ namespace NoCap.Editor
                 Glow = Annotation.TakesGlow(k) ? a.Glow : 0,
                 GlowStrength = Annotation.TakesGlow(k) && a.Glow > 0 ? a.GlowStrength : 0,
                 StampNeonGlow = k == Editor.Tool.Stamp && a.StampNeonGlow,
+                CombineNeonCores = Annotation.TakesGlow(k) && a.CombineNeonCores,
             };
         }
 
@@ -104,7 +107,7 @@ namespace NoCap.Editor
                 p.Amount.ToString("0.##", CultureInfo.InvariantCulture), p.Mode ?? "", (p.Border ?? "").ToUpperInvariant(),
                 p.BorderWidth.ToString("0.##", CultureInfo.InvariantCulture), p.Line ?? "", p.Feather.ToString("0.##", CultureInfo.InvariantCulture),
                 p.Glow.ToString("0.##", CultureInfo.InvariantCulture), p.GlowStrength.ToString("0.##", CultureInfo.InvariantCulture), p.DashLength.ToString("0.##", CultureInfo.InvariantCulture),
-                p.DashGap.ToString("0.##", CultureInfo.InvariantCulture), p.StampNeonGlow);
+                p.DashGap.ToString("0.##", CultureInfo.InvariantCulture), p.StampNeonGlow, p.CombineNeonCores);
         }
     }
 

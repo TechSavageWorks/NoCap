@@ -52,6 +52,7 @@ namespace NoCap.Editor
         private double _dashLength, _dashGap; // px, 0 = the usual
         private double _feather;             // soft edge in px (0 = sharp)
         private double _glow;                // neon glow size in px (0 = off)
+        private bool _combineNeonCores;
         private bool _stampNeonGlow;
         private double _glowStrength;        // neon intensity in % (0 = the usual)
         private ShapeKind _calloutShape = ShapeKind.Rounded;
@@ -554,8 +555,9 @@ namespace NoCap.Editor
         {
             _layer.Children.Clear();
             var editing = _textEdit?.Target;
-            foreach (var a in _doc.Items) if (a != editing) _layer.Children.Add(a.Render(_doc.Image));
-            if (_draft != null && _draft.Kind != Tool.Crop && _draft.Kind != Tool.CutOut) _layer.Children.Add(DraftPreview(_draft).Render(_doc.Image));
+            var items = _doc.Items.Where(a => a != editing);
+            if (_draft != null && _draft.Kind != Tool.Crop && _draft.Kind != Tool.CutOut) items = items.Concat(new[] { DraftPreview(_draft) });
+            NeonCompositor.AddItems(_layer, _doc.Image, items);
             if (editing != null && editing.Kind == Tool.Callout) { var shell = editing.Clone(); shell.Text = ""; _layer.Children.Add(shell.Render(_doc.Image)); }
             DrawSelection();
             if (_undoButton != null) { _undoButton.IsEnabled = _doc.UndoStack.Count > 0; _redoButton.IsEnabled = _doc.RedoStack.Count > 0; }
@@ -1113,7 +1115,7 @@ namespace NoCap.Editor
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
             g.Children.Add(img);
             var c = new Canvas { Width = w, Height = h, ClipToBounds = true };
-            foreach (var a in d.Items) c.Children.Add(a.Render(d.Image));
+            NeonCompositor.AddItems(c, d.Image, d.Items);
             g.Children.Add(c);
             g.Measure(new Size(w, h)); g.Arrange(new Rect(0, 0, w, h)); g.UpdateLayout();
             var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);

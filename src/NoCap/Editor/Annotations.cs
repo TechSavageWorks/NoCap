@@ -57,6 +57,7 @@ namespace NoCap.Editor
         public double DashGap;                    // dashed: space between dashes; dotted: dot centre to dot centre, in px (0 = 2 x the line width)
         public double Feather;                    // soft edge in pixels (TakesFeather kinds); 0 = a sharp edge, as before v0.1.41
         public double Glow;                       // neon glow size in pixels (TakesGlow kinds): the line colour glows round a white-hot core; 0 = off
+        public bool CombineNeonCores;
         public bool StampNeonGlow;                // image items can use a white-hot outline instead of the soft halo
         public double GlowStrength;               // neon glow intensity in %, 0 = the usual (75)
 
@@ -312,20 +313,36 @@ namespace NoCap.Editor
         {
             var host = new Canvas();
             double g = Glow, o = GlowOpacity;
-            Annotation Layer(Color c, double stroke, bool fill)
-            {
-                var l = Clone();
-                l.Glow = 0; l.Feather = 0; l.Shadow = false; l._headFor = Stroke;
-                l.Colour = c; l.Stroke = stroke;
-                if (!fill) l.Fill = Colors.Transparent;
-                return l;
-            }
-            var wide = Layer(Colour, Stroke + g, false).RenderCore(baseImage);
+            var wide = NeonLayer(Colour, Stroke + g, false).RenderCore(baseImage);
             wide.Effect = Softened(g); wide.Opacity = o;
-            var tight = Layer(Colour, Stroke * 1.5 + g / 4, false).RenderCore(baseImage);
+            var tight = NeonLayer(Colour, Stroke * 1.5 + g / 4, false).RenderCore(baseImage);
             tight.Effect = Softened(Math.Max(2, g / 3)); tight.Opacity = Math.Min(1, o * 1.2);
-            var core = Layer(GlowCore, Math.Max(1, Stroke * 0.55), true).RenderCore(baseImage);
-            host.Children.Add(wide); host.Children.Add(tight); host.Children.Add(core);
+            host.Children.Add(wide); host.Children.Add(tight); host.Children.Add(NeonLayer(GlowCore, Math.Max(1, Stroke * 0.55), true).RenderCore(baseImage));
+            return host;
+        }
+
+        private Annotation NeonLayer(Color colour, double stroke, bool fill)
+        {
+            var layer = Clone();
+            layer.Glow = 0; layer.Feather = 0; layer.Shadow = false; layer._headFor = Stroke;
+            layer.Colour = colour; layer.Stroke = stroke;
+            if (!fill) layer.Fill = Colors.Transparent;
+            return layer;
+        }
+
+        public bool HasCombiningNeon => HasGlow && CombineNeonCores && (Kind != Tool.Stamp || StampNeonGlow);
+
+        internal UIElement RenderNeonCore(BitmapSource baseImage)
+        {
+            if (Kind != Tool.Stamp)
+                return NeonLayer(GlowCore, Math.Max(1, Stroke * 0.55), false).RenderCore(baseImage);
+            var source = Stamps.Get(StampId, StampData);
+            if (source == null) return new Canvas();
+            var host = (Canvas)Boxed(new Canvas());
+            var outline = StampOutline(source, host.Width, host.Height);
+            var area = new Rect(-Glow, -Glow, host.Width + 2 * Glow, host.Height + 2 * Glow);
+            host.Clip = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(area), outline);
+            host.Children.Add(StampNeonCore(outline));
             return host;
         }
 
@@ -415,9 +432,7 @@ namespace NoCap.Editor
             }
             if (source != null && (HasBorder || (HasGlow && StampNeonGlow)))
             {
-                var outline = StampContour.For(source).Clone();
-                outline.Transform = new ScaleTransform(host.Width, host.Height);
-                outline.Freeze();
+                var outline = StampOutline(source, host.Width, host.Height);
                 Path Edge(Color colour, double width) => new Path
                 {
                     Data = outline, Stroke = Frozen(colour), StrokeThickness = width, StrokeLineJoin = PenLineJoin.Round,
@@ -447,15 +462,27 @@ namespace NoCap.Editor
                 }
                 if (HasGlow && StampNeonGlow)
                 {
-                    var core = Edge(WhiteHot(StampGlowColour), Math.Max(3, Glow * 0.45));
-                    core.Effect = Softened(Math.Max(2, Glow * 0.3));
-                    core.Opacity = Math.Min(1, GlowOpacity * 1.25);
-                    host.Children.Add(core);
+                    host.Children.Add(StampNeonCore(outline));
                 }
             }
             host.Children.Add(image);
             return host;
         }
+
+        private static Geometry StampOutline(ImageSource source, double width, double height)
+        {
+            var outline = StampContour.For(source).Clone();
+            outline.Transform = new ScaleTransform(width, height);
+            outline.Freeze();
+            return outline;
+        }
+
+        private Path StampNeonCore(Geometry outline) => new Path
+        {
+            Data = outline, Stroke = Frozen(WhiteHot(StampGlowColour)), StrokeThickness = Math.Max(3, Glow * 0.45),
+            StrokeLineJoin = PenLineJoin.Round, Effect = Softened(Math.Max(2, Glow * 0.3)),
+            Opacity = Math.Min(1, GlowOpacity * 1.25),
+        };
 
         private UIElement RenderText(Brush brush)
         {
