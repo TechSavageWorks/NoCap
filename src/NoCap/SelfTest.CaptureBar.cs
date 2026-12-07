@@ -159,7 +159,8 @@ namespace NoCap
                 Press("recent"); Pump();
                 Check(bar.RecentPopup != null && bar.RecentPopup.IsOpen && bar.Buttons["recent"].IsChecked == true, "Recent opens a panel under the bar");
                 Wait(bar.RecentLoaded); Pump();
-                var items = bar.RecentItems.ToList();
+                // Recents also includes edited Library files outside this fixture's capture folder.
+                var items = bar.RecentItems.Where(b => Path.GetDirectoryName((string)b.Tag) == s.CaptureFolder).ToList();
                 Check(items.Count == 3 && (string)items[0].Tag == Path.Combine(s.CaptureFolder, "Bar sample 2.png"), "it lists the latest captures, newest first (" + items.Count + ")");
                 if (items.Count > 0) { items[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(); }
                 Check(opened.Contains("file:Bar sample 2.png") && !bar.RecentPopup.IsOpen, "clicking one opens it in the editor and closes the panel");

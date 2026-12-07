@@ -65,7 +65,9 @@ namespace NoCap
                 A = new Point(5, 6), B = new Point(23, 30),
             };
             string path = Path.Combine(dir, "editable-pointer.png");
-            var editor = new EditorWindow(baseImage, null, "Pointer test", settings, null, pointer: pointer);
+            var localSettings = settings.Clone();
+            localSettings.CaptureFolder = dir;
+            var editor = new EditorWindow(baseImage, null, "Pointer test", localSettings, null, pointer: pointer);
             try
             {
                 Check(editor.Items.Count == 1 && editor.Items[0].IsCapturedPointer
@@ -81,23 +83,29 @@ namespace NoCap
                 Check(editor.Items.Count == 0 && ReadPixels(editor.RenderFinal()).SequenceEqual(basePixels), "deleting the pointer reveals the unchanged screenshot");
                 editor.Undo();
                 Check(editor.Items.Count == 1 && editor.Items[0].IsCapturedPointer, "undo restores the deleted pointer");
+                var reopened = new EditorWindow(EditorWindow.LoadImageFile(path), path, "Reopened pointer", localSettings, null);
+                try
+                {
+                    Check(reopened.Items.Count == 1 && reopened.Items[0].IsCapturedPointer
+                        && reopened.Items[0].A == new Point(53, 38), "reopening the screenshot restores the pointer at its saved position");
+                }
+                finally { reopened.DiscardAndClose(); }
             }
             finally { editor.DiscardAndClose(); }
 
-            if (Native.GetCursorPos(out var at))
+            var area = new System.Drawing.Rectangle(0, 0, 128, 128);
+            using (var image = new System.Drawing.Bitmap(area.Width, area.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             {
-                var area = new System.Drawing.Rectangle(at.X - 64, at.Y - 64, 128, 128);
-                using (var image = new System.Drawing.Bitmap(area.Width, area.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
-                {
-                    var cursor = CapturedPointer.Read(true);
-                    if (cursor != null)
-                    {
-                        Check(cursor.InCapture(image, area)?.IsCapturedPointer == true, "the visible Windows cursor becomes a transparent image item");
-                        var elsewhere = new System.Drawing.Rectangle(area.X + 500, area.Y + 500, area.Width, area.Height);
-                        Check(cursor.InCapture(image, elsewhere) == null && CapturedPointer.Read(false) == null, "screenshots exclude the cursor when it is outside the area or disabled");
-                    }
-                    else Skip("the test desktop did not expose a visible Windows cursor");
-                }
+                var arrow = System.Windows.Forms.Cursors.Arrow;
+                var position = new System.Drawing.Point(64, 64);
+                var cursor = CapturedPointer.ReadShape(arrow.Handle, position);
+                var shape = cursor?.InCapture(image, area);
+                var pixels = shape == null ? Array.Empty<int>() : ReadPixels((BitmapSource)Stamps.Get(shape.StampId, shape.StampData));
+                Check(shape?.IsCapturedPointer == true && pixels.Any(p => A(p) == 0) && pixels.Any(p => A(p) > 0),
+                    "Windows arrow cursor retains both visible pixels and transparency");
+                var elsewhere = new System.Drawing.Rectangle(500, 500, area.Width, area.Height);
+                Check(cursor != null && cursor.InCapture(image, elsewhere) == null && CapturedPointer.Read(false) == null,
+                    "screenshots exclude the cursor when it is outside the area or disabled");
             }
         }
 

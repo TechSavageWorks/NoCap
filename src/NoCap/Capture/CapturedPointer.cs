@@ -34,7 +34,12 @@ namespace NoCap.Capture
         {
             var cursor = new Native.CURSORINFO { cbSize = Marshal.SizeOf(typeof(Native.CURSORINFO)) };
             if (!Native.GetCursorInfo(ref cursor) || (cursor.flags & Native.CURSOR_SHOWING) == 0) return null;
-            IntPtr icon = Native.CopyIcon(cursor.hCursor);
+            return ReadShape(cursor.hCursor, new Point(cursor.ptScreenPos.X, cursor.ptScreenPos.Y));
+        }
+
+        internal static CapturedPointer ReadShape(IntPtr handle, Point position)
+        {
+            IntPtr icon = Native.CopyIcon(handle);
             if (icon == IntPtr.Zero) return null;
             try
             {
@@ -61,8 +66,7 @@ namespace NoCap.Capture
                             int Straight(int shift) => Math.Min(255, (((dark >> shift) & 255) * 255 + alpha / 2) / alpha);
                             pixels[i] = (alpha << 24) | (Straight(16) << 16) | (Straight(8) << 8) | Straight(0);
                         }
-                        return new CapturedPointer(new Rectangle(cursor.ptScreenPos.X - info.xHotspot,
-                            cursor.ptScreenPos.Y - info.yHotspot, w, h), pixels, inverted);
+                        return new CapturedPointer(new Rectangle(position.X - info.xHotspot, position.Y - info.yHotspot, w, h), pixels, inverted);
                     }
                 }
                 finally
@@ -77,13 +81,15 @@ namespace NoCap.Capture
         private static int[] Draw(IntPtr icon, int width, int height, Color background)
         {
             using (var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb))
-            using (var graphics = Graphics.FromImage(bitmap))
             {
-                graphics.Clear(background);
-                IntPtr dc = graphics.GetHdc();
                 bool drawn;
-                try { drawn = Native.DrawIconEx(dc, 0, 0, icon, width, height, 0, IntPtr.Zero, 3); }
-                finally { graphics.ReleaseHdc(dc); }
+                using (var graphics = Graphics.FromImage(bitmap))
+                {
+                    graphics.Clear(background);
+                    IntPtr dc = graphics.GetHdc();
+                    try { drawn = Native.DrawIconEx(dc, 0, 0, icon, width, height, 0, IntPtr.Zero, 3); }
+                    finally { graphics.ReleaseHdc(dc); }
+                }
                 return drawn ? CaptureGeometry.ReadPixels(bitmap) : null;
             }
         }
