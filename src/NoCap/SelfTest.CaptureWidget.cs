@@ -92,7 +92,7 @@ namespace NoCap
                 if (x?.Effect != null)
                 {
                     var img = SampleImage(200, 120);
-                    var framed = x.Effect(img);
+                    var framed = x.Effect(img).Image;
                     Check(framed.PixelWidth > 200 && framed.PixelHeight > 120, "the Framed effect frames the picture (" + framed.PixelWidth + " x " + framed.PixelHeight + ")");
                     x.Share(new CaptureResult { Image = framed, SavedPath = "C:\\x.png", Title = "Sample" });
                     Check(shared.Count == 1 && shared[0].SavedPath == "C:\\x.png" && ReferenceEquals(shared[0].Image, framed), "and the share sends the finished capture there");

@@ -60,7 +60,8 @@ namespace NoCap.Capture
         {
             CaptureResult result;
             Rectangle region;
-            using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb, s.IncludeCursor))
+            var pointer = CapturedPointer.Read(s.IncludeCursor);
+            using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb))
             using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
             {
                 picker.AllowMulti = false;
@@ -68,7 +69,8 @@ namespace NoCap.Capture
                 if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK || picker.SelectedImage == null) return null;
                 region = picker.SelectedTitle == "Desktop" ? ScreenCapture.MonitorUnderCursor() : picker.SelectedRegion;
                 using (var img = picker.SelectedImage)
-                    result = new CaptureResult { Image = ImageFiles.ToBitmapSource(img), Region = picker.SelectedRegion, Title = picker.SelectedTitle };
+                    result = new CaptureResult { Image = ImageFiles.ToBitmapSource(img), Region = picker.SelectedRegion, Title = picker.SelectedTitle,
+                        Pointer = pointer?.InCapture(img, picker.SelectedRegion, picker.SelectedRegions) };
                 result.Info = CaptureInfoBuilder.ForWindow(picker.SelectedWindow, picker.SelectedRegion, CaptureAction.Region.ToString(), picker.SelectedTitle);
             }
             string choice = ChooseAllInOne == null ? "Picture" : await ChooseAllInOne(region);
@@ -87,7 +89,8 @@ namespace NoCap.Capture
 
         private static CaptureResult Pick(CaptureAction action, AppSettings s, Action<RegionSelector> setup)
         {
-            using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb, s.IncludeCursor))
+            var pointer = CapturedPointer.Read(s.IncludeCursor);
+            using (var frozen = ScreenCapture.CaptureVirtualScreen(out var vb))
             using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
             {
                 setup(picker);
@@ -101,6 +104,7 @@ namespace NoCap.Capture
                         Image = keepAlpha ? CaptureGeometry.ToBgraSource(img) : ImageFiles.ToBitmapSource(img),
                         Region = picker.SelectedRegion,
                         Title = picker.SelectedTitle,
+                        Pointer = pointer?.InCapture(img, picker.SelectedRegion, picker.SelectedRegions),
                     };
                     result.Info = CaptureInfoBuilder.ForWindow(picker.SelectedWindow, picker.SelectedRegion, action.ToString(), picker.SelectedTitle);
                     if (action == CaptureAction.FixedRegion) // "Capture last region" repeats the frame

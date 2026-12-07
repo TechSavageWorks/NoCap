@@ -93,7 +93,7 @@ namespace NoCap.Editor
         /// <summary>Where the current tab's capture came from (null when opened from a file).</summary>
         public CaptureInfo Info { get; private set; }
 
-        public EditorWindow(BitmapSource image, string savedPath, string title, AppSettings settings, Action saveSettings, CaptureInfo info = null)
+        public EditorWindow(BitmapSource image, string savedPath, string title, AppSettings settings, Action saveSettings, CaptureInfo info = null, Annotation pointer = null)
         {
             if (image == null) throw new ArgumentNullException(nameof(image));
             _settings = settings;
@@ -162,6 +162,7 @@ namespace NoCap.Editor
 
             _doc = new EditorDocument { Image = ImageOps.Normalize(image), SavedPath = savedPath, Title = title, Info = info };
             RestoreCaptureHistory(_doc);
+            if (pointer != null && !_doc.Items.Any(a => a.IsCapturedPointer)) _doc.Items.Add(pointer.Clone());
             Info = _doc.Info;
             _docs.Add(_doc);
             LoadImage();
@@ -1170,7 +1171,7 @@ namespace NoCap.Editor
             ImageFiles.Write(RenderFinal(), path, _settings.JpegQuality);
             _doc.SavedPath = path;
             _doc.SavedHash = null;
-            if (CaptureEditHistory.Supports(path))
+            if (CaptureEditHistory.Supports(path, stillGif: true))
             {
                 _doc.SavedHash = CaptureEditHistory.Fingerprint(path);
                 ProjectFile.Save(CaptureEditHistory.PathFor(path), _doc.Image, _doc.Items, _doc.Info, _doc.Title,

@@ -29,4 +29,5 @@
 ^src/NoCap/Updates/	Windows and screenshots
 ^src/NoCap/NoCap\.csproj$	Windows and screenshots
 ^src/NoCap/Capture/SettingsWindow.CaptureModes.cs$	Settings;Scrolling capture: fixed parts once, live preview
+^src/NoCap/NoCapApp.cs$	Editor tools and effects
 ^src/NoCap/AppSettings\.cs$	Settings;Windows and screenshots

@@ -90,7 +90,7 @@ namespace NoCap.Editor
             var kinds = PanelKinds;
             var first = First;
 
-            string heading = _selection.Count > 1 ? _selection.Count + " items selected" : _selection.Count == 1 ? (first.IsPiece ? "Moved piece" : ToolName(first.Kind)) : ToolName(_tool);
+            string heading = _selection.Count > 1 ? _selection.Count + " items selected" : _selection.Count == 1 ? (first.IsCapturedPointer ? "Mouse pointer" : first.IsPiece ? "Moved piece" : ToolName(first.Kind)) : ToolName(_tool);
             var h = new TextBlock { Text = heading, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
             _props.Children.Add(h);
@@ -117,7 +117,7 @@ namespace NoCap.Editor
             if (kinds.Any(Annotation.TakesGlow)) GlowSection(first);
             if (kinds.Any(Annotation.TakesFeather)) FeatherSection(first);
             if (kinds.Any(IsEffectArea)) GuideSection();
-            if (kinds.Contains(Tool.Stamp) && !(_selection.Count > 0 && _selection.All(a => a.IsPiece))) StampSection(first);
+            if (kinds.Contains(Tool.Stamp) && !(_selection.Count > 0 && _selection.All(a => a.IsPiece || a.IsCapturedPointer))) StampSection(first);
             if (_tool == Tool.Area && _selection.Count == 0) AreaSection();
             if (_tool == Tool.CutOut) CutOutSection();
             if (_tool == Tool.Crop) CropSection();
@@ -625,7 +625,7 @@ namespace NoCap.Editor
             b.Click += (s, e) =>
             {
                 _stampId = id; _stampData = data;
-                ApplyToSelection(a => a.Kind == Tool.Stamp, a => { a.StampId = id; a.StampData = data; });
+                ApplyToSelection(a => a.Kind == Tool.Stamp && !a.IsCapturedPointer, a => { a.StampId = id; a.StampData = data; });
                 if (_tool != Tool.Stamp && _selection.Count == 0) SelectTool(Tool.Stamp); else RefreshProperties();
             };
             return b;
