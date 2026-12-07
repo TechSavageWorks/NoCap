@@ -106,12 +106,12 @@ namespace NoCap
                     && editor.Items[2].Anchors.Count == 2 && editor.Items[2].Anchors[0].Out == new Point(20, 5)
                     && editor.Items[3].Anchors.Count == 2 && editor.Items[3].Anchors[0].At == new Point(90, 90),
                     "Path Pen starts with selected items and finishes consecutive curves as separate paths");
-                var path = editor.Items[2];
-                var anchor = path.Anchors[0];
-                editor.TestConvertPathPoint(path, 0, anchor.At + new Vector(1, 0));
+                var curve = editor.Items[2];
+                var anchor = curve.Anchors[0];
+                editor.TestConvertPathPoint(curve, 0, anchor.At + new Vector(1, 0));
                 Check(anchor.At == new Point(10, 20) && anchor.In == anchor.At && anchor.Out == anchor.At,
                     "Alt-click removes both handles without deleting or moving the point, even with minor mouse jitter");
-                editor.TestConvertPathPoint(path, 0, new Point(30, 10));
+                editor.TestConvertPathPoint(curve, 0, new Point(30, 10));
                 Check(anchor.At == new Point(10, 20) && anchor.In == new Point(-10, 30) && anchor.Out == new Point(30, 10),
                     "Alt-drag creates two handles while leaving the anchor in place");
             }
