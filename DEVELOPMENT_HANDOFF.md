@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: v0.1.94 fixes editor drops for additional image formats and shell virtual files, with a real pointer drag test.
 - v0.1.93: live encoded GIF quality previews, an animation timeline from the primary editor, and improved image drag and drop. Windows Checks run 47744394492 passed on 19f0381, including a preview-to-output pixel comparison, transparent GIF import and both drop paths.
 - v0.1.92 shipped GIF playback. Windows checks passed on 8b149c0 (run 47743071451), and both release asset checksums matched.
 - In flight: v0.1.92 adds animated GIF preview in the editor, with play/pause and preservation of the original animation when saving still edits. Windows validation pending.
