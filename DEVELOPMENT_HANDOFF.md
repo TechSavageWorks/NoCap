@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- v0.1.98 is staged, not published. PR #106 passed physical Recents right-click, popup focus, native Delete, confirmation and cancel. Exact full main run 47909378743 then failed because the captured WPF button had been replaced after window activation, and independently reported a premature end in automatic scrolling. This test-only checkpoint reacquires the same fixture from the connected visual tree before calculating screen coordinates or testing focus; it does not change application behavior, scrolling criteria, version, or release rules. Hosted evidence is pending. No tag while required full Windows checks are red.
 - In flight: v0.1.97 adds before-and-after comparisons from two Library images.
 - v0.1.96: per-preset output naming and folders, Ticket evidence starter and a 24 MiB Library thumbnail pixel budget. Windows release checks passed on 33cf3b5 in run 47753059352. The earlier expanded run passed the new feature tests before timing out in live scrolling capture.
 - v0.1.95: Windows shell file-drop support. Windows Checks run 47746992495 passed on d7d53fc, including an actual File Explorer drag onto the editor canvas.
