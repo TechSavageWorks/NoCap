@@ -521,6 +521,26 @@ namespace NoCap
                     bool onlyFixtures = intendedSelection.SetEquals(editor.RecentSelection);
                     Check(onlyFixtures, theme + " the active Recents selection contains only the intended test captures");
                     if (!onlyFixtures) continue;
+                    // Activated() can rebuild Recents, detaching the Button we validated earlier.
+                    // Resolve the same fixture in the current editor visual tree after any activation.
+                    Button LiveRecent(string path, bool focus)
+                    {
+                        var source = PresentationSource.FromVisual(editor);
+                        Button live = null;
+                        bool found = source != null && ScPumpUntil(() =>
+                        {
+                            live = editor.RecentButtons.FirstOrDefault(b =>
+                                StringComparer.OrdinalIgnoreCase.Equals(EditorWindow.RecentPathOf(b), path)
+                                && PresentationSource.FromVisual(b) == source);
+                            if (live == null) return false;
+                            live.BringIntoView();
+                            editor.UpdateLayout();
+                            return PresentationSource.FromVisual(live) == source
+                                && live.IsVisible && live.ActualWidth > 0 && live.ActualHeight > 0
+                                && (!focus || (live.Focus() && live.IsKeyboardFocusWithin));
+                        }, 5000);
+                        return found ? live : null;
+                    }
                     string batchTitle = "Move 2 captures to the Recycle Bin?";
                     // Exercise popup Delete before opening a confirmation from the owner window.
                     // Otherwise the previous modal can retain the hosted desktop's popup input grab.
@@ -528,12 +548,15 @@ namespace NoCap
                     {
                         // Drive the same native mouse route a person uses; do not synthesize
                         // a menu that may never acquire a WindowSource keyboard grab.
-                        var thumbnail = byPath[paths[1]];
                         var handle = new System.Windows.Interop.WindowInteropHelper(editor).Handle;
                         editor.Activate(); DoSetForeground(handle);
                         if (GetWindowRect(handle, out var frame))
                             RealCtrlClick(new Point((frame.Left + frame.Right) / 2, frame.Top + 14), ctrl: false);
-                        thumbnail.BringIntoView(); Pump(); editor.UpdateLayout();
+                        Pump();
+                        var thumbnail = LiveRecent(paths[1], focus: false);
+                        Check(thumbnail != null && intendedSelection.SetEquals(editor.RecentSelection),
+                            "Recents still has the connected native target and exact fixture selection after activation");
+                        if (thumbnail == null || !intendedSelection.SetEquals(editor.RecentSelection)) continue;
                         var at = ScreenCentre(thumbnail);
                         var pixel = new System.Drawing.Point((int)Math.Round(at.X), (int)Math.Round(at.Y));
                         var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
@@ -570,12 +593,18 @@ namespace NoCap
                             + ", dialog=" + popupDelete + ")");
                         if (menu?.IsOpen == true) { menu.IsOpen = false; Pump(); }
                     }
-                    editor.Activate(); byPath[paths[1]].Focus(); Pump();
+                    editor.Activate(); Pump();
+                    var focusedRecent = LiveRecent(paths[1], focus: true);
+                    Check(focusedRecent != null && intendedSelection.SetEquals(editor.RecentSelection),
+                        theme + " live Recents tile has focus with the original selection");
+                    if (focusedRecent == null || !intendedSelection.SetEquals(editor.RecentSelection)) continue;
                     Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
                         && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
                         theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
                     // The canvas is not a tab stop: a real click must still move focus away from Recents.
-                    byPath[paths[1]].Focus(); Pump();
+                    var recentBeforeCanvas = LiveRecent(paths[1], focus: true);
+                    Check(recentBeforeCanvas != null, theme + " live thumbnail has focus before the canvas click");
+                    if (recentBeforeCanvas == null) continue;
                     RealCtrlClick(ScreenCentre(editor.CanvasFocusTarget), ctrl: false); Pump();
                     Check(editor.CanvasFocusTarget.IsKeyboardFocusWithin
                         && !AnswerCaptureDelete(editor, () => DoKey(0x2E), null, false)
