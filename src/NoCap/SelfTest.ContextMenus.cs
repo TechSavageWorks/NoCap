@@ -130,7 +130,7 @@ namespace NoCap
             // on a shape
             editor.SetSelection(new[] { rect });
             var shape = editor.BuildCanvasMenu(new Point(60, 50), rect);
-            Check(MenusIds(shape) == "copy,cut,duplicate,delete,-,front,back,-,style,preset,-,openclipboard", "the shape menu has Copy, Cut, Duplicate, Delete, Bring to front, Send to back, Edit style, Save as preset, Open image from clipboard (" + MenusIds(shape) + ")");
+            Check(MenusIds(shape) == "copy,cut,duplicate,delete,-,front,back,-,style,preset,-,openclipboard,editpoints,addpoint", "the shape menu has Copy, Cut, Duplicate, Delete, Bring to front, Send to back, Edit style, Save as preset, Open image from clipboard (" + MenusIds(shape) + ")");
             Check(NcMenu.Find(shape, "copy").InputGestureText == "Ctrl+C" && NcMenu.Find(shape, "cut").InputGestureText == "Ctrl+X" && NcMenu.Find(shape, "duplicate").InputGestureText == "Ctrl+D" && NcMenu.Find(shape, "delete").InputGestureText == "Del",
                 "the shape menu shows the shortcuts (Ctrl+C, Ctrl+X, Ctrl+D, Del)");
             Check(MenusEnabled(shape, "front") && !MenusEnabled(shape, "back") && MenusEnabled(shape, "style") && MenusEnabled(shape, "preset"), "for the bottom shape, Bring to front is on and Send to back is greyed");

@@ -50,9 +50,45 @@ namespace NoCap
                 EditorTemplates(editor, settings);
             }
             finally { editor.DiscardAndClose(); }
+            EditorPathAnchors(settings, dir);
             EditorPointer(settings, dir);
             EditorStampEffects(settings, dir);
             EditorArgs(dir);
+        }
+
+        private static void EditorPathAnchors(AppSettings settings, string dir)
+        {
+            var arrow = new Annotation { Kind = Tool.Arrow, A = new Point(20, 100), B = new Point(140, 100), Colour = Colors.Black, Stroke = 4 };
+            arrow.Anchors = PathAnchor.From(arrow);
+            arrow.Anchors[0].Out = new Point(45, 20);
+            arrow.Anchors[1].In = new Point(115, 20);
+            var start = PathAnchor.GeometryOf(arrow.Anchors, false).Bounds;
+            int added = PathAnchor.Insert(arrow.Anchors, false, new Point(80, 40));
+            var after = PathAnchor.GeometryOf(arrow.Anchors, false).Bounds;
+            Check(added == 1 && arrow.Anchors.Count == 3 && Math.Abs(start.Top - after.Top) < 0.01
+                && arrow.Hit(new Point(80, 40)), "inserting a point on a curved arrow preserves the curve and hit testing");
+            var copy = arrow.Clone();
+            copy.Anchors[1].Move(new Point(80, 20));
+            Check(copy.Anchors[1].In.Y < arrow.Anchors[1].In.Y && arrow.Anchors[1].At.Y == 40, "moving an anchor moves its handles and keeps undo snapshots separate");
+            var ellipse = new Annotation { Kind = Tool.Ellipse, A = new Point(25, 25), B = new Point(125, 85), Stroke = 3, Colour = Colors.Red, Fill = Colors.Blue };
+            ellipse.Anchors = PathAnchor.From(ellipse);
+            ellipse.ClosedPath = true;
+            Check(ellipse.Anchors.Count == 4 && ellipse.Hit(new Point(75, 55)), "ellipses become closed curves with editable handles and a selectable fill");
+            string path = Path.Combine(dir, "edited-paths.nocap");
+            var image = Solid(180, 140, Colors.White);
+            ProjectFile.Save(path, image, new[] { arrow, ellipse }, null, "Paths");
+            var opened = ProjectFile.Load(path);
+            Check(opened.Items[0].Anchors[1].At == arrow.Anchors[1].At && opened.Items[0].Anchors[1].In == arrow.Anchors[1].In
+                && opened.Items[1].ClosedPath, "project files retain editable path anchors and handles");
+            var editor = new EditorWindow(image, null, "Path menu", settings, null);
+            try
+            {
+                editor.AddAnnotation(arrow);
+                editor.SetSelection(new[] { arrow });
+                var menu = editor.BuildCanvasMenu(new Point(80, 40), arrow);
+                Check(menu.Items.OfType<MenuItem>().Any(m => Equals(m.Tag, "addpoint")), "the arrow right-click menu allows adding an anchor");
+            }
+            finally { editor.DiscardAndClose(); }
         }
 
         private static void EditorPointer(AppSettings settings, string dir)
@@ -665,7 +701,7 @@ namespace NoCap
                 editor.SelectTool(t);
                 Pump();
             }
-            Check(editor.CurrentTool == Tool.Area, "every tool can be selected and its panel built");
+            Check(editor.CurrentTool == Tool.PathPen, "every tool can be selected and its panel built");
             var items = new[]
             {
                 new Annotation { Kind = Tool.Callout, A = new Point(40, 300), B = new Point(220, 380), Tail = new Point(300, 470), Text = "Hi", Colour = Colors.Black, Stroke = 2 },

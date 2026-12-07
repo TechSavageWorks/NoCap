@@ -221,6 +221,7 @@ namespace NoCap.Editor
             items["rectangle"] = AddTool(Tool.Rectangle, Icons.Rectangle, "Rectangle (R)");
             items["ellipse"] = AddTool(Tool.Ellipse, Icons.Ellipse, "Ellipse (E)");
             items["pen"] = AddTool(Tool.Pen, EditorIcons.Pen, "Freehand pen (P)");
+            items["pathpen"] = AddTool(Tool.PathPen, EditorIcons.Pen, "Path pen (J)");
             items["highlight"] = AddTool(Tool.Highlight, Icons.Highlight, "Highlight (H)");
             items["text"] = AddTool(Tool.Text, Icons.Text, "Text (T)");
             items["callout"] = AddTool(Tool.Callout, EditorIcons.Callout, "Callout: text in a bubble with a tail you can drag (K)");
@@ -794,6 +795,7 @@ namespace NoCap.Editor
         {
             CommitText();
             CancelDrag();
+            ClearPen();
             if (_doc != null) _doc.Zoom = _zoom;
             _doc = d;
             Info = d.Info;

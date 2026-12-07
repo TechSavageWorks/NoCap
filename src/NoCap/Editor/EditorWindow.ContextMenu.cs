@@ -118,7 +118,12 @@ namespace NoCap.Editor
         /// </summary>
         internal ContextMenu BuildCanvasMenu(Point p, Annotation hit)
         {
-            if (hit != null) return BuildShapeMenu();
+            if (hit != null)
+            {
+                var shapeMenu = BuildShapeMenu();
+                PathMenu(shapeMenu, hit, p);
+                return shapeMenu;
+            }
             var m = NcMenu.Create("Picture menu");
             bool selected = _selection.Count > 0;
             var area = SelectionArea;
