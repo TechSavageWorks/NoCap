@@ -619,9 +619,13 @@ namespace NoCap
                     bool chosen = ScPumpUntil(() => arrowsSeen?.Chosen == "Up" && !arrowsSeen.Showing, 3000);
                     Check(chosen, "scroll arrows: a physical click picks Up and the arrows go");
                     if (!chosen) ScPress(0x1B);
-                }, "up arrow click", arrows: true, waitOne: true, startOffset: 240);
-                Check(clickedUp?.Direction == "Up" && !clickedUp.Manual && clickedUp.Stitch?.Height > area.Height && sv.VerticalOffset <= 1,
-                    "scroll arrows: Up captures from the current position to the top (" + clickedUp?.StopReason + ")");
+                }, "up arrow click", arrows: true, waitOne: true, endMs: 60000, startOffset: 240);
+                // The shorter run still probes the input surface, then checks other wheel targets and the
+                // end-of-page settling delay. On hosted Windows it can reach offset zero before that pass finishes.
+                Check(clickedUp?.Direction == "Up" && !clickedUp.Manual && clickedUp.Stitch?.Height > area.Height
+                    && sv.VerticalOffset <= 1 && clickedUp.StopReason == "reached the end",
+                    "scroll arrows: Up captures from the current position to the top (" + (clickedUp?.Stitch?.Height ?? 0)
+                        + " rows, offset " + sv.VerticalOffset.ToString("0") + ", " + clickedUp?.StopReason + ")");
 
                 var manualUp = Run(true, true, p =>
                 {
