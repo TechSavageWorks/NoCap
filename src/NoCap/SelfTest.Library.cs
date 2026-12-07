@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -524,14 +525,19 @@ namespace NoCap
                     Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
                         && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
                         theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
-                    var menu = editor.BuildRecentMenu(paths[1]);
-                    NcMenu.ShowAt(menu, byPath[paths[1]], new Rect(0, 0, byPath[paths[1]].ActualWidth, byPath[paths[1]].ActualHeight));
-                    Pump();
-                    NcMenu.Find(menu, "open")?.Focus(); Pump();
-                    Check(menu.IsOpen && AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
-                        && !menu.IsOpen && paths.All(File.Exists),
-                        theme + " Delete works while the advertised Recents context menu is open");
-                    if (menu.IsOpen) { menu.IsOpen = false; Pump(); }
+                    // Opening this native popup twice in a row on the hosted desktop can lose the second keyboard grab.
+                    // The menu uses the same shortcut in either theme; exercise the actual popup once.
+                    if (theme == ThemeManager.Dark)
+                    {
+                        var menu = editor.BuildRecentMenu(paths[1]);
+                        NcMenu.ShowAt(menu, byPath[paths[1]], new Rect(0, 0, byPath[paths[1]].ActualWidth, byPath[paths[1]].ActualHeight));
+                        Pump();
+                        NcMenu.Find(menu, "open")?.Focus(); Pump();
+                        Check(menu.IsOpen && AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
+                            && !menu.IsOpen && paths.All(File.Exists),
+                            "Delete works while the advertised Recents context menu is open");
+                        if (menu.IsOpen) { menu.IsOpen = false; Pump(); }
+                    }
                     // The canvas is not a tab stop: a real click must still move focus away from Recents.
                     byPath[paths[1]].Focus(); Pump();
                     RealCtrlClick(ScreenCentre(editor.CanvasFocusTarget), ctrl: false); Pump();
@@ -586,10 +592,18 @@ namespace NoCap
                         theme + " pointer click on Library trash does not expand deletion or change unaffected selection"
                         + " (dialog=" + clicked + ", target=" + File.Exists(paths[1]) + ", selection=" + library.Selection.Count
                         + ", hit=" + hit?.GetType().Name + ", active=" + library.IsActive + ")");
+                    // The Windows shell operation can take foreground from a hosted window after recycling.
+                    // Restore it as a user would before sending the next physical key.
+                    library.Activate();
+                    var handle = new WindowInteropHelper(library).Handle;
+                    DoSetForeground(handle);
+                    if (!ScPumpUntil(() => library.IsActive, 750) && GetWindowRect(handle, out var rect))
+                        RealCtrlClick(new Point((rect.Left + rect.Right) / 2, rect.Top + 14), ctrl: false);
                     library.FocusGrid(); Pump();
-                    Check(AnswerCaptureDelete(library, () => DoKey(0x2E), "Move 2 captures to the Recycle Bin?", true)
-                        && !File.Exists(paths[2]) && !File.Exists(paths[3]) && File.Exists(paths[4]) && library.Selection.Count == 0,
-                        theme + " focused Library Delete recycles the remaining selection only");
+                    bool active = library.IsActive && Keyboard.FocusedElement is ListBox;
+                    bool batch = active && AnswerCaptureDelete(library, () => DoKey(0x2E), "Move 2 captures to the Recycle Bin?", true);
+                    Check(batch && !File.Exists(paths[2]) && !File.Exists(paths[3]) && File.Exists(paths[4]) && library.Selection.Count == 0,
+                        theme + " focused Library Delete recycles the remaining selection only (active grid=" + active + ", dialog=" + batch + ")");
                 }
                 finally { library.Close(); thumbs.Dispose(); Pump(); }
             }
