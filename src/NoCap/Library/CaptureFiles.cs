@@ -415,6 +415,27 @@ namespace NoCap.Library
 
         // ---------------- rename and delete ----------------
 
+        /// <summary>Quiet, keyboard-accessible action on an individual capture thumbnail.</summary>
+        internal static Button MakeDeleteButton(Action delete)
+        {
+            var button = new Button
+            {
+                Content = Icons.Make("M3,4 L13,4 M6,4 L6,2 L10,2 L10,4 M4,4 L5,14 L11,14 L12,4 M7,7 L7,11 M9,7 L9,11", 13),
+                Style = (Style)Application.Current.Resources["Nc.Button"],
+                Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0),
+                Margin = new Thickness(0, 0, 3, 3), HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+            };
+            button.Click += (s, e) => { e.Handled = true; delete(); };
+            return button;
+        }
+
+        internal static void NameDeleteButton(Button button, string name)
+        {
+            System.Windows.Automation.AutomationProperties.SetName(button, "Delete " + name);
+            button.ToolTip = "Move " + name + " to the Recycle Bin";
+        }
+
         /// <summary>Asks before moving captures to the Recycle Bin (the library's own wording).</summary>
         public static bool ConfirmDelete(Window owner, IList<string> paths)
         {

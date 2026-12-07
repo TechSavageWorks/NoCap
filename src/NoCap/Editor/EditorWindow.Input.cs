@@ -767,7 +767,8 @@ namespace NoCap.Editor
             bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             bool handled = true;
-            if (PathKey(key, ctrl)) { }
+            if (key == Key.Delete && mods == ModifierKeys.None && HandleRecentDelete(focused, e.IsRepeat)) { }
+            else if (PathKey(key, ctrl)) { }
             else if (ctrl && key == Key.Z) Undo();
             else if (ctrl && key == Key.Y) Redo();
             else if (AreaKey(key, ctrl, shift)) { }

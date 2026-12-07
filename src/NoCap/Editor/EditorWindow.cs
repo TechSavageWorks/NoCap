@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using Path = System.IO.Path;
 using Microsoft.Win32;
 using NoCap.Capture;
+using NoCap.Library;
 using NoCap.Themes;
 using NoCap.Ui;
 
@@ -1081,7 +1082,10 @@ namespace NoCap.Editor
         {
             if (RecentHeld) { _pendingRecent = items; return; } // never pull a button out from under a press or a drag
             _pendingRecent = null;
+            var previousFocus = Keyboard.FocusedElement as Button;
+            var previousPath = RecentButtons.Contains(previousFocus) ? RecentPathOf(previousFocus) : null;
             _recentPanel.Children.Clear();
+            _recentSelected.IntersectWith(items.Select(i => i.Path));
             if (items.Count == 0)
             {
                 var t = new TextBlock { Text = "Captures you save show up here.", VerticalAlignment = VerticalAlignment.Center };
@@ -1098,17 +1102,23 @@ namespace NoCap.Editor
                 var star = RecentStar(path);
                 picture.Children.Add(star);
                 var ring = new Border { Child = picture, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1), BorderBrush = Brushes.Transparent };
-                var b = new Button { Content = ring, Padding = new Thickness(1), Margin = new Thickness(0, 0, 6, 0), MinWidth = 0, MinHeight = 0, ToolTip = Path.GetFileName(path) + "\n" + Path.GetDirectoryName(path), Template = PopupMenu.FlatTemplate() };
+                var b = new Button { Content = ring, Padding = new Thickness(1), MinWidth = 0, MinHeight = 0, ToolTip = Path.GetFileName(path) + "\n" + Path.GetDirectoryName(path), Template = PopupMenu.FlatTemplate() };
                 AutomationName(b, "Open " + Path.GetFileName(path));
                 b.Click += (s, e) => { ClearRecentSelection(); OpenFileWithErrors(path); };
                 WireRecentItem(b, path);
                 b.MouseEnter += (s, e) => UpdateRecentStar(star);
                 b.MouseLeave += (s, e) => UpdateRecentStar(star);
-                _recentPanel.Children.Add(b);
+                var tile = new Grid { Margin = new Thickness(0, 0, 6, 0) };
+                var delete = CaptureFiles.MakeDeleteButton(() => DeleteRecent(new[] { path }));
+                CaptureFiles.NameDeleteButton(delete, Path.GetFileName(path));
+                tile.Children.Add(b);
+                tile.Children.Add(delete); // sibling of the open button: no selection, open or drag when clicked
+                _recentPanel.Children.Add(tile);
                 UpdateRecentStar(star);
             }
-            _recentSelected.IntersectWith(items.Select(i => i.Path));
             ShowRecentSelection();
+            if (previousPath != null)
+                RecentButtons.FirstOrDefault(b => string.Equals(RecentPathOf(b), previousPath, StringComparison.OrdinalIgnoreCase))?.Focus();
         }
 
         // ---------- output ----------

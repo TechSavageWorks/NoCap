@@ -653,7 +653,11 @@ namespace NoCap.Library
                 case Key.Home: MoveTo(0, shift); break;
                 case Key.End: MoveTo(_results.Count - 1, shift); break;
                 case Key.Enter: OpenSelected(); break;
-                case Key.Delete: DeleteSelected(); break;
+                case Key.Delete:
+                    // Only the capture grid owns this shortcut, not a tile action, scrollbar or the window itself.
+                    if (Keyboard.Modifiers != ModifierKeys.None || focused != _list) return;
+                    if (!e.IsRepeat) DeleteSelected();
+                    break;
                 case Key.F2: if (_renameBox != null && _renameBox.IsEnabled) { _renameBox.Focus(); _renameBox.SelectAll(); } break;
                 case Key.Escape: ClearSelection(); break;
                 default: return;
@@ -748,15 +752,16 @@ namespace NoCap.Library
             CaptureFiles.StartDrag(tile, items.Select(i => i.Path).ToArray(), dim);
         }
 
-        private void DeleteSelected()
+        private void DeleteSelected() => DeleteItems(SelectedItems());
+
+        internal void DeleteTile(LibraryItem item) => DeleteItems(new[] { item });
+
+        private void DeleteItems(IEnumerable<LibraryItem> items)
         {
-            var items = SelectedItems();
-            if (items.Count == 0) return;
             var paths = items.Select(i => i.Path).ToList();
             if (!CaptureFiles.ConfirmDelete(this, paths)) return;
             bool ok = CaptureFiles.Delete(this, paths, _index, out var error);
-            _selected.Clear(); _focus = null;
-            RefreshNow();
+            RefreshNow(); // prunes only captures that disappeared; unaffected selections stay picked
             if (!ok) NcDialog.Show(this, "Some files weren't deleted", error ?? "Windows didn't delete every file.", null, "OK", null, false, DialogKind.Warning);
         }
 

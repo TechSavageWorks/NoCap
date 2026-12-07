@@ -60,6 +60,7 @@ namespace NoCap.Library
         private readonly Border _starHost; // the click target for the star: bigger than the glyph, never starts a drag
         private readonly TextBlock _badge = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, Padding = new Thickness(5, 1, 5, 1) };
         private readonly Border _badgeHost;
+        internal Button DeleteButton { get; }
         private Point? _pressAt;
         private bool _hover;
         private bool _selectOnRelease;
@@ -104,6 +105,8 @@ namespace NoCap.Library
             picture.Children.Add(frame);
             picture.Children.Add(_starHost);
             picture.Children.Add(_badgeHost);
+            DeleteButton = CaptureFiles.MakeDeleteButton(() => { if (Item != null) _owner.DeleteTile(Item); });
+            picture.Children.Add(DeleteButton);
             var stack = new DockPanel();
             var text = new StackPanel { Margin = new Thickness(2, 6, 2, 0) };
             text.Children.Add(_name);
@@ -141,6 +144,7 @@ namespace NoCap.Library
             Item = item;
             if (item == null) { _image.Source = null; return; }
             if (Math.Abs(Width - (_owner.TileWidth + 16)) > 0.5) ApplySize();
+            CaptureFiles.NameDeleteButton(DeleteButton, item.Name);
             _name.Text = item.Name;
             _meta.Text = item.Time.ToString("g") + (string.IsNullOrEmpty(item.App) ? "" : " · " + item.App);
             ToolTip = item.Name + (string.IsNullOrEmpty(item.WindowTitle) ? "" : "\n" + item.WindowTitle);
