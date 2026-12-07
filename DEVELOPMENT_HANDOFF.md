@@ -1,6 +1,7 @@
 # Development handoff
 
 ## Current state
+- In flight: v0.1.92 adds animated GIF preview in the editor, with play/pause and preservation of the original animation when saving still edits. Windows validation pending.
 - v0.1.89: choose Layered or Combine cores for Neon overlaps.
 - v0.1.88: prevent an empty draft redraw from crashing on the first Path Pen click.
 - v0.1.87: keep Path Pen active between separate curves and add visual joining and splitting.
