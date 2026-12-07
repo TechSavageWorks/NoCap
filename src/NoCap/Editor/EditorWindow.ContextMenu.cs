@@ -507,14 +507,7 @@ namespace NoCap.Editor
                     Rename = null,
                     Favourite = paths.All(IsRecentFavourite),
                     SetFavourite = on => SetRecentFavourite(paths, on),
-                    Delete = () =>
-                    {
-                        if (!CaptureFiles.ConfirmDelete(this, paths)) return;
-                        bool ok = CaptureFiles.Delete(this, paths, null, out var error);
-                        ClearRecentSelection();
-                        RefreshRecent(force: true);
-                        if (!ok) NcDialog.Show(this, "Some files weren't deleted", error ?? "Windows didn't delete every file.", null, "OK", null, false, DialogKind.Warning);
-                    },
+                    Delete = () => DeleteRecent(paths),
                 });
             return CaptureFiles.BuildMenu(new CaptureFiles.MenuTarget
             {
@@ -530,15 +523,37 @@ namespace NoCap.Editor
                 Rename = () => PromptRenameRecent(path),
                 Favourite = IsRecentFavourite(path),
                 SetFavourite = on => SetRecentFavourite(new[] { path }, on),
-                Delete = () =>
-                {
-                    var list = new[] { path };
-                    if (!CaptureFiles.ConfirmDelete(this, list)) return;
-                    bool ok = CaptureFiles.Delete(this, list, null, out var error);
-                    RefreshRecent(force: true);
-                    if (!ok) NcDialog.Show(this, "The file wasn't deleted", error ?? "Windows didn't delete it.", null, "OK", null, false, DialogKind.Warning);
-                },
+                Delete = () => DeleteRecent(new[] { path }),
             });
+        }
+
+        // A plain Delete belongs to Recents only when an actual thumbnail opener has keyboard focus.
+        // In particular, an item action, scrollbar or unrelated editor control must not delete captures.
+        private bool HandleRecentDelete(DependencyObject focused, bool isRepeat)
+        {
+            if (!(focused is Button button) || !RecentButtons.Contains(button)) return false;
+            if (!isRepeat)
+            {
+                var selected = RecentSelection;
+                if (selected.Count > 0) DeleteRecent(selected);
+                else
+                {
+                    string path = RecentPathOf(button);
+                    if (_doc?.IsAt(path) == true) DeleteRecent(new[] { path });
+                }
+            }
+            return true;
+        }
+
+        private void DeleteRecent(IList<string> paths)
+        {
+            if (!CaptureFiles.ConfirmDelete(this, paths)) return;
+            bool ok = CaptureFiles.Delete(this, paths, null, out var error);
+            _recentSelected.RemoveWhere(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase) && !File.Exists(path));
+            ShowRecentSelection();
+            RefreshRecent(force: true);
+            if (!ok) NcDialog.Show(this, paths.Count == 1 ? "The file wasn't deleted" : "Some files weren't deleted",
+                error ?? "Windows didn't delete every file.", null, "OK", null, false, DialogKind.Warning);
         }
 
         // ---------- recent strip: favourites ----------
@@ -668,7 +683,7 @@ namespace NoCap.Editor
         {
             get
             {
-                var buttons = _recentPanel.Children.OfType<Button>().Where(b => b.ActualWidth > 0).ToList();
+                var buttons = _recentPanel.Children.OfType<Grid>().Where(tile => tile.ActualWidth > 0).ToList();
                 return buttons.Count > 0 ? buttons.Average(b => b.ActualWidth + b.Margin.Left + b.Margin.Right) : ThumbHeight * 1.6 + 12;
             }
         }
@@ -677,7 +692,8 @@ namespace NoCap.Editor
         internal double RecentScrollTarget => _recentScrollTimer != null && _recentScrollTimer.IsEnabled ? _recentTarget : _recentScroller.HorizontalOffset;
         internal ScrollViewer RecentScroller => _recentScroller;
         internal void ReloadRecent() => RefreshRecent(force: true);
-        internal List<Button> RecentButtons => _recentPanel.Children.OfType<Button>().ToList();
+        internal List<Button> RecentButtons => _recentPanel.Children.OfType<Grid>().Select(tile => (Button)tile.Children[0]).ToList();
+        internal List<Button> RecentDeleteButtons => _recentPanel.Children.OfType<Grid>().Select(tile => (Button)tile.Children[1]).ToList();
         internal bool RecentScrolling => _recentScrollTimer != null && _recentScrollTimer.IsEnabled;
 
         /// <summary>The wheel over the strip scrolls it sideways (down = right, toward older captures) and never zooms the picture.</summary>

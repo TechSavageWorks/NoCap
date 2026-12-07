@@ -322,3 +322,9 @@ README screenshots: run Checks by hand (`workflow_dispatch`, full on, print_scre
 ## Approved scope (history, not standing authorization)
 - Dec 5 2026: owner asked to hold v0.1.0 until all of phase 1 was in; it was published once it was.
 - Dec 5 2026: owner approved Azure signing and full releases (push, PR, merge, tag, publish signed builds once checks pass) for NoCap, and a public repository.
+
+## v0.1.98 candidate: Recents and Library deletion
+
+- PR #104 adds focus-scoped Delete for the selected captures and a per-item trash button with the existing confirmation and Recycle Bin behavior. A per-item action does not remove any other selection.
+- Functional checkpoint `0ef205cd66b087d4abf6c226330a2c2b3b9b347c`: hosted Windows quick/affected sections passed 1,321 checks in run 47886446832, including keyboard, pointer, both compact themes, guard for search/canvas, cancellation, retained selection, and fixture-only Recycle Bin. Windows installer, layout and routing passed.
+- Release staging changes only version and notes/handoff. Recheck the exact staged PR; after merge follow existing Windows checks and signing, publish v0.1.98 once, and verify the download digests and update contract before announcing.

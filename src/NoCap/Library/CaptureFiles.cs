@@ -415,6 +415,27 @@ namespace NoCap.Library
 
         // ---------------- rename and delete ----------------
 
+        /// <summary>Quiet, keyboard-accessible action on an individual capture thumbnail.</summary>
+        internal static Button MakeDeleteButton(Action delete)
+        {
+            var button = new Button
+            {
+                Content = Icons.Make(EditorIcons.Delete, 13),
+                Style = (Style)Application.Current.Resources["Nc.Button"],
+                Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0),
+                Margin = new Thickness(0, 0, 3, 3), HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+            };
+            button.Click += (s, e) => { e.Handled = true; delete(); };
+            return button;
+        }
+
+        internal static void NameDeleteButton(Button button, string name)
+        {
+            System.Windows.Automation.AutomationProperties.SetName(button, "Delete " + name);
+            button.ToolTip = "Move " + name + " to the Recycle Bin";
+        }
+
         /// <summary>Asks before moving captures to the Recycle Bin (the library's own wording).</summary>
         public static bool ConfirmDelete(Window owner, IList<string> paths)
         {
@@ -503,6 +524,18 @@ namespace NoCap.Library
             if (GuideAction == null) guide.Visibility = Visibility.Collapsed;
             NcMenu.Separator(m);
             NcMenu.Item(m, "delete", "_Delete", t.Delete, "Del", EditorIcons.Delete, any && t.Delete != null);
+            if (any && t.Delete != null)
+            {
+                // The popup owns key events while open; the gesture text does not bind a shortcut.
+                m.PreviewKeyDown += (s, e) =>
+                {
+                    if (e.Key != Key.Delete || Keyboard.Modifiers != ModifierKeys.None) return;
+                    e.Handled = true;
+                    if (e.IsRepeat) return;
+                    m.IsOpen = false;
+                    m.Dispatcher.BeginInvoke(t.Delete, System.Windows.Threading.DispatcherPriority.Input);
+                };
+            }
             return m;
         }
 
