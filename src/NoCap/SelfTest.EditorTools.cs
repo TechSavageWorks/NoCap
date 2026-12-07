@@ -79,8 +79,13 @@ namespace NoCap
                 var saved = CaptureEditHistory.Load(path, CaptureEditHistory.Fingerprint(path));
                 Check(saved?.Items.Count == 1 && saved.Items[0].IsCapturedPointer
                     && ReadPixels(saved.Image).SequenceEqual(basePixels), "the saved capture preserves the pointer and the original screenshot pixels");
-                editor.DeleteSelection();
-                Check(editor.Items.Count == 0 && ReadPixels(editor.RenderFinal()).SequenceEqual(basePixels), "deleting the pointer reveals the unchanged screenshot");
+                editor.TrackPointerPress(new Point(56, 42));
+                Check(!editor.TryRemoveHeldPointer(leftPressed: false), "right-click alone keeps the captured pointer");
+                editor.TrackPointerPress(new Point(120, 100));
+                Check(!editor.TryRemoveHeldPointer(leftPressed: true), "the chord leaves the pointer alone when left-click started elsewhere");
+                editor.TrackPointerPress(new Point(56, 42));
+                Check(editor.TryRemoveHeldPointer(leftPressed: true) && editor.Items.Count == 0
+                    && ReadPixels(editor.RenderFinal()).SequenceEqual(basePixels), "holding left-click on the pointer and pressing right-click removes just the pointer");
                 editor.Undo();
                 Check(editor.Items.Count == 1 && editor.Items[0].IsCapturedPointer, "undo restores the deleted pointer");
                 var reopened = new EditorWindow(EditorWindow.LoadImageFile(path), path, "Reopened pointer", localSettings, null);

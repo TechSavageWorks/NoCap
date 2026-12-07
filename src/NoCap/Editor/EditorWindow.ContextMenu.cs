@@ -46,8 +46,11 @@ namespace NoCap.Editor
             }
         }
 
+        private bool _pointerChord;
+
         private void InitMenusAndRecentScroll()
         {
+            _surface.PreviewMouseRightButtonDown += OnCanvasRightPress;
             _surface.MouseRightButtonUp += OnCanvasRightClick;
             _recentScroller.PreviewMouseWheel += OnRecentWheel;
             SourceInitialized += (s, e) =>
@@ -59,8 +62,15 @@ namespace NoCap.Editor
 
         // ---------- canvas menus ----------
 
+        private void OnCanvasRightPress(object sender, MouseButtonEventArgs e)
+        {
+            _pointerChord = TryRemoveHeldPointer(e.LeftButton == MouseButtonState.Pressed);
+            if (_pointerChord) e.Handled = true;
+        }
+
         private void OnCanvasRightClick(object sender, MouseButtonEventArgs e)
         {
+            if (_pointerChord) { _pointerChord = false; e.Handled = true; return; }
             if (_mode != DragMode.None) return;
             CommitText();
             var p = ImagePoint(e);
