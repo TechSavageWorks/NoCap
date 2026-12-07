@@ -59,7 +59,9 @@ function Invoke-Sign([string]$file) {
     $sign = Get-SignTool
     $extra = @()
     if ($env:NOCAP_AZ_LOGGED_IN -eq 'true') {
-        & $sign code trusted-signing $file `
+        # On Azure-hosted runners the default chain can stop at managed identity
+        # before reaching the CLI, even though azure/login succeeded via OIDC.
+        & $sign code trusted-signing $file --azure-credential-type azure-cli `
             --trusted-signing-endpoint $env:SIGN_ENDPOINT `
             --trusted-signing-account $env:SIGN_ACCOUNT `
             --trusted-signing-certificate-profile $env:SIGN_PROFILE
