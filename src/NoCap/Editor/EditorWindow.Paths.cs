@@ -78,7 +78,7 @@ namespace NoCap.Editor
                 if (item.Anchors == null) Commit(() => EnsurePath(item));
                 SelectTool(Tool.Select);
                 SetSelection(new[] { item });
-            }, null, EditorIcons.Pen);
+            }, null, EditorIcons.PathPen);
             bool onPath = item.Hit(at);
             NcMenu.Item(menu, "addpoint", "_Add point here", () =>
             {
@@ -89,7 +89,7 @@ namespace NoCap.Editor
                 });
                 SelectTool(Tool.Select);
                 SetSelection(new[] { item });
-            }, null, EditorIcons.Pen, onPath);
+            }, null, EditorIcons.PathPen, onPath);
             var anchors = item.Anchors;
             if (anchors == null) return;
             int index = anchors.FindIndex(a => (a.At - at).Length <= 8 * Unit);
@@ -100,8 +100,8 @@ namespace NoCap.Editor
                 _activeAnchor = Math.Max(0, Math.Min(index, anchors.Count - 1));
                 DrawSelection();
             }, null, EditorIcons.Delete, anchors.Count > (item.ClosedPath ? 3 : 2));
-            NcMenu.Item(menu, "smoothpoint", "_Smooth point", () => Commit(() => SmoothPoint(item, index)), null, EditorIcons.Pen);
-            NcMenu.Item(menu, "cornerpoint", "Make _corner", () => Commit(() => anchors[index].In = anchors[index].Out = anchors[index].At), null, EditorIcons.Pen);
+            NcMenu.Item(menu, "smoothpoint", "_Smooth point", () => Commit(() => SmoothPoint(item, index)), null, EditorIcons.PathPen);
+            NcMenu.Item(menu, "cornerpoint", "Make _corner", () => Commit(() => anchors[index].In = anchors[index].Out = anchors[index].At), null, EditorIcons.PathPen);
         }
 
         private static void SmoothPoint(Annotation item, int index)

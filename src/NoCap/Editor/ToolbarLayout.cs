@@ -33,7 +33,7 @@ namespace NoCap.Editor
             I("rectangle", "Rectangle", Icons.Rectangle, 95),
             I("ellipse", "Ellipse", Icons.Ellipse, 95),
             I("pen", "Freehand pen", EditorIcons.Pen, 95),
-            I("pathpen", "Path pen", EditorIcons.Pen, 80),
+            I("pathpen", "Path pen", EditorIcons.PathPen, 80),
             I("highlight", "Highlight", Icons.Highlight, 95),
             I("text", "Text", Icons.Text, 85),
             I("callout", "Callout", EditorIcons.Callout, 85),
