@@ -28,11 +28,16 @@ namespace NoCap.Library
                 first = Math.Max(1, (int)(room * a / (a + b)));
                 second = room - first;
             }
-            int width = stacked ? common : first + Gutter + second;
+            const int minPanelWidth = 84;
+            int panelOne = stacked ? Math.Max(minPanelWidth, common) : Math.Max(minPanelWidth, first);
+            int panelTwo = stacked ? panelOne : Math.Max(minPanelWidth, second);
+            int width = stacked ? panelOne : panelOne + Gutter + panelTwo;
             int height = stacked ? first + second + 2 * Caption + Gutter : common + Caption;
-            var one = new Rect(0, Caption, stacked ? common : first, stacked ? first : common);
-            var two = new Rect(stacked ? 0 : first + Gutter, stacked ? first + 2 * Caption + Gutter : Caption,
-                stacked ? common : second, stacked ? second : common);
+            int secondX = stacked ? 0 : panelOne + Gutter;
+            int secondY = stacked ? first + 2 * Caption + Gutter : Caption;
+            int firstWidth = stacked ? common : first, secondWidth = stacked ? common : second;
+            var one = new Rect((panelOne - firstWidth) / 2, Caption, firstWidth, stacked ? first : common);
+            var two = new Rect(secondX + (panelTwo - secondWidth) / 2, secondY, secondWidth, stacked ? second : common);
             var drawing = new DrawingVisual();
             RenderOptions.SetBitmapScalingMode(drawing, BitmapScalingMode.HighQuality);
             using (var dc = drawing.RenderOpen())
@@ -42,13 +47,13 @@ namespace NoCap.Library
                 dc.DrawImage(after, two);
             }
 
-            Annotation Label(string text, Rect rect) => new Annotation
+            Annotation Label(string text, int x, int imageTop) => new Annotation
             {
-                Kind = Tool.Text, Text = text, A = new Point(rect.X + 6, rect.Y - Caption + 5),
-                B = new Point(rect.X + 6, rect.Y - Caption + 5), FontPx = 20,
+                Kind = Tool.Text, Text = text, A = new Point(x + 6, imageTop - Caption + 5),
+                B = new Point(x + 6, imageTop - Caption + 5), FontPx = 20,
                 Font = "Segoe UI", Colour = Colors.Black, Stroke = 1
             };
-            labels = new[] { Label("Before", one), Label("After", two) };
+            labels = new[] { Label("Before", 0, Caption), Label("After", secondX, secondY) };
             var result = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             result.Render(drawing);
             result.Freeze();
