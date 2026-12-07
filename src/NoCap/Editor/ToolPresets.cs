@@ -110,7 +110,7 @@ namespace NoCap.Editor
     {
         public static bool Has(Tool t) => t != Tool.Select && t != Tool.Crop && t != Tool.CutOut && t != Tool.Eyedropper && t != Tool.Stamp && t != Tool.Area;
 
-        public static bool UsesColour(Tool k) => k != Tool.Blur && k != Tool.Pixelate && k != Tool.Spotlight && k != Tool.Crop && k != Tool.CutOut && k != Tool.Stamp && k != Tool.Eyedropper && k != Tool.Area;
+        public static bool UsesColour(Tool k) => k != Tool.Blur && k != Tool.Pixelate && k != Tool.Spotlight && k != Tool.Crop && k != Tool.CutOut && k != Tool.Eyedropper && k != Tool.Area;
         public static bool UsesStroke(Tool k) => k == Tool.Arrow || k == Tool.Line || k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Pen || k == Tool.Callout
                                                   || k == Tool.Magnify || k == Tool.Step || k == Tool.Text || k == Tool.Blur || k == Tool.Pixelate;
         public static bool UsesFill(Tool k) => k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Callout || k == Tool.Text || k == Tool.Blur || k == Tool.Pixelate;

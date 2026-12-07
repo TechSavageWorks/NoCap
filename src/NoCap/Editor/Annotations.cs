@@ -131,9 +131,9 @@ namespace NoCap.Editor
         public double BorderPx => BorderWidth > 0 ? BorderWidth : Kind == Tool.Step ? Math.Max(1.5, StepDiameter / 14) : 2;
         /// <summary>Kinds whose edge can be feathered (softened into the picture).</summary>
         public static bool TakesFeather(Tool k) => k == Tool.Line || k == Tool.Arrow || k == Tool.Pen || k == Tool.Rectangle || k == Tool.Ellipse
-                                                    || k == Tool.Highlight || k == Tool.Blur || k == Tool.Pixelate || k == Tool.Spotlight;
+                                                    || k == Tool.Highlight || k == Tool.Blur || k == Tool.Pixelate || k == Tool.Spotlight || k == Tool.Stamp;
         /// <summary>Drawn kinds that can glow like neon, a laser or a lightsaber.</summary>
-        public static bool TakesGlow(Tool k) => k == Tool.Line || k == Tool.Arrow || k == Tool.Pen || k == Tool.Rectangle || k == Tool.Ellipse;
+        public static bool TakesGlow(Tool k) => k == Tool.Line || k == Tool.Arrow || k == Tool.Pen || k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Stamp;
         public bool HasFeather => Feather > 0 && TakesFeather(Kind);
         public bool HasGlow => Glow > 0 && TakesGlow(Kind);
         /// <summary>The glow's intensity, 0..1.</summary>
@@ -271,7 +271,7 @@ namespace NoCap.Editor
         /// <summary>Builds the visual for this item. The base image is needed by blur, pixelate, spotlight and magnify.</summary>
         public UIElement Render(BitmapSource baseImage)
         {
-            var el = HasGlow ? RenderNeon(baseImage) : RenderCore(baseImage);
+            var el = HasGlow && Kind != Tool.Stamp ? RenderNeon(baseImage) : RenderCore(baseImage);
             // callouts and magnifiers put the shadow on their outline only; a glow takes the place of a shadow
             bool shadow = Shadow && SupportsShadow && !HasGlow && Kind != Tool.Callout && Kind != Tool.Magnify;
             // blur, pixelate and spotlight feather their own edge (a mask, or only the dimmed part); the rest soften the whole drawing
@@ -366,15 +366,52 @@ namespace NoCap.Editor
                 case Tool.Callout:
                     return RenderCallout(brush);
                 case Tool.Stamp:
-                    var img = new Image { Source = Stamps.Get(StampId, StampData), Stretch = Stretch.Fill };
-                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                    if (!HasBorder) return Boxed(img);
-                    var framed = new Grid();
-                    framed.Children.Add(img);
-                    framed.Children.Add(Bordered(new Rectangle()));
-                    return Boxed(framed);
+                    return RenderStamp();
             }
             return new Canvas();
+        }
+
+        public Color StampGlowColour => Colour.A > 0 ? Colour : Colors.DeepSkyBlue;
+
+        private UIElement RenderStamp()
+        {
+            var source = Stamps.Get(StampId, StampData);
+            var image = new Image { Source = source, Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            if (!HasBorder && !HasGlow) return Boxed(image);
+
+            var host = (Canvas)Boxed(new Canvas());
+            image.Width = host.Width;
+            image.Height = host.Height;
+            if (HasGlow)
+            {
+                image.Effect = new DropShadowEffect
+                {
+                    Color = StampGlowColour, ShadowDepth = 0, BlurRadius = Glow,
+                    Opacity = GlowOpacity, RenderingBias = RenderingBias.Quality,
+                };
+            }
+            if (HasBorder && source != null)
+            {
+                var outline = StampContour.For(source).Clone();
+                outline.Transform = new ScaleTransform(host.Width, host.Height);
+                outline.Freeze();
+                var border = new Path
+                {
+                    Data = outline, Stroke = Frozen(BorderColour), StrokeThickness = 2 * BorderPx,
+                    StrokeLineJoin = PenLineJoin.Round,
+                };
+                // The image covers the inside half of the stroke, leaving the chosen width outside its contour.
+                var dashes = DashArray(BorderLine, DashLength, DashGap, BorderPx);
+                if (dashes != null)
+                {
+                    border.StrokeDashArray = new DoubleCollection(dashes.Select(d => d / 2));
+                    border.StrokeDashCap = BorderLine == LineStyle.Dotted ? PenLineCap.Round : PenLineCap.Flat;
+                }
+                host.Children.Add(border);
+            }
+            host.Children.Add(image);
+            return host;
         }
 
         private UIElement RenderText(Brush brush)

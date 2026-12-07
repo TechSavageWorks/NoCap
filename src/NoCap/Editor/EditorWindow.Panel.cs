@@ -46,7 +46,7 @@ namespace NoCap.Editor
 
         private Annotation First => _selection.FirstOrDefault();
 
-        private static bool HasColour(Tool k) => k != Tool.Blur && k != Tool.Pixelate && k != Tool.Spotlight && k != Tool.Crop && k != Tool.CutOut && k != Tool.Stamp && k != Tool.Area;
+        private static bool HasColour(Tool k) => k != Tool.Blur && k != Tool.Pixelate && k != Tool.Spotlight && k != Tool.Crop && k != Tool.CutOut && k != Tool.Area;
         private static bool HasStroke(Tool k) => k == Tool.Arrow || k == Tool.Line || k == Tool.Rectangle || k == Tool.Ellipse || k == Tool.Pen || k == Tool.Callout
                                                   || k == Tool.Magnify || k == Tool.Step || k == Tool.Text || k == Tool.Blur || k == Tool.Pixelate;
         private static bool HasFont(Tool k) => k == Tool.Text || k == Tool.Callout;
@@ -178,8 +178,9 @@ namespace NoCap.Editor
 
         private void ColourSection(Annotation first)
         {
-            var current = first != null && HasColour(first.Kind) ? first.Colour : _colour;
-            var p = Section("Colour");
+            bool stamp = first?.Kind == Tool.Stamp || (first == null && _tool == Tool.Stamp);
+            var current = first != null && HasColour(first.Kind) ? (stamp ? first.StampGlowColour : first.Colour) : _colour;
+            var p = Section(stamp ? "Glow colour" : "Colour");
             foreach (var (name, hex) in Palette)
             {
                 var c = ImageOps.ParseColour(hex, Colors.Red);
@@ -494,14 +495,15 @@ namespace NoCap.Editor
         {
             var item = first != null && Annotation.TakesGlow(first.Kind) ? first : null;
             double size = item?.Glow ?? _glow, strength = item?.GlowStrength ?? _glowStrength;
-            var p = Section("Neon glow");
+            bool stamp = item?.Kind == Tool.Stamp || (item == null && _tool == Tool.Stamp);
+            var p = Section(stamp ? "Glow" : "Neon glow");
             foreach (var (name, px) in GlowSizes)
             {
                 var v = px;
                 p.Children.Add(Choice(name, "Neon glow " + name.ToLowerInvariant(), px == 0 ? size <= 0 : size > 0 && GlowSizes.Where(g => g.Px > 0).OrderBy(g => Math.Abs(g.Px - size)).First().Px == px, () => SetGlow(v)));
             }
             if (size <= 0) return;
-            Hint("The line colour is the glow; the middle burns almost white.");
+            if (!stamp) Hint("The line colour is the glow; the middle burns almost white.");
             var q = Section("Glow strength");
             if (strength <= 0) strength = 75;
             foreach (var (name, pc) in GlowStrengths)
