@@ -112,7 +112,13 @@ namespace NoCap.Recording
                 _previewFrame = -1;
                 _previewStart = sample.Item2;
                 _previewEnd = sample.Item3;
-                _gifPreviewStatus.Text = "Encoded preview · " + preview.Width + " × " + preview.Height + " px";
+                long sampledDuration = sample.Item3 - sample.Item2;
+                bool complete = sample.Item2 == 0 && sampledDuration >= plan.OutputDuration;
+                long estimatedBytes = complete ? sample.Item1.LongLength
+                    : (long)Math.Ceiling(sample.Item1.LongLength * (double)plan.OutputDuration / Math.Max(1, sampledDuration));
+                _gifPreviewStatus.Text = "Encoded preview · " + preview.Width + " × " + preview.Height + " px · "
+                    + (complete ? "File size " : "Estimated file size ")
+                    + (estimatedBytes < 1024 ? estimatedBytes + " B" : FormatSize(estimatedBytes));
                 ShowEncodedGif(_playhead);
             }
             catch (OperationCanceledException) { }
@@ -131,6 +137,7 @@ namespace NoCap.Recording
             }
         }
 
+        internal string GifPreviewDescription => _gifPreviewStatus.Text;
         internal Task GifPreviewWork => _previewWork;
         internal BitmapSource GifPreviewImage => _previewBitmap;
     }

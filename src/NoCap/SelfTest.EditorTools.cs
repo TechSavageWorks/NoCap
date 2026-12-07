@@ -69,6 +69,22 @@ namespace NoCap
             {
                 Check(editor.ImportDrop(new DataObject(DataFormats.FileDrop, new[] { path }))
                     && editor.Tabs.Any(tab => tab.SavedPath == path), "editor drop opens an image file in its own tab");
+                string webp = Path.Combine(dir, "dropped-image.webp");
+                ImageFiles.Write(image, webp, settings.JpegQuality);
+                Check(editor.ImportDrop(new DataObject(DataFormats.FileDrop, new[] { webp }))
+                    && editor.CurrentImage.PixelWidth == 30, "editor drop opens a NoCap WebP without requiring an optional codec");
+                byte[] descriptor = new byte[596];
+                descriptor[0] = 1;
+                System.Text.Encoding.Unicode.GetBytes("virtual-image.png").CopyTo(descriptor, 76);
+                var virtualFile = new DataObject();
+                virtualFile.SetData("FileGroupDescriptorW", new MemoryStream(descriptor));
+                virtualFile.SetData("FileContents", File.OpenRead(path));
+                try
+                {
+                    Check(editor.ImportDrop(virtualFile) && editor.Tabs.Last().Title == "virtual-image",
+                        "editor drop opens file contents offered without a local file path");
+                }
+                finally { ((Stream)virtualFile.GetData("FileContents")).Dispose(); }
                 using (var png = File.OpenRead(path))
                     Check(editor.ImportDrop(new DataObject("PNG", png)) && editor.CurrentImage.PixelWidth == 30
                         && editor.Info?.Mode == "Drop", "editor drop accepts PNG data as an editable image");
@@ -99,7 +115,7 @@ namespace NoCap
                 Check(play.Visibility == Visibility.Visible && play.IsEnabled, "GIF: animated file shows playback controls");
                 var first = editor.CurrentImage;
                 Click(play);
-                Check(Equals(play.Content, "Pause GIF"), "GIF: play starts the animation");
+                Check(System.Windows.Automation.AutomationProperties.GetName(play) == "Pause GIF", "GIF: play starts the animation");
                 bool advanced = ScPumpUntil(() => (uint)ReadPixels(editor.DisplayedImage)[width + 1] == 0xFF0000FFu, 2500);
                 Click(play);
                 var paused = editor.DisplayedImage;

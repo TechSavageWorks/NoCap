@@ -172,6 +172,21 @@ namespace NoCap
                     editor.ClearRecentSelection();
                 }
 
+                var importTile = editor.RecentButtons.FirstOrDefault(b => !editor.Tabs.Any(tab => tab.SavedPath == DragPathOf(b)));
+                if (importTile != null)
+                {
+                    string importPath = DragPathOf(importTile);
+                    var start = ScreenCentre(importTile);
+                    var canvas = editor.PointToScreen(new Point(180, 220));
+                    if (!DragCovered(start, editor, "the editor import source") && !DragCovered(canvas, editor, "the editor drop target"))
+                    {
+                        bool dragged = RealDrag(start, canvas, null);
+                        Check(dragged && editor.Tabs.Any(tab => tab.SavedPath == importPath)
+                            && CaptureFiles.LastDrag?.Result == DragDropEffects.Copy,
+                            "a real mouse drop over the editor canvas opens an editable tab");
+                    }
+                }
+
                 // 2. library -> the same window, one capture and then two selected
                 var s = settings.Clone();
                 s.LibraryReadText = false;

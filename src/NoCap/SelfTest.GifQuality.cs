@@ -100,6 +100,7 @@ namespace NoCap
             Check(tw.GifPreviewImage != null && tw.GifPreviewImage.PixelWidth == g.Width
                 && g.Frames.Any(frame => frame.SequenceEqual(ReadPixels(tw.GifPreviewImage).Select(pixel => (uint)pixel))),
                 "quality preview shows real encoded pixels matching the saved GIF");
+            Check(tw.GifPreviewDescription.Contains("File size"), "GIF review shows the file size before export");
             Check(!g.Loops && g.Frames.Count <= 6, "saving writes the GIF again: plays once, " + g.Frames.Count + " frames");
             Check(!tw.SaveEnabled, "after saving there's nothing left to save");
             // back to the defaults for the tests that follow (the window itself stays saved, so closing it doesn't ask)

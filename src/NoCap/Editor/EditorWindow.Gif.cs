@@ -4,16 +4,20 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using NoCap.Capture;
+using NoCap.Recording;
+using NoCap.Ui;
 
 namespace NoCap.Editor
 {
     internal sealed partial class EditorWindow
     {
         private Button _gifButton, _editGifButton;
+        private Border _gifToolbar;
         private EditorDocument _gifDocument;
         private GifAnimation _gif;
         private DispatcherTimer _gifTimer;
@@ -22,38 +26,57 @@ namespace NoCap.Editor
         internal Button GifPlaybackButton => _gifButton;
         internal BitmapSource DisplayedImage => (BitmapSource)_imageView.Source;
 
-        private Button BuildGifButton()
+        private UIElement BuildGifToolbar()
         {
-            _gifButton = new Button
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var label = new TextBlock
             {
-                Content = "Play GIF",
-                Visibility = Visibility.Collapsed,
-                Margin = new Thickness(0, 0, 10, 0),
-                MinHeight = 22,
-                Padding = new Thickness(6, 0, 6, 0)
+                Text = "GIF animation", FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0)
             };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
+            _gifButton = new Button { Margin = new Thickness(0, 0, 8, 0) };
+            SetGifPlaying(false);
             _gifButton.Click += (s, e) => ToggleGifPlayback();
-            DockPanel.SetDock(_gifButton, Dock.Left);
-            return _gifButton;
-        }
-
-        private Button BuildEditGifButton()
-        {
             _editGifButton = new Button
             {
-                Content = "Edit GIF",
-                ToolTip = "Trim or cut the animation and change GIF quality",
-                Visibility = Visibility.Collapsed,
-                Margin = new Thickness(0, 0, 10, 0),
-                MinHeight = 22,
-                Padding = new Thickness(6, 0, 6, 0)
+                Content = Icons.WithText(RecIcons.Gif, "Edit GIF"),
+                ToolTip = "Trim or cut the animation and change GIF quality"
             };
-            _editGifButton.Click += async (s, e) =>
+            _editGifButton.SetResourceReference(Button.StyleProperty, "Nc.Primary");
+            AutomationProperties.SetName(_editGifButton, "Edit GIF");
+            _editGifButton.Click += async (s, e) => await EditAnimation(_doc);
+            row.Children.Add(label);
+            row.Children.Add(_gifButton);
+            row.Children.Add(_editGifButton);
+
+            _gifToolbar = new Border
             {
-                var open = EditorExtensions.EditGif;
-                if (open == null || _gif == null) return;
-                var document = _doc;
-                StopGifPreview();
+                Child = row, Padding = new Thickness(10, 5, 10, 5),
+                BorderThickness = new Thickness(0, 0, 0, 1), Visibility = Visibility.Collapsed
+            };
+            _gifToolbar.SetResourceReference(Border.BackgroundProperty, "Nc.Panel");
+            _gifToolbar.SetResourceReference(Border.BorderBrushProperty, "Nc.Line");
+            DockPanel.SetDock(_gifToolbar, Dock.Top);
+            return _gifToolbar;
+        }
+
+        private void SetGifPlaying(bool playing)
+        {
+            string label = playing ? "Pause GIF" : "Play GIF";
+            _gifButton.Content = Icons.WithText(playing ? RecIcons.Pause : RecIcons.Play, label);
+            AutomationProperties.SetName(_gifButton, label);
+        }
+
+        private async System.Threading.Tasks.Task EditAnimation(EditorDocument document)
+        {
+            var open = EditorExtensions.EditGif;
+            if (open == null || !_docs.Contains(document)) return;
+            if (document != _doc) SwitchTo(document);
+            if (_gif == null) return;
+            StopGifPreview();
+            try
+            {
                 if (!await open(document.AnimatedGifPath, this) || _closing || !_docs.Contains(document)) return;
                 if (document.UndoStack.Count == 0 && document.Items.Count == 0)
                 {
@@ -62,9 +85,8 @@ namespace NoCap.Editor
                 }
                 if (_doc == document) { CloseGif(); LoadImage(); }
                 RefreshRecent(force: true);
-            };
-            DockPanel.SetDock(_editGifButton, Dock.Left);
-            return _editGifButton;
+            }
+            catch (Exception ex) { NcDialog.Error(this, "Couldn't refresh the GIF", document.SavedPath, ex); }
         }
 
         private void RefreshGif()
@@ -95,7 +117,8 @@ namespace NoCap.Editor
             }
 
             StopGifPreview();
-            _gifButton.Visibility = _gif == null ? Visibility.Collapsed : Visibility.Visible;
+            _gifToolbar.Visibility = _gif == null ? Visibility.Collapsed : Visibility.Visible;
+            _gifButton.Visibility = _gifToolbar.Visibility;
             _editGifButton.Visibility = _gif == null || EditorExtensions.EditGif == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -104,7 +127,7 @@ namespace NoCap.Editor
             if (_gifTimer?.IsEnabled == true)
             {
                 _gifTimer.Stop();
-                _gifButton.Content = "Play GIF";
+                SetGifPlaying(false);
                 return;
             }
             if (_gif == null || !_gifButton.IsEnabled) return;
@@ -126,7 +149,7 @@ namespace NoCap.Editor
                 {
                     _gifLoops = 0;
                     _gifTimer.Stop();
-                    _gifButton.Content = "Play GIF";
+                    SetGifPlaying(false);
                     return;
                 }
             }
@@ -140,7 +163,7 @@ namespace NoCap.Editor
                 _imageView.Source = _gif.ReadFrame(_gifFrame);
                 _gifTimer.Interval = _gif.Delay(_gifFrame);
                 _gifTimer.Start();
-                _gifButton.Content = "Pause GIF";
+                SetGifPlaying(true);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is System.Runtime.InteropServices.ExternalException)
             {
@@ -155,7 +178,7 @@ namespace NoCap.Editor
             _gifTimer?.Stop();
             _gifFrame = _gifLoops = 0;
             _imageView.Source = _doc.Image;
-            _gifButton.Content = "Play GIF";
+            SetGifPlaying(false);
             _gifButton.IsEnabled = _doc.UndoStack.Count == 0 && _doc.Items.Count == 0;
             _gifButton.ToolTip = _gifButton.IsEnabled ? null : "Undo still-image edits to play the GIF.";
         }

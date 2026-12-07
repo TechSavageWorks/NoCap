@@ -27,6 +27,11 @@ namespace NoCap.Editor
         internal ContextMenu BuildTabMenu(EditorDocument tab)
         {
             var menu = NcMenu.Create("Editor tab menu");
+            if (tab.AnimatedGifPath != null && EditorExtensions.EditGif != null)
+            {
+                NcMenu.Item(menu, "editgif", "_Edit GIF", async () => await EditAnimation(tab));
+                NcMenu.Separator(menu);
+            }
             int index = _docs.IndexOf(tab);
             NcMenu.Item(menu, "closetab", "Close _tab", () => CloseTab(_docs.IndexOf(tab)), icon: EditorIcons.Close, enabled: index >= 0);
             NcMenu.Item(menu, "closeother", "Close _other tabs", () => CloseTabs(_docs.Where(d => d != tab)), enabled: _docs.Count > 1);
