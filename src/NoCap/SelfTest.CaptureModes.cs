@@ -24,6 +24,7 @@ namespace NoCap
         {
             TestStitching();
             TestMultiArea();
+            TestEditPickedAreas();
             TestFixedClamp();
             TestDelays(settings);
             TestPresets();
@@ -225,6 +226,31 @@ namespace NoCap
                 }
             }
             Throws(() => { using (var b = CaptureGeometry.ToBitmap(src, W, H)) CaptureGeometry.ComposeMulti(b, new[] { new DRect(100, 100, 5, 5) }, true); }, "No area", "multi-area: nothing selected is refused");
+        }
+
+        private static void TestEditPickedAreas()
+        {
+            var bounds = new DRect(0, 0, 200, 150);
+            using (var bitmap = CaptureGeometry.ToBitmap(ScrollPage(bounds.Width, bounds.Height), bounds.Width, bounds.Height))
+            using (var picker = new RegionSelector(bitmap, bounds, showMagnifier: false) { Mode = PickerMode.Multi })
+            {
+                picker.TestDrag(new DPoint(20, 20), new DPoint(60, 50), add: true);
+                picker.TestDrag(new DPoint(120, 90), new DPoint(155, 120), add: true);
+                var untouched = new DRect(120, 90, 35, 30);
+                picker.TestEditPicked(new DPoint(40, 35), new DPoint(50, 55));
+                Check(picker.Picked.SequenceEqual(new[] { new DRect(30, 40, 40, 30), untouched }),
+                    "multi-area: interior drag moves the first area without changing pick order");
+                picker.TestEditPicked(new DPoint(69, 69), new DPoint(79, 84));
+                var resized = new DRect(30, 40, 50, 45);
+                Check(picker.Picked.SequenceEqual(new[] { resized, untouched }),
+                    "multi-area: a corner drag resizes both sides");
+                picker.TestEditPicked(new DPoint(55, 40), new DPoint(55, 20), cancel: true);
+                Check(picker.Picked.SequenceEqual(new[] { resized, untouched }),
+                    "multi-area: Escape cancels the drag and keeps all picks");
+                picker.TestEditPicked(new DPoint(30, 60), new DPoint(-30, 70));
+                Check(picker.Picked.SequenceEqual(new[] { new DRect(0, 40, 80, 45), untouched }),
+                    "multi-area: edge resize clamps to the capture bounds and leaves the other sides fixed");
+            }
         }
 
         // ---------------- fixed-size frame ----------------

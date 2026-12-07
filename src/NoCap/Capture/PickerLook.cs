@@ -217,20 +217,20 @@ namespace NoCap.Capture
         }
 
         /// <summary>The selection or a picked area's outline (and handles), drawn just inside the box like v0.1.50's.</summary>
-        public void DrawOutline(Graphics g, Rectangle box, bool picked = false)
+        public void DrawOutline(Graphics g, Rectangle box, bool picked = false, bool pickedHandles = false)
         {
             if (box.Width <= 0 || box.Height <= 0) return;
             var keep = g.PixelOffsetMode;
             g.PixelOffsetMode = PixelOffsetMode.Half;
             if (Look.Contrast) g.DrawRectangle(picked ? _pickedUnder : _under, box.X, box.Y, box.Width - 1, box.Height - 1);
             g.DrawRectangle(picked ? _picked : _outline, box.X, box.Y, box.Width - 1, box.Height - 1);
-            if (Look.ShowHandles && !picked && box.Width > HandleSize * 3 && box.Height > HandleSize * 3)
+            if (Look.ShowHandles && (!picked || pickedHandles) && box.Width > HandleSize * 3 && box.Height > HandleSize * 3)
             {
                 int cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2, r = box.Right - 1, b = box.Bottom - 1;
                 foreach (var p in new[] { new Point(box.X, box.Y), new Point(cx, box.Y), new Point(r, box.Y), new Point(box.X, cy), new Point(r, cy), new Point(box.X, b), new Point(cx, b), new Point(r, b) })
                 {
                     var h = new Rectangle(p.X - HandleSize / 2, p.Y - HandleSize / 2, HandleSize, HandleSize);
-                    g.FillRectangle(_handleFill, h);
+                    g.FillRectangle(picked ? _badgeBack : _handleFill, h);
                     g.DrawRectangle(_handleEdge, h.X, h.Y, h.Width - 1, h.Height - 1);
                 }
             }
