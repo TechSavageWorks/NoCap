@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 using NoCap.Editor;
 
 namespace NoCap.Recording
@@ -18,6 +19,7 @@ namespace NoCap.Recording
         private long _previewStart, _previewEnd;
         private long[] _previewTimes;
         private int _previewFrame = -1;
+        private BitmapSource _previewBitmap;
 
         private long GifOutputPosition(TrimPlan plan, long sourceTime)
         {
@@ -32,6 +34,7 @@ namespace NoCap.Recording
             _encodedPreview?.Dispose();
             _encodedPreview = null;
             _previewFrame = -1;
+            _previewBitmap = null;
             _shownFrame = -1;
         }
 
@@ -51,9 +54,10 @@ namespace NoCap.Recording
             {
                 if (target < _previewFrame) _previewFrame = -1;
                 while (_previewFrame < target)
-                    _image.Source = _encodedPreview.ReadFrame(++_previewFrame);
-                _shownFrame = -1;
+                    _previewBitmap = _encodedPreview.ReadFrame(++_previewFrame);
             }
+            _image.Source = _previewBitmap;
+            _shownFrame = -1;
             return true;
         }
 
@@ -128,7 +132,6 @@ namespace NoCap.Recording
         }
 
         internal Task GifPreviewWork => _previewWork;
-        internal System.Windows.Media.Imaging.BitmapSource GifPreviewImage => _encodedPreview == null
-            ? null : _image.Source as System.Windows.Media.Imaging.BitmapSource;
+        internal BitmapSource GifPreviewImage => _previewBitmap;
     }
 }

@@ -466,9 +466,7 @@ namespace NoCap.Recording
             if (_plan.OutputDuration <= 0)
             {
                 SetPlan(before);
-                _savedSignature = saved;
-                SavedGifInPlace = true;
-                if (_r.ImportedGif) ReportToLibrary(path, "GIF"); // SetPlan marks the plan as saved; keep the real saved state
+                _savedSignature = saved; // SetPlan marks the plan as saved; keep the real saved state
                 SetStatus("That would cut the whole recording, so nothing was changed.", warning: true);
             }
             _in = 0; _out = _plan.Duration;
