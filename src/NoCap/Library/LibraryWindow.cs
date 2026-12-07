@@ -316,6 +316,7 @@ namespace NoCap.Library
             _list.Padding = new Thickness(0, 0, 0, 8);
             _list.Focusable = true;
             _list.FocusVisualStyle = null;
+            KeyboardNavigation.SetTabNavigation(_list, KeyboardNavigationMode.Continue);
             AutomationProperties.SetName(_list, "Captures");
             ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
             ScrollViewer.SetVerticalScrollBarVisibility(_list, ScrollBarVisibility.Auto);

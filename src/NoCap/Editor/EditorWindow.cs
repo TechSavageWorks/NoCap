@@ -65,7 +65,7 @@ namespace NoCap.Editor
         private double _zoom = 1;
 
         // visuals
-        private readonly Grid _surface = new Grid();
+        private readonly Grid _surface = new Grid { Focusable = true };
         private readonly Image _imageView = new Image { Stretch = Stretch.Fill };
         private readonly Canvas _layer = new Canvas { ClipToBounds = true };
         private readonly Canvas _editLayer = new Canvas();
@@ -127,6 +127,7 @@ namespace NoCap.Editor
             root.Children.Add(BuildPropertiesPanel());
             root.Children.Add(_panelSplitter = MakeSplitter(horizontal: false));
 
+            KeyboardNavigation.SetIsTabStop(_surface, false);
             _surface.Children.Add(_imageView);
             _surface.Children.Add(_layer);
             _surface.Children.Add(_editLayer);

@@ -503,6 +503,9 @@ namespace NoCap
                     Check(ready, theme + " compact editor shows the synthetic Recents");
                     if (!ready) continue;
                     var byPath = editor.RecentButtons.ToDictionary(EditorWindow.RecentPathOf, StringComparer.OrdinalIgnoreCase);
+                    bool safe = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase).SetEquals(byPath.Keys);
+                    Check(safe, theme + " Recents contains only the discardable fixtures");
+                    if (!safe) continue;
                     byPath[paths[1]].BringIntoView(); byPath[paths[1]].Focus(); Pump();
                     editor.SelectRecent(paths[0], true, false);
                     editor.SelectRecent(paths[1], true, false);
@@ -510,6 +513,13 @@ namespace NoCap
                     Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
                         && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
                         theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
+                    // The canvas is not a tab stop: a real click must still move focus away from Recents.
+                    byPath[paths[1]].Focus(); Pump();
+                    RealCtrlClick(ScreenCentre(editor.CanvasFocusTarget), ctrl: false); Pump();
+                    Check(editor.CanvasFocusTarget.IsKeyboardFocusWithin
+                        && !AnswerCaptureDelete(editor, () => DoKey(0x2E), null, false)
+                        && editor.RecentSelection.Count == 2 && paths.All(File.Exists),
+                        theme + " clicking the editor canvas releases Recents focus; Delete leaves the files alone");
                     var delete = editor.RecentDeleteButtons.First(b => AutomationProperties.GetName(b) == "Delete " + Path.GetFileName(paths[0]));
                     delete.BringIntoView(); delete.Focus(); Pump();
                     Check(delete.ActualWidth >= 22 && delete.ActualHeight >= 22 && delete.ToolTip is string,

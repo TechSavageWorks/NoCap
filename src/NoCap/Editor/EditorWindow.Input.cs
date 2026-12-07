@@ -91,6 +91,8 @@ namespace NoCap.Editor
         /// <summary>Image pixels per screen DIP at the current zoom.</summary>
         private double Unit => 1 / Math.Max(0.01, _scale.ScaleX);
 
+        internal FrameworkElement CanvasFocusTarget => _surface;
+
         // ---------- mouse ----------
 
         private void OnDown(object sender, MouseButtonEventArgs e)
