@@ -98,6 +98,22 @@ namespace NoCap
                     "a nearby endpoint displays a snap ring and joins the two paths without a duplicate anchor");
                 editor.Undo();
                 Check(editor.Items.Count == 2, "undo restores both separate paths after joining");
+                editor.SelectTool(Tool.PathPen);
+                editor.SetSelection(editor.Items);
+                editor.TestDrawPenCurve(new Point(10, 20), new Point(20, 5), new Point(50, 20));
+                editor.TestDrawPenCurve(new Point(90, 90), new Point(100, 75), new Point(120, 90));
+                Check(editor.Items.Count == 4 && editor.CurrentTool == Tool.PathPen && editor.Selection.Count == 0
+                    && editor.Items[2].Anchors.Count == 2 && editor.Items[2].Anchors[0].Out == new Point(20, 5)
+                    && editor.Items[3].Anchors.Count == 2 && editor.Items[3].Anchors[0].At == new Point(90, 90),
+                    "Path Pen starts with selected items and finishes consecutive curves as separate paths");
+                var curve = editor.Items[2];
+                var anchor = curve.Anchors[0];
+                editor.TestConvertPathPoint(curve, 0, anchor.At + new Vector(1, 0));
+                Check(anchor.At == new Point(10, 20) && anchor.In == anchor.At && anchor.Out == anchor.At,
+                    "Alt-click removes both handles without deleting or moving the point, even with minor mouse jitter");
+                editor.TestConvertPathPoint(curve, 0, new Point(30, 10));
+                Check(anchor.At == new Point(10, 20) && anchor.In == new Point(-10, 30) && anchor.Out == new Point(30, 10),
+                    "Alt-drag creates two handles while leaving the anchor in place");
             }
             finally { editor.DiscardAndClose(); }
         }
