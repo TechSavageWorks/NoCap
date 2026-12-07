@@ -187,6 +187,7 @@ namespace NoCap
                     }
                 }
 
+                DragFromExplorer(work, editor, files[0], target);
                 // 2. library -> the same window, one capture and then two selected
                 var s = settings.Clone();
                 s.LibraryReadText = false;
@@ -432,6 +433,57 @@ namespace NoCap
             var down = new DoInput { type = 1 }; down.u.ki = new DoKeyInput { vk = vk };
             var up = new DoInput { type = 1 }; up.u.ki = new DoKeyInput { vk = vk, flags = 2 };
             DoSendInput(2, new[] { down, up }, Marshal.SizeOf(typeof(DoInput)));
+        }
+
+        private static void DragFromExplorer(string work, EditorWindow editor, string sample, Window otherTarget)
+        {
+            string folder = Path.Combine(work, "Explorer import " + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(folder);
+            string name = "NoCap import sample";
+            string path = Path.Combine(folder, name + ".png");
+            File.Copy(sample, path);
+            IntPtr window = IntPtr.Zero;
+            try
+            {
+                otherTarget.Hide();
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = false });
+                if (!ScPumpUntil(() => (window = FindExplorerWindow(Path.GetFileName(folder), folder)) != IntPtr.Zero, 15000))
+                {
+                    Skip("Explorer -> editor: no File Explorer window opened on the test folder");
+                    return;
+                }
+                var editorOrigin = editor.PointToScreen(new Point(0, 0));
+                var destination = editor.PointToScreen(new Point(180, 220));
+                SetWindowPos(window, DoTopmost, (int)editorOrigin.X + 480, (int)editorOrigin.Y + 90, 530, 430, 0x0040);
+                DoSetForeground(window);
+                var condition = new System.Windows.Automation.OrCondition(
+                    new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.NameProperty, name),
+                    new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.NameProperty, name + ".png"));
+                System.Windows.Automation.AutomationElement item = null;
+                if (!ScPumpUntil(() =>
+                {
+                    item = System.Windows.Automation.AutomationElement.FromHandle(window)
+                        ?.FindFirst(System.Windows.Automation.TreeScope.Descendants, condition);
+                    return item != null && !item.Current.BoundingRectangle.IsEmpty;
+                }, 6000))
+                {
+                    Skip("Explorer -> editor: the file item wasn't exposed by this Explorer window");
+                    return;
+                }
+                Rect bounds = item.Current.BoundingRectangle;
+                var start = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+                IntPtr hit = WindowFromPoint(new DoPoint { X = (int)start.X, Y = (int)start.Y });
+                if (GetAncestor(hit, 2) != window || DragCovered(destination, editor, "the editor destination for Explorer")) return;
+                Check(RealDrag(start, destination, null) && ScPumpUntil(() => editor.Tabs.Any(tab => tab.SavedPath == path), 2500),
+                    "a real drag from File Explorer opens a new image tab");
+                Check(File.Exists(path), "a file dragged into the editor stays in its original folder");
+            }
+            finally
+            {
+                if (window != IntPtr.Zero) DoPostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+                otherTarget.Show();
+                Pump();
+            }
         }
 
         /// <summary>Opens a File Explorer window on an empty folder, drags a capture into its file list and checks the file was copied there.</summary>

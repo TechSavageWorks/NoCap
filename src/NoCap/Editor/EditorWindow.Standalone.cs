@@ -79,6 +79,8 @@ namespace NoCap.Editor
         private void InitDropAndPaste()
         {
             AllowDrop = true;
+            _scroller.AllowDrop = true;
+            SourceInitialized += (s, e) => EnableShellFileDrop();
             AddHandler(DragDrop.PreviewDragEnterEvent, new DragEventHandler(SetImageDropEffect), true);
             AddHandler(DragDrop.PreviewDragOverEvent, new DragEventHandler(SetImageDropEffect), true);
             AddHandler(DragDrop.PreviewDropEvent, new DragEventHandler((s, e) =>
@@ -143,7 +145,7 @@ namespace NoCap.Editor
             var list = new List<string>();
             try
             {
-                if (data?.GetData(DataFormats.FileDrop) is string[] files)
+                if (data?.GetData(DataFormats.FileDrop) is IEnumerable<string> files)
                     list.AddRange(files.Where(f => OpenableExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()) && File.Exists(f)));
             }
             catch (Exception ex) { Log.Warn("Reading dropped files failed: " + ex.Message); }
