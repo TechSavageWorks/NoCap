@@ -40,11 +40,18 @@ jobs:
       - name: Shared standards file matches the other app repos
         run: echo "4f7d7f1985a135ab1e1b3cd3a0a418fa0b955297daf819c358e5de8e1d09b7ab  docs/REPOSITORY_STANDARDS.md" | sha256sum -c -   # identical in every app repo; change it everywhere or nowhere
 
-  # Build and installer: on SERVER2025 (self-hosted, label server2025) for this
-  # repository's own pushes, branches and manual runs. A pull request from a fork
-  # never runs there: it gets a GitHub-hosted runner instead.
+  # GitHub-hosted first; only eligible trusted builds use idle VM overflow.
+  route-windows:
+    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@886135a2b386c087954fd8f63f83dac6180107a9
+    with:
+      jobs: build
+      use-server: 'true'
+      buildvm02-jobs: build
+    secrets: inherit
+
   windows-build:
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","server2025"]') || 'windows-latest' }}
+    needs: route-windows
+    runs-on: ${{ fromJSON(needs.route-windows.outputs.runners).build }}
     timeout-minutes: 20
     defaults:
       run:
