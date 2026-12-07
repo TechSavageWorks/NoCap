@@ -539,7 +539,7 @@ namespace NoCap
                         var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
                         int nx = (int)Math.Round((pixel.X - vs.Left) * 65535.0 / Math.Max(1, vs.Width - 1));
                         int ny = (int)Math.Round((pixel.Y - vs.Top) * 65535.0 / Math.Max(1, vs.Height - 1));
-                        bool ownerHit = CaptureNative.WindowFromPoint(pixel) == handle;
+                        bool ownerHit = CaptureNative.GetAncestor(CaptureNative.WindowFromPoint(ToPoint(pixel)), 2 /* GA_ROOT */) == handle;
                         ContextMenu menu = null;
                         if (ownerHit)
                         {
