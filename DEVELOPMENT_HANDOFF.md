@@ -1,6 +1,8 @@
 # Development handoff
 
 ## Current state
+- In flight: v0.1.93 adds live encoded GIF quality previews and opens the animation editing timeline from the primary editor.
+- v0.1.92 shipped GIF playback. Windows checks passed on 8b149c0 (run 47742953231), and both release asset checksums matched.
 - In flight: v0.1.92 adds animated GIF preview in the editor, with play/pause and preservation of the original animation when saving still edits. Windows validation pending.
 - v0.1.89: choose Layered or Combine cores for Neon overlaps.
 - v0.1.88: prevent an empty draft redraw from crashing on the first Path Pen click.
