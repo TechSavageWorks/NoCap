@@ -8,10 +8,8 @@
 
 <p align="center">
   <a href="https://github.com/TechSavageWorks/NoCap/releases/latest"><img src="https://img.shields.io/github/v/release/TechSavageWorks/NoCap?label=latest&color=1765c5" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Windows-7%20SP1%20to%2011-0b1f43" alt="Windows 7 SP1 to 11">
-  <img src="https://img.shields.io/badge/.NET%20Framework-4.8-0b1f43" alt=".NET Framework 4.8">
-  <img src="https://img.shields.io/badge/price-free-ff8b17" alt="Free">
-  <img src="https://img.shields.io/badge/code-signed-08b9f2" alt="Code-signed">
+  <br>
+  Windows 7 SP1 to 11 · .NET Framework 4.8 · Free · Code-signed
 </p>
 
 <p align="center">
