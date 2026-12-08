@@ -241,6 +241,12 @@ namespace NoCap
                         bool same = true;
                         foreach (var (x, y) in new[] { (0, 0), (34, 29), (12, 3), (25, 15), (20, 0), (2, 25) }) same &= flat[y * 35 + x] == back[y * 35 + x];
                         Check(same, "multi-area: the saved picture of the pieces matches the flat capture");
+                        // a pixelate over a piece works on the piece, not the blank canvas under it
+                        doc.Items.Add(new NoCap.Editor.Annotation { Kind = NoCap.Editor.Tool.Pixelate, A = new Point(25, 15), B = new Point(35, 30), Stroke = 4 });
+                        var hidden = ReadPixels(NoCap.Editor.EditorWindow.RenderDocument(doc));
+                        bool opaque = true; int changed = 0;
+                        for (int y = 15; y < 30; y++) for (int x = 25; x < 35; x++) { opaque &= ((uint)hidden[y * 35 + x] >> 24) == 255; if (hidden[y * 35 + x] != back[y * 35 + x]) changed++; }
+                        Check(opaque && changed > 0, "multi-area: pixelate over a piece pixelates the piece, not the empty canvas under it (" + changed + " pixels changed)");
                         var result = new CaptureResult { Image = source, Pointer = new NoCap.Editor.Annotation { Kind = NoCap.Editor.Tool.Rectangle } };
                         MultiPieces.Apply(result, clear, bounds, onScreen, transparent: true);
                         var items = CapturePipeline.EditableItems(result);
