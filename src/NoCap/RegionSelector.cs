@@ -758,12 +758,14 @@ namespace NoCap
         /// </summary>
         private void AddDetected(Point screenPoint, SnapTarget top)
         {
-            if (!UseAutomation || _windowMode || Mode == PickerMode.Fixed || top.IsOwn || top.IsPopup || _chain.Count == 0) return;
+            if (!UseAutomation || _windowMode || Mode == PickerMode.Fixed || top.IsPopup || _chain.Count == 0) return;
+            bool remote = IsRemoteView(top);
+            if (top.IsOwn && !remote) return;   // (the self-test's stand-in remote view is one of NoCap's own windows)
             var last = _chain[_chain.Count - 1];
             if (last.IsItem || last.IsScreen) return;
             if (!last.IsTopLevel && last.Bounds.Width <= 2 * VisualBlob.Reach && last.Bounds.Height <= 2 * VisualBlob.Reach) return;   // already a small part
             var p = new Point(screenPoint.X - _virtual.X, screenPoint.Y - _virtual.Y);
-            if (IsRemoteView(top)) last = AddPictureParts(screenPoint, top, last);
+            if (remote) last = AddPictureParts(screenPoint, top, last);
             if (last.Bounds.Width <= 2 * VisualBlob.Reach && last.Bounds.Height <= 2 * VisualBlob.Reach && !last.IsTopLevel) return;
             var clip = ToClient(last.Bounds);
             Rectangle box;
@@ -815,8 +817,9 @@ namespace NoCap
         /// <summary>Whether the window shows a remote screen: its program is in the remote-access list (Settings > Hotkeys) or one NoCap knows.</summary>
         internal bool IsRemoteView(SnapTarget top)
         {
-            if (top == null || top.IsOwn) return false;
+            if (top == null) return false;
             if (IsRemoteWindowOverride != null) return IsRemoteWindowOverride(top.Handle);
+            if (top.IsOwn) return false;
             if (!_remote.TryGetValue(top.Handle, out bool remote))
             {
                 string process = ProcessOf(top.Handle);
