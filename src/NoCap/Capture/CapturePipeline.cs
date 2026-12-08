@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Media;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
@@ -15,6 +16,8 @@ namespace NoCap
         public BitmapSource Image;
         public BitmapSource EditableImage;
         public Annotation Pointer;
+        /// <summary>A capture of several areas: one picture piece per area over EditableImage (a blank canvas), so each stays editable.</summary>
+        public List<Annotation> Pieces;
         public Rectangle Region;
         public string Title;
         public string SavedPath;
@@ -91,7 +94,7 @@ namespace NoCap
             var s = Effective;
             var pointer = CapturedPointer.Read(s.IncludeCursor);
             IList<Rectangle> selected = null;
-            Bitmap bmp = null; Rectangle region = Rectangle.Empty; string title = "";
+            Bitmap bmp = null; Rectangle region = Rectangle.Empty; string title = ""; bool multiTransparent = false;
             switch (action)
             {
                 case CaptureAction.Region:
@@ -103,7 +106,8 @@ namespace NoCap
                         bmp = (Bitmap)picker.SelectedImage.Clone();
                         region = picker.SelectedRegion;
                         title = picker.SelectedTitle;
-                        selected = picker.SelectedRegions;
+                        selected = picker.SelectedRegions.ToList();
+                        multiTransparent = picker.MultiTransparent;
                     }
                     s.LastRegion = new[] { region.X, region.Y, region.Width, region.Height };
                     break;
@@ -132,8 +136,19 @@ namespace NoCap
             using (bmp)
             {
                 if (s.PlayCaptureSound) try { SystemSounds.Asterisk.Play(); } catch { }
-                return new CaptureResult { Image = ImageFiles.ToBitmapSource(bmp), Region = region, Title = title, Pointer = pointer?.InCapture(bmp, region, selected) };
+                var result = new CaptureResult { Image = ImageFiles.ToBitmapSource(bmp), Region = region, Title = title, Pointer = pointer?.InCapture(bmp, region, selected) };
+                MultiPieces.Apply(result, bmp, region, selected, multiTransparent);
+                return result;
             }
+        }
+
+        /// <summary>The items that open as markup instead of being flattened: the areas of a multi-area capture, then the pointer.</summary>
+        internal static List<Annotation> EditableItems(CaptureResult r)
+        {
+            var items = new List<Annotation>();
+            if (r.Pieces != null && r.EditableImage != null) items.AddRange(r.Pieces);
+            if (r.Pointer != null) items.Add(r.Pointer);
+            return items;
         }
 
         private void Deliver(CaptureResult r)
@@ -142,6 +157,7 @@ namespace NoCap
             var extras = _extras;
             if (extras?.Effect != null)
             {
+                r.Pieces = null; r.EditableImage = null;   // an effect changes the flat picture, so the areas go in as one
                 try
                 {
                     var effect = extras.Effect(r.Image);
@@ -157,13 +173,15 @@ namespace NoCap
                 }
                 catch (Exception ex) { Log.Warn("Capture effect failed: " + ex.Message); }
             }
-            if (r.Pointer != null)
+            var editable = EditableItems(r);
+            if (editable.Count > 0)
             {
-                r.EditableImage = r.Image;
+                if (r.EditableImage == null) r.EditableImage = r.Image;
                 var document = new EditorDocument { Image = r.EditableImage };
-                document.Items.Add(r.Pointer);
+                document.Items.AddRange(editable);
                 r.Image = EditorWindow.RenderDocument(document);
             }
+            else r.EditableImage = null;
             try { if (TakeCapture?.Invoke(r) == true) return; }
             catch (Exception ex) { Log.Warn("Guide capture hook failed: " + ex.Message); }
             if (s.AutoSave)
@@ -172,15 +190,15 @@ namespace NoCap
                 {
                     r.SavedPath = ImageFiles.NextCapturePath(s, DateTime.Now, r.Info);
                     ImageFiles.Write(r.Image, r.SavedPath, s.JpegQuality);
-                    if (r.Pointer != null && CaptureEditHistory.Supports(r.SavedPath, stillGif: true))
+                    if (editable.Count > 0 && CaptureEditHistory.Supports(r.SavedPath, stillGif: true))
                     {
                         try
                         {
                             ProjectFile.Save(CaptureEditHistory.PathFor(r.SavedPath), r.EditableImage,
-                                new List<Annotation> { r.Pointer }, r.Info, r.Title,
+                                editable, r.Info, r.Title,
                                 imageHash: CaptureEditHistory.Fingerprint(r.SavedPath));
                         }
-                        catch (Exception ex) { Log.Warn("Could not save the editable pointer: " + ex.Message); }
+                        catch (Exception ex) { Log.Warn("Could not save the editable pointer and areas: " + ex.Message); }
                     }
                     Log.Info("Saved capture " + r.Image.PixelWidth + "x" + r.Image.PixelHeight + " to " + r.SavedPath);
                 }
