@@ -202,6 +202,7 @@ namespace NoCap
         [DataMember(Order = 350)] public bool GuideMarkPointer { get; set; }       // new steps get a click marker where the pointer was
         [DataMember(Order = 351)] public string GuideExportVariant { get; set; }   // "Engineering" or "Client"
         [DataMember(Order = 352)] public string GuideExportFolder { get; set; }    // last export folder, or empty for Documents
+        [DataMember(Order = 353)] public List<string> RemoteAppsKnown { get; set; } // the default remote apps this copy has offered: newer defaults join RemoteApps once
         // ---- end guides ----
 
         public ExtensionDataObject ExtensionData { get; set; }
@@ -265,6 +266,7 @@ namespace NoCap
             ScrollMode = "Mouse";
             ScrollArrows = true;
             RemoteApps = new List<string>(NoCap.Capture.RemoteKeyHook.DefaultApps);
+            RemoteAppsKnown = new List<string>(NoCap.Capture.RemoteKeyHook.DefaultApps);
             EditorPanelWidth = 236;
             EditorRecentHeight = 70;
             EditorSeamStyle = "Straight";
@@ -382,6 +384,20 @@ namespace NoCap
             if (EditorStroke <= 0) EditorStroke = 4;
             if (JpegQuality < 10 || JpegQuality > 100) JpegQuality = 90;
             if (string.IsNullOrWhiteSpace(EditorColor)) EditorColor = "#E53935";
+            AddNewRemoteApps();
+        }
+
+        /// <summary>
+        /// Remote-access programs added to the defaults since these settings were saved join the list once (GoToAssist and
+        /// LogMeIn Rescue in v0.1.103); one the user took out afterwards stays out.
+        /// </summary>
+        internal void AddNewRemoteApps()
+        {
+            if (RemoteApps == null) return;   // never set: the defaults apply anyway
+            var known = RemoteAppsKnown ?? new List<string>(NoCap.Capture.RemoteKeyHook.DefaultsBefore0103);
+            foreach (var app in NoCap.Capture.RemoteKeyHook.DefaultApps)
+                if (!known.Contains(app, StringComparer.OrdinalIgnoreCase) && !RemoteApps.Contains(app, StringComparer.OrdinalIgnoreCase)) RemoteApps.Add(app);
+            RemoteAppsKnown = new List<string>(NoCap.Capture.RemoteKeyHook.DefaultApps);
         }
 
         // ---- persistence ----

@@ -65,6 +65,11 @@ namespace NoCap
         private readonly List<SnapTarget> _desktopIcons;          // read once: the desktop doesn't change under a frozen screen
         private readonly Dictionary<IntPtr, bool> _trayHosts = new Dictionary<IntPtr, bool>();
         private Rectangle _blobBox = Rectangle.Empty, _blobClip = Rectangle.Empty;   // the last shape found in the picture (client coordinates)
+        // remote-access windows (Remote Desktop, ScreenConnect, GoToAssist ...): their parts come from the picture
+        private readonly Dictionary<IntPtr, bool> _remote = new Dictionary<IntPtr, bool>();
+        private readonly Dictionary<Rectangle, PictureParts> _pictureParts = new Dictionary<Rectangle, PictureParts>();
+        /// <summary>For the self-test: decides which windows count as remote views instead of their program's name.</summary>
+        internal Func<IntPtr, bool> IsRemoteWindowOverride { get; set; }
         private System.Windows.Controls.ContextMenu _menu;
         private Point _menuPoint;                                 // screen point the menu was opened for
         private MouseButtons _menuDismissedBy = MouseButtons.None;
@@ -612,6 +617,10 @@ namespace NoCap
             int topEdge = top.Top + 8;
             for (int i = win + 1; i < chain.Count; i++)
                 if (IsBar(chain[i].Label)) return win;
+            // a remote view: the outermost part found in its picture (the remote window or dialog under the pointer)
+            if (!smallestFirst)
+                for (int i = win + 1; i < chain.Count; i++)
+                    if (chain[i].IsFound) return i;
             for (int i = win + 1; i < chain.Count; i++)
                 if (chain[i].Bounds.Top >= topEdge) return smallestFirst ? chain.Count - 1 : i;
             return win;   // every level touches the top: the pointer is on the app's own title or tab bar
@@ -749,12 +758,16 @@ namespace NoCap
         /// </summary>
         private void AddDetected(Point screenPoint, SnapTarget top)
         {
-            if (!UseAutomation || _windowMode || Mode == PickerMode.Fixed || top.IsOwn || top.IsPopup || _chain.Count == 0) return;
+            if (!UseAutomation || _windowMode || Mode == PickerMode.Fixed || top.IsPopup || _chain.Count == 0) return;
+            bool remote = IsRemoteView(top);
+            if (top.IsOwn && !remote) return;   // (the self-test's stand-in remote view is one of NoCap's own windows)
             var last = _chain[_chain.Count - 1];
             if (last.IsItem || last.IsScreen) return;
             if (!last.IsTopLevel && last.Bounds.Width <= 2 * VisualBlob.Reach && last.Bounds.Height <= 2 * VisualBlob.Reach) return;   // already a small part
-            var clip = ToClient(last.Bounds);
             var p = new Point(screenPoint.X - _virtual.X, screenPoint.Y - _virtual.Y);
+            if (remote) last = AddPictureParts(screenPoint, top, last);
+            if (last.Bounds.Width <= 2 * VisualBlob.Reach && last.Bounds.Height <= 2 * VisualBlob.Reach && !last.IsTopLevel) return;
+            var clip = ToClient(last.Bounds);
             Rectangle box;
             if (clip == _blobClip && _blobBox.Contains(p)) box = _blobBox;   // steady: anywhere inside the shape found last keeps it
             else
@@ -767,6 +780,63 @@ namespace NoCap
             var screenBox = ToScreen(box);
             if (Near(screenBox, last.Bounds) || !Inside(screenBox, last.Bounds)) return;
             _chain.Add(new SnapTarget { Handle = top.Handle, Bounds = screenBox, Title = top.Title, Label = DetectedLabel });
+        }
+
+        /// <summary>
+        /// Inside a remote view UI Automation sees one picture, so the remote windows, dialogs, panels and buttons under
+        /// the pointer are found in it (<see cref="PictureParts"/>), outermost first. Returns the new innermost level.
+        /// </summary>
+        private SnapTarget AddPictureParts(Point screenPoint, SnapTarget top, SnapTarget last)
+        {
+            var clip = ToClient(last.Bounds);
+            clip.Intersect(new Rectangle(0, 0, _frozenSurface.Width, _frozenSurface.Height));
+            if (clip.Width < PictureParts.MinSide * 2 || clip.Height < PictureParts.MinSide * 2) return last;
+            if (!_pictureParts.TryGetValue(clip, out var parts))
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                try { parts = PictureParts.From(_frozenSurface, clip); }
+                catch (Exception ex) { Log.Warn("Remote parts: " + ex.Message); parts = null; }
+                _pictureParts[clip] = parts;
+                Log.Info("Remote view " + clip.Width + "x" + clip.Height + ": edges read in " + sw.ElapsedMilliseconds + " ms");
+            }
+            if (parts == null) return last;
+            List<Rectangle> found;
+            try { found = parts.At(new Point(screenPoint.X - _virtual.X - clip.X, screenPoint.Y - _virtual.Y - clip.Y)); }
+            catch (Exception ex) { Log.Warn("Remote parts: " + ex.Message); return last; }
+            foreach (var r in found)
+            {
+                var screenBox = ToScreen(new Rectangle(r.X + clip.X, r.Y + clip.Y, r.Width, r.Height));
+                if (!screenBox.Contains(screenPoint) || Near(screenBox, _chain[_chain.Count - 1].Bounds, PictureParts.Merge)) continue;
+                AddNested(_chain, new SnapTarget { Handle = top.Handle, Bounds = screenBox, Title = top.Title, Label = PartLabel, IsFound = true });
+            }
+            return _chain[_chain.Count - 1];
+        }
+
+        internal const string PartLabel = "Remote part (found in the picture)";
+
+        /// <summary>Whether the window shows a remote screen: its program is in the remote-access list (Settings > Hotkeys) or one NoCap knows.</summary>
+        internal bool IsRemoteView(SnapTarget top)
+        {
+            if (top == null) return false;
+            if (IsRemoteWindowOverride != null) return IsRemoteWindowOverride(top.Handle);
+            if (top.IsOwn) return false;
+            if (!_remote.TryGetValue(top.Handle, out bool remote))
+            {
+                string process = ProcessOf(top.Handle);
+                var apps = (System.Windows.Application.Current as NoCapApp)?.Settings?.RemoteApps;
+                remote = RemoteKeyHook.IsRemoteApp(process, RemoteKeyHook.DefaultApps) || RemoteKeyHook.IsRemoteApp(process, apps);
+                _remote[top.Handle] = remote;
+                if (remote) Log.Info("Picker: " + process + " is a remote view; its parts are found in the picture");
+            }
+            return remote;
+        }
+
+        private static string ProcessOf(IntPtr hwnd)
+        {
+            Native.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == 0) return null;
+            try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) return p.ProcessName; }
+            catch { return null; }
         }
 
         internal const string DetectedLabel = "Item (found in the picture)";

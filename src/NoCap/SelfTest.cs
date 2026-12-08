@@ -118,6 +118,7 @@ namespace NoCap
             Section("Library button, tray item, icon and taskbar identity", () => TestLibraryAccess(settings));
             Section("Dragging captures out with a real mouse: recent strip and library to a window and File Explorer", () => TestDragOutReal(settings));
             Section("Picker: single items and the right-click menu", () => TestPickerItems(settings));
+            Section("Remote views: parts found in the picture", () => TestRemoteParts(settings));
             Section("Scrolling capture: fixed parts once, live preview", () => TestScrolling(settings));
             Section("Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons", () => TestShortcutFixes(settings));
             Section("Windows 11 File Explorer menu", () => TestExplorerMenu(settings));
