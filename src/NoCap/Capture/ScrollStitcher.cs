@@ -187,6 +187,14 @@ namespace NoCap.Capture
 
             var match = FindShift(prevHash, prevPlain, hash, plain, header, body, firstMove ? _first : _prev, frame, bandL, bandR,
                 firstMove ? _firstPointer : _prevPointer, pointerRow, settled);
+            bool alike = false;
+            if (match.Shift <= 0 && !match.Ambiguous)
+            {
+                // nothing lines up pixel for pixel: a scaled or recompressed view (a remote desktop) may still line up by likeness
+                var like = LikenessShift(firstMove ? _first : _prev, frame, bandL, bandR, header, body, firstMove ? _firstPointer : _prevPointer, pointerRow, settled);
+                if (like.Shift > 0) { match = like; alike = true; }
+                else match.Note += "; " + like.Note;
+            }
             if (!settled && match.Shift > 0 && match.Lead + match.Trail > 0)
                 match = new Match { Note = "moving view with bars " + match.Lead + "/" + match.Trail + " at shift " + match.Shift + ": waiting for it to settle" };
             bool noOverlap = match.Shift <= 0;
@@ -211,17 +219,18 @@ namespace NoCap.Capture
             int at = _length, pos = at - (header + body - shift);
             if (take > 0) { AppendBandRows(frame, header + body - shift, take); _sources.Add((at, at + take, pos)); }
             _length += take;
-            if (!noOverlap && _o.CoverFloatingParts)
+            if (!noOverlap && !alike && _o.CoverFloatingParts)
             {
                 string fl = TrackFloating(_prev, frame, shift, header, header + body, _prevPos, pos, _prevPointer, pointerRow);
                 if (fl.Length > 0) match.Note = fl;
             }
             _r.Shifts.Add(shift);
             step.Shift = shift;
-            if (!noOverlap) step.Detail = "shift " + shift + ", rows " + match.Evidence + ", pinned " + match.Proof + (match.Lead + match.Trail > 0 ? ", bars " + match.Lead + "/" + match.Trail : "")
+            if (alike) step.Detail = "shift " + shift + ", lined up by " + match.Note;
+            else if (!noOverlap) step.Detail = "shift " + shift + ", rows " + match.Evidence + ", pinned " + match.Proof + (match.Lead + match.Trail > 0 ? ", bars " + match.Lead + "/" + match.Trail : "")
                 + (_float.Count > 0 ? ", " + match.Note : "");
             if (!noOverlap) _hint = shift;
-            else { _floatPrev = _float = new List<Box>(); _fading = new List<(Box, Box, int)>(); _covered.Clear(); }   // an unmatched join: where its rows sit is a guess, so don't uncover across it
+            if (noOverlap || alike) { _floatPrev = _float = new List<Box>(); _fading = new List<(Box, Box, int)>(); _covered.Clear(); }   // an unmatched join, or one lined up only by likeness: exact floating-part tracking can't follow it
             _prev = frame; _prevHash = hash; _prevPlain = plain; _prevPointer = pointerRow; _prevPos = pos;
             return step;
         }
@@ -715,6 +724,126 @@ namespace NoCap.Capture
             }
             if (first < 0 || mismatched < 3) return 0;
             return last + 1;
+        }
+
+        /// <summary>
+        /// The fallback when no rows line up exactly: a view that's scaled or recompressed on its way to the screen (a
+        /// remote desktop shown smaller than the far screen, a video stream) redraws every row a little differently after
+        /// a scroll, so no row is ever found again pixel for pixel, though the page plainly moved. Each row is boiled down
+        /// to the brightness of short runs of pixels, and the shift where the rows with something on them look most
+        /// alike wins, but only when it's clearly better than every other shift (staying put included), the rows agree
+        /// closely there and only a few disagree. Anything less is no match, as before.
+        /// </summary>
+        internal Match LikenessShift(int[] prevPx, int[] curPx, int bandL, int bandR, int header, int body, int prevPointer, int curPointer, bool settled)
+        {
+            var none = new Match();
+            if (prevPx == null || curPx == null || body < 32) { none.Note = "likeness: too little to compare"; return none; }
+            CompareRange(bandL, bandR, out int x0, out int x1);
+            const int B = 4;   // pixels per run
+            int nb = (x1 - x0) / B;
+            if (nb < 4) { none.Note = "likeness: too narrow"; return none; }
+            var sp = Runs(prevPx, x0, nb, B, header, body, out var busyP);
+            var sc = Runs(curPx, x0, nb, B, header, body, out var busyC);
+            // coarse runs (four times longer) for the first sweep over every shift
+            int nc = nb / 4;
+            var cp = Coarse(sp, nb, nc, body); var cc = Coarse(sc, nb, nc, body);
+            int minOverlap = Math.Max(_o.MinOverlap, Math.Max(24, body / 8));
+            int minRows = Math.Max(_o.MinOverlap, Math.Min(16, body / 8));
+            int maxD = body - minOverlap;
+            if (maxD < 1) { none.Note = "likeness: view too short"; return none; }
+            var coarse = new double[maxD + 1];
+            for (int d = 0; d <= maxD; d++)
+                coarse[d] = Cost(cp, cc, busyP, busyC, nc, d, body, header, prevPointer, curPointer, 2, minRows / 2, out _, out _);
+            // look closely at the best few dips (and around them, as the coarse sweep skips every other row)
+            var dips = new List<int>();
+            for (int d = 0; d <= maxD; d++)
+            {
+                if (double.IsInfinity(coarse[d])) continue;
+                if ((d > 0 && coarse[d - 1] < coarse[d]) || (d < maxD && coarse[d + 1] < coarse[d])) continue;
+                dips.Add(d);
+            }
+            dips.Sort((a, b) => coarse[a].CompareTo(coarse[b]));
+            if (dips.Count > 6) dips.RemoveRange(6, dips.Count - 6);
+            if (!dips.Contains(0)) dips.Add(0);   // staying put (redrawn in place) always competes
+            var fine = new Dictionary<int, double>();
+            int best = -1;
+            foreach (int c in dips)
+                for (int d = Math.Max(0, c - 2); d <= Math.Min(maxD, c + 2); d++)
+                {
+                    if (fine.ContainsKey(d)) continue;
+                    fine[d] = Cost(sp, sc, busyP, busyC, nb, d, body, header, prevPointer, curPointer, 1, minRows, out _, out _);
+                    if (!double.IsInfinity(fine[d]) && (best < 0 || fine[d] < fine[best])) best = d;
+                }
+            if (best <= 0) { none.Note = best == 0 ? "likeness: looks redrawn in place, not scrolled" : "likeness: too few rows with something on them"; return none; }
+            double m1 = fine[best], m2 = double.PositiveInfinity;
+            int second = -1;
+            foreach (var kv in fine)
+                if ((Math.Abs(kv.Key - best) > 3 || kv.Key == 0) && kv.Value < m2) { m2 = kv.Value; second = kv.Key; }
+            Cost(sp, sc, busyP, busyC, nb, best, body, header, prevPointer, curPointer, 1, minRows, out int rows, out int bad, Math.Max(16, 3 * m1));
+            int allowBad = Math.Max(2, (int)(rows * (settled ? 0.06 : 0.03)));
+            string note = "likeness: shift " + best + ", " + rows + " rows, off by " + m1.ToString("0.0") + " (next best " + (second < 0 ? "none" : second + " at " + m2.ToString("0.0")) + "), " + bad + " rows unlike (at most " + allowBad + ")";
+            if (m1 > 8 || m2 < 2 * m1 + 3 || bad > allowBad || rows < minRows) { none.Note = note; return none; }
+            return new Match { Shift = best, Evidence = rows, Proof = 0, Note = note };
+        }
+
+        /// <summary>Each row's brightness (0-255, green weighted most) averaged over runs of b pixels; busy marks rows with something on them.</summary>
+        private int[] Runs(int[] px, int x0, int nb, int b, int header, int body, out bool[] busy)
+        {
+            var r = new int[body * nb];
+            busy = new bool[body];
+            for (int i = 0; i < body; i++)
+            {
+                int row = (header + i) * _w + x0, lo = int.MaxValue, hi = int.MinValue;
+                for (int k = 0; k < nb; k++)
+                {
+                    int sum = 0;
+                    for (int x = 0; x < b; x++)
+                    {
+                        int p = px[row + k * b + x];
+                        sum += ((p >> 16) & 0xFF) * 2 + ((p >> 8) & 0xFF) * 5 + (p & 0xFF);
+                    }
+                    int v = sum / (8 * b);
+                    r[i * nb + k] = v;
+                    if (v < lo) lo = v;
+                    if (v > hi) hi = v;
+                }
+                busy[i] = hi - lo >= 24;
+            }
+            return r;
+        }
+
+        private static int[] Coarse(int[] runs, int nb, int nc, int body)
+        {
+            var r = new int[body * nc];
+            for (int i = 0; i < body; i++)
+                for (int k = 0; k < nc; k++)
+                {
+                    int o = i * nb + k * 4;
+                    r[i * nc + k] = (runs[o] + runs[o + 1] + runs[o + 2] + runs[o + 3]) / 4;
+                }
+            return r;
+        }
+
+        /// <summary>
+        /// How unlike the overlap is at shift d: the mean brightness difference per run over the rows that have something
+        /// on them in either view (rows near the pointer left out). Infinity when fewer than minRows rows count.
+        /// Also counts the rows whose own mean difference is over badOver.
+        /// </summary>
+        private double Cost(int[] p, int[] c, bool[] busyP, bool[] busyC, int n, int d, int body, int header, int prevPointer, int curPointer,
+            int rowStep, int minRows, out int rows, out int bad, double badOver = double.MaxValue)
+        {
+            long sum = 0; rows = 0; bad = 0;
+            for (int i = 0; i + d < body; i += rowStep)
+            {
+                if (!busyC[i] && !busyP[i + d]) continue;
+                if (NearPointer(header + i, curPointer) || NearPointer(header + d + i, prevPointer)) continue;
+                int op = (i + d) * n, oc = i * n;
+                long rs = 0;
+                for (int k = 0; k < n; k++) rs += Math.Abs(p[op + k] - c[oc + k]);
+                sum += rs; rows++;
+                if (rs > badOver * n) bad++;
+            }
+            return rows < Math.Max(1, minRows) ? double.PositiveInfinity : (double)sum / ((long)rows * n);
         }
 
         /// <summary>True when two rows differ nowhere by more than a slight shade (each colour channel within 24).</summary>
