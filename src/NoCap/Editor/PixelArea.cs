@@ -200,6 +200,18 @@ namespace NoCap.Editor
             return Color.FromArgb(al, Un(bytes[2]), Un(bytes[1]), Un(bytes[0]));
         }
 
+        /// <summary>A piece's PNG back as a frozen 96 DPI picture.</summary>
+        public static BitmapSource FromPng(byte[] png)
+        {
+            using (var ms = new MemoryStream(png))
+            {
+                var frame = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                var image = ImageOps.Normalize(frame);
+                if (image.CanFreeze && !image.IsFrozen) image.Freeze();
+                return image;
+            }
+        }
+
         public static byte[] Png(BitmapSource image)
         {
             var enc = new PngBitmapEncoder();
