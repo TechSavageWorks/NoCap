@@ -222,6 +222,39 @@ namespace NoCap
                     var source = CaptureGeometry.ToBgraSource(clear);
                     var back = ReadPixels(source);
                     Check(source.PixelWidth == 35 && (back[20] >> 24) == 0 && back[0] == src[5 * W + 5], "multi-area: transparency survives into the editor image");
+
+                    // each area stays its own piece in the editor; screen coordinates (offset by 100) map onto the picture
+                    var onScreen = areas.Select(a => new DRect(a.X + 100, a.Y + 100, a.Width, a.Height)).ToList();
+                    var bounds = new DRect(105, 105, 35, 30);
+                    var split = MultiPieces.Split(clear, bounds, onScreen, transparent: true);
+                    Check(split != null && split.Value.Pieces.Count == 3 && split.Value.Pieces.All(p => p.IsPiece), "multi-area: each area opens as its own piece");
+                    if (split != null)
+                    {
+                        var second = split.Value.Pieces[1].Box;
+                        Check(Math.Abs(second.X - 25) < 0.01 && Math.Abs(second.Y - 15) < 0.01 && Math.Abs(second.Width - 10) < 0.01 && Math.Abs(second.Height - 15) < 0.01,
+                            "multi-area: a piece sits where its area was, at its own size (" + second + ")");
+                        var canvas = ReadPixels(split.Value.Canvas);
+                        Check(split.Value.Canvas.PixelWidth == 35 && split.Value.Canvas.PixelHeight == 30 && canvas.All(px => px == 0), "multi-area: the pieces lie on a blank see-through canvas");
+                        var doc = new NoCap.Editor.EditorDocument { Image = split.Value.Canvas };
+                        doc.Items.AddRange(split.Value.Pieces);
+                        var flat = ReadPixels(NoCap.Editor.EditorWindow.RenderDocument(doc));
+                        bool same = true;
+                        foreach (var (x, y) in new[] { (0, 0), (34, 29), (12, 3), (25, 15), (20, 0), (2, 25) }) same &= flat[y * 35 + x] == back[y * 35 + x];
+                        Check(same, "multi-area: the saved picture of the pieces matches the flat capture");
+                        // a pixelate over a piece works on the piece, not the blank canvas under it
+                        doc.Items.Add(new NoCap.Editor.Annotation { Kind = NoCap.Editor.Tool.Pixelate, A = new Point(25, 15), B = new Point(35, 30), Stroke = 4 });
+                        var hidden = ReadPixels(NoCap.Editor.EditorWindow.RenderDocument(doc));
+                        bool opaque = true; int changed = 0;
+                        for (int y = 15; y < 30; y++) for (int x = 25; x < 35; x++) { opaque &= ((uint)hidden[y * 35 + x] >> 24) == 255; if (hidden[y * 35 + x] != back[y * 35 + x]) changed++; }
+                        Check(opaque && changed > 0, "multi-area: pixelate over a piece pixelates the piece, not the empty canvas under it (" + changed + " pixels changed)");
+                        var result = new CaptureResult { Image = source, Pointer = new NoCap.Editor.Annotation { Kind = NoCap.Editor.Tool.Rectangle } };
+                        MultiPieces.Apply(result, clear, bounds, onScreen, transparent: true);
+                        var items = CapturePipeline.EditableItems(result);
+                        Check(items.Count == 4 && items.Take(3).All(p => p.IsPiece) && items[3] == result.Pointer, "multi-area: the pointer stays on top of the pieces");
+                    }
+                    var white2 = MultiPieces.Split(white, bounds, onScreen, transparent: false);
+                    Check(white2 != null && ReadPixels(white2.Value.Canvas).All(px => px == unchecked((int)0xFFFFFFFF)), "multi-area: a white canvas when transparency is off");
+                    Check(MultiPieces.Split(clear, bounds, onScreen.Take(1).ToList(), true) == null, "multi-area: a single area stays one flat picture");
                 }
             }
             Throws(() => { using (var b = CaptureGeometry.ToBitmap(src, W, H)) CaptureGeometry.ComposeMulti(b, new[] { new DRect(100, 100, 5, 5) }, true); }, "No area", "multi-area: nothing selected is refused");

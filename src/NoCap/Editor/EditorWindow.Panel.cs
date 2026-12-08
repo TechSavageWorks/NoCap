@@ -91,7 +91,7 @@ namespace NoCap.Editor
             var kinds = PanelKinds;
             var first = First;
 
-            string heading = _selection.Count > 1 ? _selection.Count + " items selected" : _selection.Count == 1 ? (first.IsCapturedPointer ? "Mouse pointer" : first.IsPiece ? "Moved piece" : first.Kind == Tool.Pen && first.Anchors != null ? "Path" : ToolName(first.Kind)) : ToolName(_tool);
+            string heading = _selection.Count > 1 ? _selection.Count + " items selected" : _selection.Count == 1 ? (first.IsCapturedPointer ? "Mouse pointer" : first.IsPiece ? "Picture piece" : first.Kind == Tool.Pen && first.Anchors != null ? "Path" : ToolName(first.Kind)) : ToolName(_tool);
             var h = new TextBlock { Text = heading, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
             _props.Children.Add(h);

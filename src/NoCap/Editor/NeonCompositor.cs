@@ -14,14 +14,46 @@ namespace NoCap.Editor
         /// <summary>Keep the stacking order for other artwork and combine the cores within each run of additive Neon items.</summary>
         public static void AddItems(Canvas canvas, BitmapSource image, IEnumerable<Annotation> items)
         {
+            var list = items as IList<Annotation> ?? items.ToList();
+            var pieceImage = image;
+            image = WithPieces(image, list);   // blur, pixelate, magnify and spotlight see the picture pieces too
             var run = new List<Annotation>();
-            foreach (var item in items)
+            foreach (var item in list)
             {
                 if (!item.HasCombiningNeon) Flush(canvas, image, run);
-                canvas.Children.Add(item.Render(image));
+                canvas.Children.Add(item.Render(item.IsPiece ? pieceImage : image));
                 if (item.HasCombiningNeon) run.Add(item);
             }
             Flush(canvas, image, run);
+        }
+
+        private static BitmapSource _sampleFor, _sample;
+        private static string _sampleKey;
+
+        /// <summary>The picture with its picture pieces drawn on it (the areas of a multi-area capture, moved areas), so
+        /// tools that sample the picture see what's shown. The picture itself when there are no pieces. The last result
+        /// is kept, so the patches cached by picture stay valid while only other markup changes.</summary>
+        internal static BitmapSource WithPieces(BitmapSource image, IList<Annotation> items)
+        {
+            if (image == null || !items.Any(a => a.IsPiece) || !items.Any(a => !a.IsPiece && a.SamplesPicture)) return image;
+            var pieces = items.Where(a => a.IsPiece).ToList();
+            var key = string.Join("|", pieces.Select(a => string.Join(":", System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a.StampData), a.A, a.B, a.Shadow, a.BorderChoice, a.BorderWidth,
+                a.BorderLine, a.Feather, a.Glow, a.StampNeonGlow, a.GlowStrength)));
+            if (ReferenceEquals(image, _sampleFor) && key == _sampleKey && _sample != null) return _sample;
+            int w = image.PixelWidth, h = image.PixelHeight;
+            var g = new Grid { Width = w, Height = h };
+            var img = new Image { Source = image, Width = w, Height = h, Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
+            g.Children.Add(img);
+            var c = new Canvas { Width = w, Height = h, ClipToBounds = true };
+            foreach (var p in pieces) c.Children.Add(p.Render(image));
+            g.Children.Add(c);
+            g.Measure(new Size(w, h)); g.Arrange(new Rect(0, 0, w, h)); g.UpdateLayout();
+            var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(g);
+            rtb.Freeze();
+            _sampleFor = image; _sampleKey = key; _sample = rtb;
+            return rtb;
         }
 
         private static void Flush(Canvas canvas, BitmapSource image, List<Annotation> run)
