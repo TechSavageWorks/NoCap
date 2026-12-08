@@ -250,6 +250,7 @@ namespace NoCap
             TestScrollHoverUnderPointer();
             TestScrollLivePages();
             TestScrollFloatingParts();
+            TestScrollScaledView();
         }
 
         private const int HvW = 400, HvH = 500, HvItem = 24;
@@ -585,6 +586,85 @@ namespace NoCap
                     "scroll floating: thin arrows including the edge control appear whole once; the embedded arrow stays (" +
                     (horizontal ? "horizontal" : "vertical") + ", " + errors + " differing pixels, " + result.NoOverlapCount + " unmatched frames)");
             }
+        }
+
+        // ---------------- a view shown scaled (a remote desktop) ----------------
+
+        private const int RsW = 240, RsHeader = 20, RsView = 400, RsPage = 1800;
+        private const double RsScale = 0.8;   // the far screen shown at 80%: one 71-row scroll there is 56.8 rows here
+
+        /// <summary>The far page: cards 90 rows apart with word-like runs of dark pixels, different on every line (sameText: every card alike).</summary>
+        private static int RsPagePx(int x, int y, bool sameText)
+        {
+            int r = y % 90, card = sameText ? 0 : y / 90;
+            if (r < 2 || x == 6 || x == RsW - 20) return unchecked((int)0xFFC8D0DC);
+            if (r >= 10 && r < 76 && (r - 10) % 12 < 8 && x >= 14 && x < RsW - 30)
+            {
+                int line = card * 16 + (r - 10) / 12;
+                uint word = ((uint)(x / 9 + line * 31) * 2654435761u) >> 27;   // a word or a gap every 9 pixels
+                if (word < 22 && ((uint)(x * 7 + (r - 10) % 12 * 13 + line) * 40503u >> 13) % 5 == 0) return unchecked((int)0xFF404850);
+            }
+            return SfWhite;
+        }
+
+        /// <summary>
+        /// What reaches the screen with the far page scrolled down by <paramref name="offset"/> of its rows: a fixed
+        /// header and the view, scaled to 80% with each row blended from the two far rows nearest to it, so after a scroll
+        /// no row looks exactly as it did before. <paramref name="tint"/> brightens every pixel a little (redrawn, not moved).
+        /// </summary>
+        private static int[] RsFrame(int offset, bool sameText = false, int tint = 0)
+        {
+            int farH = RsHeader + RsView, h = (int)(farH * RsScale);
+            var px = new int[RsW * h];
+            int Far(int x, int y) => y < RsHeader ? SfUnique(x + 3000, y + 7000) : RsPagePx(x, y - RsHeader + offset, sameText);
+            for (int y = 0; y < h; y++)
+            {
+                double fy = (y + 0.5) / RsScale - 0.5;
+                int y0 = Math.Max(0, (int)Math.Floor(fy)), y1 = Math.Min(farH - 1, y0 + 1);
+                double w1 = Math.Max(0, Math.Min(1, fy - y0));
+                for (int x = 0; x < RsW; x++)
+                {
+                    int a = Far(x, y0), b = Far(x, y1), v = unchecked((int)0xFF000000);
+                    for (int sh = 0; sh < 24; sh += 8)
+                    {
+                        int c = (int)Math.Round(((a >> sh) & 0xFF) * (1 - w1) + ((b >> sh) & 0xFF) * w1);
+                        v |= Math.Min(255, c + tint) << sh;
+                    }
+                    px[y * RsW + x] = v;
+                }
+            }
+            return px;
+        }
+
+        private static void TestScrollScaledView()
+        {
+            int h = (int)((RsHeader + RsView) * RsScale);
+            StitchOptions O() => new StitchOptions { IgnoreRight = 16, AppendWithoutOverlap = false };
+            // James's capture through a remote desktop: one wheel turn moved the page, but no row matched exactly, so every
+            // scroll said "scrolled too far" (v0.1.x)
+            var s = new ScrollStitcher(RsW, h, O());
+            s.Add(RsFrame(0));
+            int steps = 6, total = 0, joined = 0;
+            var details = new List<string>();
+            for (int k = 1; k <= steps; k++)
+            {
+                var step = s.Add(RsFrame(k * 71));
+                if (!step.Rejected && (step.Shift == 56 || step.Shift == 57)) joined++;
+                total += step.Shift;
+                details.Add(step.Rejected ? "rejected: " + step.Detail : step.Shift.ToString());
+            }
+            Check(joined == steps && Math.Abs(total - steps * 71 * RsScale) <= 2,
+                "scroll scaled: every scroll of a view shown at 80% lines up by likeness, 56 or 57 rows each (" + string.Join("; ", details) + ")");
+            int length = s.Length;
+            var far = s.Add(RsFrame(steps * 71 + RsView + 20));
+            Check(far.Rejected && s.Length == length, "scroll scaled: a scroll past the whole view is still refused (" + (far.Rejected ? "rejected" : "shift " + far.Shift) + ")");
+            var redrawn = s.Add(RsFrame(steps * 71, tint: 6));
+            Check((redrawn.Rejected || redrawn.IsEnd) && s.Length == length, "scroll scaled: the same view redrawn a shade lighter is not taken for a scroll (" + (redrawn.Rejected ? "rejected, " + redrawn.Detail : redrawn.IsEnd ? "end" : "shift " + redrawn.Shift) + ")");
+
+            var same = new ScrollStitcher(RsW, h, O());
+            same.Add(RsFrame(0, sameText: true));
+            var alike = same.Add(RsFrame(142, sameText: true));
+            Check(alike.Rejected && same.Frames == 1, "scroll scaled: a scaled page of identical cards is refused, not matched at a wrong card (" + (alike.Rejected ? "rejected" : "shift " + alike.Shift) + ")");
         }
     }
 }
