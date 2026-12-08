@@ -167,7 +167,12 @@ namespace NoCap.Editor
             {
                 var now = Deployment.Find(m.Name, m.Publisher);
                 if (now != null && now.Version == m.Version && SameFolder(now.ExternalPath, folder)) return null; // already there
-                if (now != null && !SameFolder(now.ExternalPath, folder) && !InOwnPackage(m.Name))
+                // Never change the package from a process running inside it (any NoCap.exe started while it is registered,
+                // the installer's register step included): Windows would defer the change until that process ends and then
+                // finish it without the external location, and every later start of NoCap.exe fails with "Install failed"
+                // (0x80073CF9, v0.1.99). The installer removes the package first, so its register step runs outside it.
+                if (CurrentPackageFullName() != null) return "NoCap is running inside the package " + now?.Version + "; the installer updates it";
+                if (now != null && !SameFolder(now.ExternalPath, folder))
                 {
                     string err = Deployment.Remove(now.FullName); // another folder: start clean so the new location is taken
                     if (err != null) Log.Warn("Explorer menu: removing the package registered for " + now.ExternalPath + " failed: " + err);
@@ -311,8 +316,10 @@ namespace NoCap.Editor
                 var options = new Windows.Management.Deployment.AddPackageOptions
                 {
                     ExternalLocationUri = new Uri(externalFolder.TrimEnd('\\') + "\\"),
-                    DeferRegistrationWhenPackagesAreInUse = true, // a running NoCap (or Explorer's menu server) gets it once it closes
-                    ForceUpdateFromAnyVersion = true,             // the copy the classic entry opens decides the version, also an older one
+                    // No DeferRegistrationWhenPackagesAreInUse: a deferred registration of a sparse package is finished later
+                    // without its external location and breaks every start of NoCap.exe. While a NoCap from the package runs,
+                    // this fails instead (logged) and the registered version keeps working.
+                    ForceUpdateFromAnyVersion = true, // the copy the classic entry opens decides the version, also an older one
                 };
                 var result = pm.AddPackageByUriAsync(new Uri(msixFile), options).AsTask().GetAwaiter().GetResult();
                 return result.ExtendedErrorCode == null ? null : result.ErrorText + " (0x" + result.ExtendedErrorCode.HResult.ToString("X8") + ")";
