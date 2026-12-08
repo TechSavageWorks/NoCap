@@ -68,6 +68,10 @@ Name: "{userdesktop}\NoCap"; Filename: "{app}\NoCap.exe"; Tasks: desktopicon
 [Run]
 ; Windows 11: "Open in NoCap Editor" on File Explorer's short menu too, through NoCap's sparse package (built into NoCap.exe,
 ; with this folder as its external location). Never fails setup: NoCap logs why when Windows doesn't take it.
+; Remove the registered package first, from PowerShell (outside the package): a NoCap.exe started while the package is
+; registered runs inside it, Windows then defers the change and finishes it without the external location, and every start
+; of NoCap fails with "Install failed" (v0.1.99). This also clears a package left in that state.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ""Get-AppxPackage -Name 'TechSavageWorks.NoCap.ExplorerMenu' | Remove-AppxPackage"""; StatusMsg: "Adding Open in NoCap Editor to File Explorer..."; Flags: runhidden waituntilterminated 64bit; MinVersion: 10.0.22000
 Filename: "{app}\NoCap.exe"; Parameters: "--explorer-package register"; StatusMsg: "Adding Open in NoCap Editor to File Explorer..."; Flags: runhidden waituntilterminated; MinVersion: 10.0.22000
 ; interactive install: offer to start NoCap
 Filename: "{app}\NoCap.exe"; Description: "Start NoCap"; Flags: nowait postinstall skipifsilent
