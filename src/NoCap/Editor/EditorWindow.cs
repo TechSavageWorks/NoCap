@@ -655,12 +655,14 @@ namespace NoCap.Editor
         private int NextStep() => _doc.Items.Where(i => i.Kind == Tool.Step).Select(i => i.Number).DefaultIfEmpty(0).Max() + 1;
 
         /// <summary>Replaces the image (one undo step) and maps every item's points to match.</summary>
-        private void ReplaceImage(BitmapSource image, Func<Point, Point> map)
+        private void ReplaceImage(BitmapSource image, Func<Point, Point> map, Func<BitmapSource, BitmapSource> pieces = null)
         {
             if (image == null) return;
             Commit(() =>
             {
                 if (map != null) foreach (var a in _doc.Items) a.Transform(map);
+                // rotate and flip turn the pixels of picture pieces too (the areas of a multi-area capture, moved areas)
+                if (pieces != null) foreach (var a in _doc.Items.Where(i => i.IsPiece)) a.StampData = PixelArea.Png(pieces(PixelArea.FromPng(a.StampData)));
                 _doc.Image = image;
                 _selection.Clear();
                 LoadImage();
@@ -681,13 +683,15 @@ namespace NoCap.Editor
         public void Rotate(bool clockwise)
         {
             double w = _doc.Image.PixelWidth, h = _doc.Image.PixelHeight;
-            ReplaceImage(ImageOps.Rotate90(_doc.Image, clockwise), clockwise ? (Func<Point, Point>)(p => new Point(h - p.Y, p.X)) : p => new Point(p.Y, w - p.X));
+            ReplaceImage(ImageOps.Rotate90(_doc.Image, clockwise), clockwise ? (Func<Point, Point>)(p => new Point(h - p.Y, p.X)) : p => new Point(p.Y, w - p.X),
+                piece => ImageOps.Rotate90(piece, clockwise));
         }
 
         public void Flip(bool horizontal)
         {
             double w = _doc.Image.PixelWidth, h = _doc.Image.PixelHeight;
-            ReplaceImage(ImageOps.Flip(_doc.Image, horizontal), horizontal ? (Func<Point, Point>)(p => new Point(w - p.X, p.Y)) : p => new Point(p.X, h - p.Y));
+            ReplaceImage(ImageOps.Flip(_doc.Image, horizontal), horizontal ? (Func<Point, Point>)(p => new Point(w - p.X, p.Y)) : p => new Point(p.X, h - p.Y),
+                piece => ImageOps.Flip(piece, horizontal));
         }
 
         public void ResizeImage(int width, int height)
