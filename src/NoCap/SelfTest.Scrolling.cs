@@ -133,6 +133,23 @@ namespace NoCap
             return h == IntPtr.Zero ? "no window" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
         }
 
+        private static string ScWindowName(IntPtr h) => h == IntPtr.Zero ? "none" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
+
+        /// <summary>A plain NoCap window at <paramref name="r"/> (screen pixels), brought in front with a real click on it.</summary>
+        private static (Window Window, IntPtr Handle) ScFrontWindow(DRect r)
+        {
+            double dpi = Dpi.Scale;
+            var w = new Window { Title = "NoCap self-test window in front", WindowStyle = WindowStyle.ToolWindow, ShowInTaskbar = false, Topmost = true,
+                                 WindowStartupLocation = WindowStartupLocation.Manual, Left = r.Left / dpi, Top = r.Top / dpi, Width = r.Width / dpi, Height = r.Height / dpi };
+            w.Show();
+            ScPumpFor(150);
+            var h = new WindowInteropHelper(w).Handle;
+            var b = Native.VisibleBounds(h);
+            ScClick(new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+            ScPumpUntil(() => Native.GetForegroundWindow() == h, 1000);
+            return (w, h);
+        }
+
         private static System.Drawing.Point ScCentre(DRect r) => new System.Drawing.Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
 
         private static AppSettings ScSettings(AppSettings baseSettings, bool preview = true)
