@@ -564,7 +564,7 @@ namespace NoCap
                     var trace = new Queue<string>();
                     ScrollingCapture.Trace = note =>
                     {
-                        if (trace.Count == 12) trace.Dequeue();
+                        if (trace.Count == 30) trace.Dequeue();
                         trace.Enqueue(note + " [page at " + (sv.Dispatcher.CheckAccess() ? sv.VerticalOffset.ToString("0") : "?") + "]");
                     };
                     try
@@ -618,7 +618,8 @@ namespace NoCap
                         "scroll arrows: inside the area where Windows leaves them out of captures, otherwise outside it (" + (excluded ? "left out" : "not left out") + ", " + downAt + " vs " + area + ")");
                 Check(goneAfterClick, "scroll arrows: clicking the down arrow picks down and the arrows go");
                 Check(clicked != null && !clicked.Cancelled && !clicked.Manual && clicked.Direction == "Down" && clicked.Stitch != null && clicked.Stitch.Height > area.Height * 3 && sv.VerticalOffset >= sv.ScrollableHeight - 1,
-                    "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0") + ")");
+                    "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0")
+                    + (sv.VerticalOffset < sv.ScrollableHeight - 1 ? "; last notes: " + string.Join(" | ", lastTrace) : "") + ")");
 
                 var clickedUp = Run(false, true, p =>
                 {
