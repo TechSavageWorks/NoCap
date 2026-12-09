@@ -26,7 +26,7 @@ namespace NoCap.Capture
         private Bitmap _image;
         private int _imageLength, _imageShown;   // scaled rows (or columns) in all, and how many of them are shown
         private bool _horizontal, _up;
-        private string _title = "Scrolling capture", _counter = "Starting…", _hint = "Enter stops · Esc picks again";
+        private string _title = "Scrolling capture", _counter = "Starting…", _hint = ScrollingCapture.KeysHint;
         private int _hot;   // 1 = Stop under the pointer, 2 = Cancel
         private int _pressed;
 
@@ -308,7 +308,7 @@ namespace NoCap.Capture
             _pressed = 0;
         }
 
-        /// <summary>Finish with what's captured (the Stop button, or Enter).</summary>
+        /// <summary>Finish with what's captured (the Stop button, Space or Enter).</summary>
         public void RequestStop() { StopRequested = true; _hint = "Finishing…"; Invalidate(); }
 
         /// <summary>Throw the capture away (the Cancel button, or Esc).</summary>

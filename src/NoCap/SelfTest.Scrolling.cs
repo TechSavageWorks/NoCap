@@ -58,6 +58,13 @@ namespace NoCap
             Pump();
         }
 
+        // Do not pump between down and up: this must work without being seen by the old 30 ms key-state polling.
+        private static void ScTap(byte vk)
+        {
+            ScKeyEvent(vk, 0, 0, UIntPtr.Zero);
+            ScKeyEvent(vk, 0, 2 /* KEYUP */, UIntPtr.Zero);
+        }
+
         /// <summary>A real left click at a screen point (the preview never takes focus, so this is how a person reaches it).</summary>
         /// <summary>
         /// A real click at a screen point. The press and release carry the point themselves (absolute, over the whole
@@ -614,17 +621,56 @@ namespace NoCap
                     finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; ScrollingCapture.Trace = null; lastTrace = trace.ToArray(); }
                 }
 
-                var esc = Run(false, true, p => ScPress(0x1B), "Esc");
-                Check(esc != null && esc.Cancelled && esc.Image == null && esc.Stitch == null, "Esc cancels a scrolling capture: nothing is kept (" + esc?.StopReason + ")");
-                var enter = Run(false, true, p => ScPress(0x0D), "Enter");
+                var esc = Run(false, true, p => ScTap(ScrollRunKeys.Escape), "quick Esc");
+                Check(esc != null && esc.Cancelled && esc.Image == null && esc.Stitch == null && esc.StopReason == "cancelled with Esc",
+                    "one quick Esc discards and exits an automatic scroll capture (" + esc?.StopReason + ")");
+                var enter = Run(false, true, p => ScTap(ScrollRunKeys.Enter), "quick Enter");
                 Check(enter != null && !enter.Cancelled && enter.Image != null && enter.Stitch.Height >= area.Height && enter.StopReason.Contains("Enter"),
                     "Enter stops a scrolling capture and keeps what's captured (" + (enter?.Stitch?.Height ?? 0) + " rows, " + enter?.StopReason + ")");
+                double beforeSpace = -1;
+                var space = Run(true, true, p =>
+                {
+                    beforeSpace = sv.VerticalOffset;
+                    ScTap(ScrollRunKeys.Space);
+                }, "quick Space");
+                Check(space != null && !space.Cancelled && space.Image != null && space.Stitch.Frames == 1
+                    && space.StopReason == "finished with Space" && sv.VerticalOffset == beforeSpace,
+                    "quick Space finishes a manual capture without scrolling the target window (" + space?.StopReason + ")");
+
                 var cancel = Run(true, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.CancelButtonOnScreen)); } }, "preview Cancel");
                 Check(cancel != null && cancel.Cancelled && cancel.Image == null, "the preview's Cancel button cancels a scroll-it-yourself capture");
                 var stop = Run(false, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.StopButtonOnScreen)); } }, "preview Stop");
                 Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames" + (stop != null && stop.Stitch != null && stop.Stitch.Frames < 2 ? "; " + stop.StopReason + "; last notes: " + string.Join(" | ", lastTrace) : "") + ")");
-                var off = Run(false, false, p => ScPress(0x1B), "no preview");
-                Check(off != null && off.Cancelled, "Esc still cancels with the preview turned off (" + off?.StopReason + ")");
+                var off = Run(true, false, p => ScTap(ScrollRunKeys.Escape), "no preview");
+                Check(off != null && off.Cancelled && off.Image == null && off.StopReason == "cancelled with Esc",
+                    "quick Esc still cancels and saves nothing with the preview turned off (" + off?.StopReason + ")");
+                var early = ScSettings(settings, preview: false);
+                early.ScrollDirection = "Both";
+                var earlyRun = ScrollingCapture.RunAsync(area, hwnd, early, pickerJustClosed: true);
+                ScTap(ScrollRunKeys.Space);
+                if (ScPumpUntil(() => earlyRun.IsCompleted, 8000))
+                {
+                    var result = earlyRun.Result;
+                    Check(!result.Cancelled && result.Image != null && result.Stitch.Frames == 1 && result.StopReason == "finished with Space",
+                        "Space before the first frame of down-and-right capture keeps the first frame (" + result.StopReason + ")");
+                }
+                else
+                {
+                    Check(false, "Space before the first down-and-right frame stops the capture");
+                    ScPress(ScrollRunKeys.Escape);
+                    ScPumpUntil(() => earlyRun.IsCompleted, 10000);
+                }
+
+                // Once the capture exits, Windows must let a new owner register all three keys.
+                using (var registration = new HotkeyManager())
+                {
+                    foreach (var key in new[] { ScrollRunKeys.Space, ScrollRunKeys.Enter, ScrollRunKeys.Escape })
+                    {
+                        bool available = Native.RegisterHotKey(registration.Handle, key, Native.MOD_NOREPEAT, (uint)key);
+                        Check(available, "scrolling capture releases shortcut " + key + " on exit");
+                        if (available) Native.UnregisterHotKey(registration.Handle, key);
+                    }
+                }
 
                 // v0.1.52: the capture starts with direction arrows; a click scrolls that way to the end by itself
                 DRect downAt = DRect.Empty, rightAt = DRect.Empty; bool excluded = false, goneAfterClick = false;
