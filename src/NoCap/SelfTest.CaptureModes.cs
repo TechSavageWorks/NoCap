@@ -295,6 +295,29 @@ namespace NoCap
             var reduced = CaptureGeometry.PlaceMagnifier(new DPoint(35, 80), lens, small);
             Check(small.Contains(reduced) && reduced.Width > 0 && reduced.Height < lens.Height,
                 "capture magnifier: the entire panel fits a viewport smaller than the readout");
+
+            // James, Dec 9 2026: the lens sits outside the capture frame whenever the screen has room for it
+            var desk = new DRect(0, 0, 1920, 1080);
+            var upLeft = new DRect(40, 40, 260, 540);   // dragged from the bottom right up to the top left
+            var lensUp = CaptureGeometry.PlaceMagnifier(new DPoint(40, 40), lens, desk, upLeft);
+            Check(desk.Contains(lensUp) && !lensUp.IntersectsWith(upLeft) && lensUp.Size == lens,
+                "capture magnifier: dragging up to the top-left corner keeps the lens outside the frame (" + lensUp + ")");
+            var downRight = new DRect(300, 200, 400, 300);
+            var plain = CaptureGeometry.PlaceMagnifier(new DPoint(700, 500), lens, desk);
+            Check(CaptureGeometry.PlaceMagnifier(new DPoint(700, 500), lens, desk, downRight) == plain && !plain.IntersectsWith(downRight),
+                "capture magnifier: a drag down and right keeps the usual spot beside the pointer");
+            var upRight = new DRect(300, 200, 400, 300);   // pointer at its top-right corner
+            var lensUr = CaptureGeometry.PlaceMagnifier(new DPoint(699, 200), lens, desk, upRight);
+            Check(!lensUr.IntersectsWith(upRight) && desk.Contains(lensUr), "capture magnifier: top-right corner drag stays outside the frame");
+            var hovered = new DRect(800, 400, 200, 150);   // a hovered item with the pointer inside it
+            var lensIn = CaptureGeometry.PlaceMagnifier(new DPoint(850, 450), lens, desk, hovered);
+            Check(!lensIn.IntersectsWith(hovered) && desk.Contains(lensIn), "capture magnifier: a hovered item's frame stays clear");
+            var label = new DRect(40, 10, 300, 24);
+            var lensLabel = CaptureGeometry.PlaceMagnifier(new DPoint(40, 40), lens, desk, upLeft, label);
+            Check(!lensLabel.IntersectsWith(upLeft) && !lensLabel.IntersectsWith(label), "capture magnifier: keeps off the size label too");
+            var whole = CaptureGeometry.PlaceMagnifier(new DPoint(960, 540), lens, desk, desk);
+            Check(whole == CaptureGeometry.PlaceMagnifier(new DPoint(960, 540), lens, desk),
+                "capture magnifier: a frame with no room around it keeps the lens beside the pointer");
         }
 
         private static void TestDelays(AppSettings settings)
