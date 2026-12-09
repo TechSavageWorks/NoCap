@@ -114,8 +114,12 @@ namespace NoCap.Editor
             MinWidth = 560; MinHeight = 460;
             ShowActivated = true;
 
-            _pathButton = new Button { Style = (Style)Application.Current.Resources["Nc.Link"], MinHeight = 22, Padding = new Thickness(4, 0, 4, 0), ToolTip = "Click to copy the file path" };
-            _pathButton.Click += (s, e) => { var p = _doc.SavedPath ?? _doc.ProjectPath; if (p != null) Flash(ClipboardHelper.TrySetText(p) ? "Path copied" : "Clipboard busy, try again"); };
+            _pathButton = new Button { Style = (Style)Application.Current.Resources["Nc.Link"], MinHeight = 22, Padding = new Thickness(4, 0, 4, 0), ToolTip = "Click to open the folder. Right-click to copy the path." };
+            _pathButton.Click += (s, e) => OpenSavedFolder();
+            var pathMenu = NcMenu.Create("File path menu");
+            NcMenu.Item(pathMenu, "openfolder", "_Open folder", OpenSavedFolder);
+            NcMenu.Item(pathMenu, "copypath", "_Copy path", () => { var p = _doc.SavedPath ?? _doc.ProjectPath; if (p != null) Flash(ClipboardHelper.TrySetText(p) ? "Path copied" : "Clipboard busy, try again"); });
+            _pathButton.ContextMenu = pathMenu;
 
             var root = new DockPanel { LastChildFill = true };
             root.Children.Add(BuildTabStrip());
@@ -867,6 +871,20 @@ namespace NoCap.Editor
                 tab.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { CloseTab(index); e.Handled = true; } };
                 _tabPanel.Children.Add(tab);
             }
+        }
+
+        /// <summary>Opens File Explorer on the saved file's folder with the file selected. Explorer is started off the
+        /// UI thread so a slow shell or drive can never freeze the editor.</summary>
+        private void OpenSavedFolder()
+        {
+            var p = _doc.SavedPath ?? _doc.ProjectPath;
+            if (p == null) return;
+            Flash("Opening folder");
+            Task.Run(() =>
+            {
+                try { LibraryNative.ShowInFolder(p); }
+                catch (Exception ex) { Log.Warn("Couldn't open the folder of " + p + ": " + ex.Message); Dispatcher.BeginInvoke(new Action(() => Flash("Couldn't open the folder"))); }
+            });
         }
 
         private void UpdateTitleAndPath()
