@@ -75,7 +75,7 @@ Expand a screenshot to view it here without leaving the README.
 <details>
 <summary>Library: every capture with where it came from</summary>
 
-<img src="docs/images/library.png" alt="NoCap library window, dark theme, a grid of captures with details and tags">
+<img src="docs/images/library.png" alt="NoCap Library in dark mode with Group by File type, capture thumbnails and details">
 
 </details>
 
