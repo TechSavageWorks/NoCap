@@ -269,8 +269,10 @@ namespace NoCap.Library
             bar.Children.Add(actions);
             bar.SizeChanged += (s, e) =>
             {
-                // Reflow before the search box becomes too narrow; the controls retain focus when resized.
-                bool stack = e.NewSize.Width < ordering.DesiredSize.Width + actions.DesiredSize.Width + 184;
+                // Reflow for width changes only. Measure the inline gap even while stacked so a layout pass can't flip the decision.
+                if (!e.WidthChanged) return;
+                double orderWidth = ordering.DesiredSize.Width - ordering.Margin.Left - ordering.Margin.Right;
+                bool stack = e.NewSize.Width < orderWidth + 12 + actions.DesiredSize.Width + 184;
                 Grid.SetRow(ordering, stack ? 1 : 0);
                 Grid.SetColumn(ordering, stack ? 0 : 1);
                 Grid.SetColumnSpan(ordering, stack ? 3 : 1);

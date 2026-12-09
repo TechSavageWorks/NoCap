@@ -304,9 +304,14 @@ namespace NoCap
             Check(byApp.Select(g => g.Heading).SequenceEqual(new[] { "Microsoft Edge", "Windows Terminal", "Unknown app" })
                 && byApp[0].Items.Select(i => i.Name).SequenceEqual(new[] { "shot3.png", "shot1.png" }),
                 "library groups by app without changing the selected order inside a group");
+            File.SetLastWriteTimeUtc(shot3.Path, now.ToUniversalTime());
+            index.Rescan(root);
             var byDate = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.Date, now, DayOfWeek.Monday);
             Check(byDate.Select(g => g.Heading).SequenceEqual(new[] { "Today", "Yesterday", "Earlier this week", "Last week", "Earlier this year" })
-                && byDate.Single(g => g.Heading == "Earlier this year").Items.Count == 2, "library date grouping handles day, week and year boundaries");
+                && byDate[0].Items.SequenceEqual(new[] { shot1 })
+                && byDate.Single(g => g.Heading == "Earlier this year").Items.Contains(shot3)
+                && shot3.ModifiedUtcTicks != shot3.CapturedUtcTicks,
+                "library date grouping handles day and week boundaries and prefers capture time to a newer edit");
             var byInitial = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.Name, now, DayOfWeek.Monday);
             Check(byInitial.Select(g => g.Heading).SequenceEqual(new[] { "A", "C", "P", "S" }) && byInitial.Last().Items.Count == 3,
                 "library name grouping uses the capture filename's initial");
@@ -507,6 +512,20 @@ namespace NoCap
                     var searchPoint = search.TranslatePoint(new Point(0, 0), w);
                     Check(search.ActualWidth >= 100 && groupPoint.X + group.ActualWidth <= w.ActualWidth
                         && groupPoint.Y >= searchPoint.Y + search.ActualHeight, theme + " minimum width keeps search and Group by visible on separate rows");
+                    bool stable = true;
+                    bool sawInline = false, sawStacked = false;
+                    for (int width = 1070; width <= 1200; width += 13)
+                    {
+                        w.Width = width;
+                        w.UpdateLayout(); Pump();
+                        double y = group.TranslatePoint(new Point(0, 0), w).Y;
+                        double searchY = search.TranslatePoint(new Point(0, 0), w).Y;
+                        sawInline |= Math.Abs(y - searchY) < 1;
+                        sawStacked |= y > searchY + search.ActualHeight;
+                        w.UpdateLayout(); Pump();
+                        stable &= Math.Abs(group.TranslatePoint(new Point(0, 0), w).Y - y) < 1;
+                    }
+                    Check(stable && sawInline && sawStacked, theme + " toolbar reflows once across the width transition");
                     group.SelectedIndex = 0;
                     Pump();
                     Check(!w.GroupHeadings.Any() && s.LibraryGroup == "None", theme + " choosing None restores the original grid");
