@@ -380,6 +380,31 @@ namespace NoCap
             }
         }
 
+        /// <summary>For a "nothing moved with the wheel" note: what WPF has under that point in the window, what
+        /// holds the mouse capture and the keyboard focus, so a wheel that reaches the window but moves nothing
+        /// shows which element took it.</summary>
+        private static string ScWheelTarget(Window w, string note)
+        {
+            try
+            {
+                if (note == null || !note.StartsWith("nothing moved with the wheel at ")) return "";
+                var m = System.Text.RegularExpressions.Regex.Match(note, @"\{X=(-?\d+),Y=(-?\d+)\}");
+                if (!m.Success) return "";
+                var at = w.PointFromScreen(new Point(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)));
+                var hit = w.InputHitTest(at) as DependencyObject;
+                var chain = new List<string>();
+                for (var d = hit; d != null && chain.Count < 8; d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                {
+                    var name = d.GetType().Name;
+                    if (d is TextBlock tb && !string.IsNullOrEmpty(tb.Text)) name += " \"" + (tb.Text.Length > 30 ? tb.Text.Substring(0, 30) : tb.Text) + "\"";
+                    chain.Add(name);
+                }
+                return " [under the wheel: " + (chain.Count == 0 ? "nothing" : string.Join(" < ", chain)) + "; mouse captured by " + (Mouse.Captured?.GetType().Name ?? "none")
+                    + "; focus " + (Keyboard.FocusedElement?.GetType().Name ?? "none") + "; window active " + w.IsActive + "]";
+            }
+            catch (Exception ex) { return " [under the wheel: " + ex.GetType().Name + "]"; }
+        }
+
         private static void ScrollSettingsMode(SettingsWindow sw, ScrollViewer scroller, IntPtr hwnd, double dpi, DRect wa, string dir, string size, AppSettings settings,
             List<(string Name, DRect Rect, int[] Pixels)> templates, (DRect Rect, int[] Pixels) editor, string mode, List<string> trace)
         {
@@ -394,7 +419,7 @@ namespace NoCap
                 ScUncover(hwnd, area);
                 ScrollPreview seen = null; DRect seenBounds = DRect.Empty; bool seenVisible = false;
                 ScrollingCapture.PreviewShown = p => { seen = p; seenBounds = p.Bounds; seenVisible = p.Visible; };
-                ScrollingCapture.Trace = t => trace.Add(t + (scroller.Dispatcher.CheckAccess() ? " [page at " + scroller.VerticalOffset.ToString("0") + " of " + scroller.ScrollableHeight.ToString("0") + "]" : ""));
+                ScrollingCapture.Trace = t => trace.Add(t + (scroller.Dispatcher.CheckAccess() ? " [page at " + scroller.VerticalOffset.ToString("0") + " of " + scroller.ScrollableHeight.ToString("0") + "]" + ScWheelTarget(sw, t) : ""));
                 Task<ScrollingCapture.Outcome> run;
                 try
                 {
