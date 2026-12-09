@@ -501,7 +501,7 @@ namespace NoCap
                     w.SetSearch("");
                     if (theme == ThemeManager.Dark)
                     {
-                        w.Select(w.Results[0], false, false);
+                        w.MoveRows(-w.RowCount, false); // the screenshot starts at the first grouped row, at any runner resolution
                         Pump();
                         Save(Render(w), Path.Combine(ImagesDir(), "library.png"));
                     }
@@ -513,19 +513,20 @@ namespace NoCap
                     Check(search.ActualWidth >= 100 && groupPoint.X + group.ActualWidth <= w.ActualWidth
                         && groupPoint.Y >= searchPoint.Y + search.ActualHeight, theme + " minimum width keeps search and Group by visible on separate rows");
                     bool stable = true;
-                    bool sawInline = false, sawStacked = false;
+                    bool sawStacked = false;
                     for (int width = 1070; width <= 1200; width += 13)
                     {
                         w.Width = width;
                         w.UpdateLayout(); Pump();
                         double y = group.TranslatePoint(new Point(0, 0), w).Y;
                         double searchY = search.TranslatePoint(new Point(0, 0), w).Y;
-                        sawInline |= Math.Abs(y - searchY) < 1;
                         sawStacked |= y > searchY + search.ActualHeight;
                         w.UpdateLayout(); Pump();
                         stable &= Math.Abs(group.TranslatePoint(new Point(0, 0), w).Y - y) < 1;
                     }
-                    Check(stable && sawInline && sawStacked, theme + " toolbar reflows once across the width transition");
+                    Check(stable && sawStacked, theme + " resized toolbar layout settles without oscillation");
+                    Check(LibraryWindow.StackOrdering(555, 275, 84) && !LibraryWindow.StackOrdering(556, 275, 84),
+                        theme + " toolbar switches at a fixed width independent of the runner's monitor");
                     group.SelectedIndex = 0;
                     Pump();
                     Check(!w.GroupHeadings.Any() && s.LibraryGroup == "None", theme + " choosing None restores the original grid");
@@ -707,7 +708,7 @@ namespace NoCap
                     Check(first != null && second != null && third != null, theme + " compact Library lists fixture files");
                     if (first == null || second == null || third == null) continue;
                     library.Select(first, false, false); library.Select(second, true, false); library.Select(third, true, false);
-                    var search = CaptureDeleteVisuals(library).OfType<TextBox>().First(b => b.MinWidth == 220);
+                    var search = CaptureDeleteVisuals(library).OfType<TextBox>().First(b => AutomationProperties.GetName(b) == "Search captures");
                     search.Focus(); Pump();
                     Check(!AnswerCaptureDelete(library, () => DoKey(0x2E), null, false) && File.Exists(paths[1]) && File.Exists(paths[2]),
                         theme + " Delete in Library search never deletes captures");

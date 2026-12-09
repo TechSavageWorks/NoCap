@@ -272,7 +272,7 @@ namespace NoCap.Library
                 // Reflow for width changes only. Measure the inline gap even while stacked so a layout pass can't flip the decision.
                 if (!e.WidthChanged) return;
                 double orderWidth = ordering.DesiredSize.Width - ordering.Margin.Left - ordering.Margin.Right;
-                bool stack = e.NewSize.Width < orderWidth + 12 + actions.DesiredSize.Width + 184;
+                bool stack = StackOrdering(e.NewSize.Width, orderWidth, actions.DesiredSize.Width);
                 Grid.SetRow(ordering, stack ? 1 : 0);
                 Grid.SetColumn(ordering, stack ? 0 : 1);
                 Grid.SetColumnSpan(ordering, stack ? 3 : 1);
@@ -282,6 +282,10 @@ namespace NoCap.Library
             DockPanel.SetDock(bar, Dock.Top);
             return bar;
         }
+
+        // The width budget includes the inline gap and an adequate search field, even when the toolbar is stacked.
+        internal static bool StackOrdering(double width, double orderWidth, double actionWidth) =>
+            width < orderWidth + 12 + actionWidth + 184;
 
         private FrameworkElement BuildSidebar()
         {
