@@ -201,6 +201,8 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 ### Recent captures and the library
 
+- **Group by:** In the Library toolbar, choose **Date captured**, **Name**, **App** or **File type** to put matching captures into labeled sections. The existing sort applies within each section. Choose **None** for the original grid. Your choice is remembered.
+
 - **Before and after** - Select two screenshots in Library, right-click, and choose **Before and after > Side by side** or **Stacked**. The older capture goes first. Edit the labels in the editor, then save or copy the comparison.
 
 - **Drag captures out:** drag a thumbnail from the recent strip or the library into a chat, email, Word, Paint or a browser upload to drop the picture (with your unsaved edits), or onto the desktop or a folder to drop the file. The thumbnail itself lifts off and moves with the pointer, held where you grabbed it, and shows **Copy** when the place under it takes the drop. The original stays where it was.

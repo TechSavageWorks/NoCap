@@ -56,10 +56,11 @@ namespace NoCap
         private static void TestLibrarySettings()
         {
             var d = new AppSettings();
-            Check(d.GrabTextKeepLineBreaks && d.LibraryReadText && d.LibraryTileSize == 180 && d.LibrarySort == "Newest" && d.OcrLanguage == "", "library defaults: line breaks kept, text read while open, medium tiles, newest first");
-            d.OcrLanguage = "en-US"; d.LibraryTileSize = 240;
+            Check(d.GrabTextKeepLineBreaks && d.LibraryReadText && d.LibraryTileSize == 180 && d.LibrarySort == "Newest" && d.LibraryGroup == "None" && d.OcrLanguage == "", "library defaults: line breaks kept, text read while open, medium tiles, newest first");
+            d.OcrLanguage = "en-US"; d.LibraryTileSize = 240; d.LibraryGroup = "FileType";
             var c = d.Clone();
-            Check(c.OcrLanguage == "en-US" && c.LibraryTileSize == 240, "library settings survive Clone (serialised)");
+            Check(c.OcrLanguage == "en-US" && c.LibraryTileSize == 240 && c.LibraryGroup == "FileType", "library settings and Group by survive Clone (serialised)");
+            Check(AppSettings.FromJson("{\"LibrarySort\":\"Largest\"}").LibraryGroup == "None", "older library settings default to no grouping");
             Check(d.GetHotkey(CaptureAction.OpenLibrary) == "" && d.GetHotkey(CaptureAction.GrabText) == "", "library and grab text have no default hotkey");
             var app = (NoCapApp)Application.Current;
             Check(app.ActionHandlers.ContainsKey(CaptureAction.OpenLibrary), "Open library action is registered");
@@ -299,6 +300,19 @@ namespace NoCap
             Check(newest.SequenceEqual(new[] { "shot1.png", "anim.gif", "shot2.png", "clip.mp4", "proj.nocap", "shot3.png" }), "sorted newest first: " + string.Join(", ", newest));
             var byName = index.Query(new LibraryQuery { Sort = LibrarySort.Name }, now).Select(i => i.Name).ToList();
             Check(byName.SequenceEqual(new[] { "anim.gif", "clip.mp4", "proj.nocap", "shot1.png", "shot2.png", "shot3.png" }), "sorted by name");
+            var byApp = LibraryGrouping.Partition(index.Query(new LibraryQuery { Sort = LibrarySort.Oldest }, now), LibraryGroupBy.App, now, DayOfWeek.Monday);
+            Check(byApp.Select(g => g.Heading).SequenceEqual(new[] { "Microsoft Edge", "Windows Terminal", "Unknown app" })
+                && byApp[0].Items.Select(i => i.Name).SequenceEqual(new[] { "shot3.png", "shot1.png" }),
+                "library groups by app without changing the selected order inside a group");
+            var byDate = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.Date, now, DayOfWeek.Monday);
+            Check(byDate.Select(g => g.Heading).SequenceEqual(new[] { "Today", "Yesterday", "Earlier this week", "Last week", "Earlier this year" })
+                && byDate.Single(g => g.Heading == "Earlier this year").Items.Count == 2, "library date grouping handles day, week and year boundaries");
+            var byInitial = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.Name, now, DayOfWeek.Monday);
+            Check(byInitial.Select(g => g.Heading).SequenceEqual(new[] { "A", "C", "P", "S" }) && byInitial.Last().Items.Count == 3,
+                "library name grouping uses the capture filename's initial");
+            var byExtension = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.FileType, now, DayOfWeek.Monday);
+            Check(byExtension.Select(g => g.Heading).SequenceEqual(new[] { "GIF", "MP4", "NOCAP", "PNG" }) && byExtension.Last().Items.Count == 3,
+                "library file type grouping uses the actual extension");
             var tags = index.TagCounts();
             Check(tags.Count == 2 && tags[0].Key == "network" && tags[0].Value == 2 && tags[1].Key == "ssh" && tags[1].Value == 1, "tag cloud counts: network 2, ssh 1");
             Check(index.Apps().SequenceEqual(new[] { "Microsoft Edge", "Windows Terminal" }), "app filter lists each app once");
@@ -461,7 +475,42 @@ namespace NoCap
                 while (sw.ElapsedMilliseconds < 3000) { Pump(); Thread.Sleep(15); }
                 var shot = Render(w);
                 Check(shot.PixelWidth >= 1000, theme + " library window renders");
-                if (theme == ThemeManager.Dark) Save(shot, Path.Combine(ImagesDir(), "library.png"));
+                var group = CaptureDeleteVisuals(w).OfType<ComboBox>().SingleOrDefault(cb => AutomationProperties.GetName(cb) == "Group by");
+                Check(group != null && group.IsVisible && ((group.SelectedItem as ComboBoxItem)?.Content as string) == "None",
+                    theme + " Library has a visible Group by control, initially None");
+                if (group != null)
+                {
+                    var selected = w.Results[0];
+                    group.SelectedItem = group.Items.OfType<ComboBoxItem>().Single(i => (LibraryGroupBy)i.Tag == LibraryGroupBy.FileType);
+                    Pump();
+                    Check(w.GroupHeadings.SequenceEqual(new[] { "GIF", "MP4", "NOCAP", "PNG" })
+                        && w.Selection.Contains(selected) && s.LibraryGroup == "FileType", theme + " group headers render and a change keeps selection");
+                    var first = w.Results[0];
+                    var second = w.Results[1];
+                    w.Select(first, false, false);
+                    w.MoveRows(1, true);
+                    Check(w.Selection.Count == 2 && w.Selection.Contains(first) && w.Selection.Contains(second),
+                        theme + " Shift+Down extends to the next group, not an invisible blank cell");
+                    w.SetSearch("edge");
+                    Check(w.GroupHeadings.SequenceEqual(new[] { "PNG" }) && w.Results.Count == 2, theme + " search hides empty group sections");
+                    w.SetSearch("");
+                    if (theme == ThemeManager.Dark)
+                    {
+                        w.Select(w.Results[0], false, false);
+                        Pump();
+                        Save(Render(w), Path.Combine(ImagesDir(), "library.png"));
+                    }
+                    w.Width = w.MinWidth;
+                    Pump();
+                    var search = CaptureDeleteVisuals(w).OfType<TextBox>().Single(tb => AutomationProperties.GetName(tb) == "Search captures");
+                    var groupPoint = group.TranslatePoint(new Point(0, 0), w);
+                    var searchPoint = search.TranslatePoint(new Point(0, 0), w);
+                    Check(search.ActualWidth >= 100 && groupPoint.X + group.ActualWidth <= w.ActualWidth
+                        && groupPoint.Y >= searchPoint.Y + search.ActualHeight, theme + " minimum width keeps search and Group by visible on separate rows");
+                    group.SelectedIndex = 0;
+                    Pump();
+                    Check(!w.GroupHeadings.Any() && s.LibraryGroup == "None", theme + " choosing None restores the original grid");
+                }
                 w.Close(); Pump();
                 Check(LibraryWindow.Instance == null, theme + " library window closes");
             }
