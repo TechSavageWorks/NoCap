@@ -133,6 +133,23 @@ namespace NoCap
             return h == IntPtr.Zero ? "no window" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
         }
 
+        private static string ScWindowName(IntPtr h) => h == IntPtr.Zero ? "none" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
+
+        /// <summary>A plain NoCap window at <paramref name="r"/> (screen pixels), brought in front with a real click on it.</summary>
+        private static (Window Window, IntPtr Handle) ScFrontWindow(DRect r)
+        {
+            double dpi = Dpi.Scale;
+            var w = new Window { Title = "NoCap self-test window in front", WindowStyle = WindowStyle.ToolWindow, ShowInTaskbar = false, Topmost = true,
+                                 WindowStartupLocation = WindowStartupLocation.Manual, Left = r.Left / dpi, Top = r.Top / dpi, Width = r.Width / dpi, Height = r.Height / dpi };
+            w.Show();
+            ScPumpFor(150);
+            var h = new WindowInteropHelper(w).Handle;
+            var b = Native.VisibleBounds(h);
+            ScClick(new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+            ScPumpUntil(() => Native.GetForegroundWindow() == h, 1000);
+            return (w, h);
+        }
+
         private static System.Drawing.Point ScCentre(DRect r) => new System.Drawing.Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
 
         private static AppSettings ScSettings(AppSettings baseSettings, bool preview = true)
@@ -356,7 +373,7 @@ namespace NoCap
                 finally
                 {
                     if (_failed > failedBefore)
-                        foreach (var t in trace.Take(60)) Line("    trace: " + t);
+                        foreach (var t in trace.Take(160)) Line("    trace: " + t);
                     else
                         foreach (var t in trace.Skip(Math.Max(0, trace.Count - 4))) Line("    how it ended: " + t);
                 }
@@ -377,7 +394,7 @@ namespace NoCap
                 ScUncover(hwnd, area);
                 ScrollPreview seen = null; DRect seenBounds = DRect.Empty; bool seenVisible = false;
                 ScrollingCapture.PreviewShown = p => { seen = p; seenBounds = p.Bounds; seenVisible = p.Visible; };
-                ScrollingCapture.Trace = trace.Add;
+                ScrollingCapture.Trace = t => trace.Add(t + (scroller.Dispatcher.CheckAccess() ? " [page at " + scroller.VerticalOffset.ToString("0") + " of " + scroller.ScrollableHeight.ToString("0") + "]" : ""));
                 Task<ScrollingCapture.Outcome> run;
                 try
                 {
@@ -524,6 +541,7 @@ namespace NoCap
                 CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
 
                 ScrollArrows arrowsSeen = null;
+                string[] lastTrace = new string[0];
                 ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000, double startOffset = 0)
                 {
                     ScUncover(hwnd, area);
@@ -546,8 +564,8 @@ namespace NoCap
                     var trace = new Queue<string>();
                     ScrollingCapture.Trace = note =>
                     {
-                        if (trace.Count == 12) trace.Dequeue();
-                        trace.Enqueue(note);
+                        if (trace.Count == 30) trace.Dequeue();
+                        trace.Enqueue(note + " [page at " + (sv.Dispatcher.CheckAccess() ? sv.VerticalOffset.ToString("0") : "?") + "]");
                     };
                     try
                     {
@@ -568,7 +586,7 @@ namespace NoCap
                         else Check(seen == null, what + ": with the setting off, no preview opens");
                         return run.Result;
                     }
-                    finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; ScrollingCapture.Trace = null; }
+                    finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; ScrollingCapture.Trace = null; lastTrace = trace.ToArray(); }
                 }
 
                 var esc = Run(false, true, p => ScPress(0x1B), "Esc");
@@ -579,7 +597,7 @@ namespace NoCap
                 var cancel = Run(true, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.CancelButtonOnScreen)); } }, "preview Cancel");
                 Check(cancel != null && cancel.Cancelled && cancel.Image == null, "the preview's Cancel button cancels a scroll-it-yourself capture");
                 var stop = Run(false, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.StopButtonOnScreen)); } }, "preview Stop");
-                Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames)");
+                Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames" + (stop != null && stop.Stitch != null && stop.Stitch.Frames < 2 ? "; " + stop.StopReason + "; last notes: " + string.Join(" | ", lastTrace) : "") + ")");
                 var off = Run(false, false, p => ScPress(0x1B), "no preview");
                 Check(off != null && off.Cancelled, "Esc still cancels with the preview turned off (" + off?.StopReason + ")");
 
@@ -600,7 +618,8 @@ namespace NoCap
                         "scroll arrows: inside the area where Windows leaves them out of captures, otherwise outside it (" + (excluded ? "left out" : "not left out") + ", " + downAt + " vs " + area + ")");
                 Check(goneAfterClick, "scroll arrows: clicking the down arrow picks down and the arrows go");
                 Check(clicked != null && !clicked.Cancelled && !clicked.Manual && clicked.Direction == "Down" && clicked.Stitch != null && clicked.Stitch.Height > area.Height * 3 && sv.VerticalOffset >= sv.ScrollableHeight - 1,
-                    "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0") + ")");
+                    "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0")
+                    + (sv.VerticalOffset < sv.ScrollableHeight - 1 ? "; last notes: " + string.Join(" | ", lastTrace) : "") + ")");
 
                 var clickedUp = Run(false, true, p =>
                 {

@@ -70,7 +70,8 @@ namespace NoCap.Recording
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
-            TopMost = true;
+            // on top through WS_EX_TOPMOST in CreateParams, never the TopMost property: WinForms applies that with a
+            // SetWindowPos that activates the form, which took the focus from the window being captured or recorded
             BackColor = Color.FromArgb(255, 0, 255);
             TransparencyKey = BackColor;
             Area = area;
