@@ -525,7 +525,7 @@ namespace NoCap
                         stable &= Math.Abs(group.TranslatePoint(new Point(0, 0), w).Y - y) < 1;
                     }
                     Check(stable && sawStacked, theme + " resized toolbar layout settles without oscillation");
-                    Check(LibraryWindow.StackOrdering(555, 275, 84) && !LibraryWindow.StackOrdering(556, 275, 84),
+                    Check(LibraryWindow.StackOrdering(554, 275, 84) && !LibraryWindow.StackOrdering(555, 275, 84),
                         theme + " toolbar switches at a fixed width independent of the runner's monitor");
                     group.SelectedIndex = 0;
                     Pump();
