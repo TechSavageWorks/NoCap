@@ -130,7 +130,7 @@ Expand a screenshot to view it here without leaving the README.
 
 ### Taking a capture
 
-The region magnifier switches sides near the edges of the monitor under your pointer so the full zoom panel and colour readout stay visible.
+The region magnifier sits outside the capture frame and its size label whenever there is room, and switches sides near the edges of the monitor under your pointer so the full zoom panel and colour readout stay visible. It only covers the frame when there is nowhere else to put it.
 
 - **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in. In a remote session the remote window or dialog under the pointer is highlighted first, and the wheel steps in to its panels and buttons.
 - **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too. In the editor each area stays its own piece, so you can still move, resize or delete it on its own.

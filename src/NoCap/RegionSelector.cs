@@ -986,17 +986,23 @@ namespace NoCap
                 list.Add(new Rectangle(sel.Right - 1 - p, sel.Top - p, s, sel.Height + 2 * p));
             }
             if (_paint.Look.ShowLabel) { var label = LabelRect(sel); label.Inflate(2, 2); list.Add(label); }
-            if (_magnifier) { var m = MagnifierRect(); m.Inflate(2, 2); list.Add(m); }
+            if (_magnifier) { var m = MagnifierRect(sel); m.Inflate(2, 2); list.Add(m); }
             return list;
         }
 
-        private Rectangle MagnifierRect()
+        /// <summary>
+        /// Where the lens goes: beside the pointer, but outside the capture frame (and clear of its size label) when
+        /// the pointer's monitor has room for that; only a frame with no room around it gets the lens on top.
+        /// </summary>
+        internal Rectangle MagnifierRect(Rectangle sel)
         {
             if (!_magnifier) return Rectangle.Empty;
             Point screenPoint = ToScreen(_cursor);
             var monitor = Rectangle.Intersect(_virtual, CaptureGeometry.MonitorFor(screenPoint, _monitors, _virtual));
+            var frame = sel.IsEmpty ? Rectangle.Empty : ToScreen(sel);
+            var label = sel.IsEmpty || !_paint.Look.ShowLabel ? Rectangle.Empty : ToScreen(LabelRect(sel));
             return ToClient(CaptureGeometry.PlaceMagnifier(screenPoint, new Size(MagSize, MagSize + PickerPaint.MagInfo),
-                monitor.Width > 0 && monitor.Height > 0 ? monitor : _virtual));
+                monitor.Width > 0 && monitor.Height > 0 ? monitor : _virtual, frame, label));
         }
 
         private Rectangle LabelRect(Rectangle sel)
@@ -1078,7 +1084,7 @@ namespace NoCap
             _paint.DrawCrosshair(g, _cursor, ClientW, ClientH);
 
             DrawLabel(g, sel);
-            if (_magnifier) DrawMagnifier(g);
+            if (_magnifier) DrawMagnifier(g, sel);
         }
 
         private string LabelFor(Rectangle sel)
@@ -1107,10 +1113,10 @@ namespace NoCap
 
         private static string Trim(string s, int n) => s.Length <= n ? s : s.Substring(0, n - 1) + "…";
 
-        private void DrawMagnifier(Graphics g)
+        private void DrawMagnifier(Graphics g, Rectangle sel)
         {
-            // placed whole on the pointer's monitor; on a screen too small for it, drawn smaller (CaptureGeometry.PlaceMagnifier)
-            var r = MagnifierRect();
+            // placed whole on the pointer's monitor, outside the frame where it fits; on a screen too small for it, drawn smaller (CaptureGeometry.PlaceMagnifier)
+            var r = MagnifierRect(sel);
             if (r.Width <= 0 || r.Height <= 0) return;
             Color px = _frozenSurface.Pixel(_cursor.X, _cursor.Y);
             string info = $"{_cursor.X + _virtual.X}, {_cursor.Y + _virtual.Y}\n#{px.R:X2}{px.G:X2}{px.B:X2}";
