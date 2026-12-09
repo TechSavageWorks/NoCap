@@ -75,7 +75,7 @@ Expand a screenshot to view it here without leaving the README.
 <details>
 <summary>Library: every capture with where it came from</summary>
 
-<img src="docs/images/library.png" alt="NoCap library window, dark theme, a grid of captures with details and tags">
+<img src="docs/images/library.png" alt="NoCap Library in dark mode with Group by File type, capture thumbnails and details">
 
 </details>
 
@@ -200,6 +200,8 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 </details>
 
 ### Recent captures and the library
+
+- **Group by:** In the Library toolbar, choose **Date captured**, **Name**, **App** or **File type** to put matching captures into labeled sections. The existing sort applies within each section. Choose **None** for the original grid. Your choice is remembered.
 
 - **Before and after** - Select two screenshots in Library, right-click, and choose **Before and after > Side by side** or **Stacked**. The older capture goes first. Edit the labels in the editor, then save or copy the comparison.
 

@@ -183,6 +183,7 @@ namespace NoCap
         [DataMember(Order = 252)] public int LibraryTileSize { get; set; }
         [DataMember(Order = 253)] public string LibrarySort { get; set; }
         [DataMember(Order = 254)] public string OcrLanguage { get; set; }
+        [DataMember(Order = 255)] public string LibraryGroup { get; set; }
         // ---- end library ----
         // ---- recording (300-349); read through Recording.RecordingSettings, which clamps them ----
         [DataMember(Order = 300)] public int RecordFps { get; set; }
@@ -283,6 +284,7 @@ namespace NoCap
             LibraryReadText = true;
             LibraryTileSize = 180;
             LibrarySort = "Newest";
+            LibraryGroup = "None";
             OcrLanguage = "";
             // recording (300-349)
             RecordFps = Environment.OSVersion.Version < new Version(6, 2) ? 15 : 30; // Windows 7: lighter default

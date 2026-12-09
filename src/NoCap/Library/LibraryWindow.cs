@@ -42,8 +42,9 @@ namespace NoCap.Library
         private volatile bool _open;
 
         // toolbar and filters
-        private readonly TextBox _search = new TextBox { MinWidth = 220 };
-        private readonly ComboBox _sort = new ComboBox { MinWidth = 150 };
+        private readonly TextBox _search = new TextBox();
+        private readonly ComboBox _sort = new ComboBox { MinWidth = 112 };
+        private readonly ComboBox _group = new ComboBox { MinWidth = 108 };
         private readonly ComboBox _kind = new ComboBox();
         private readonly ComboBox _date = new ComboBox();
         private readonly TextBox _from = new TextBox();
@@ -60,6 +61,8 @@ namespace NoCap.Library
         private readonly TextBlock _empty = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(40), MaxWidth = 420 };
         private readonly List<LibraryTile> _tiles = new List<LibraryTile>();
         private List<LibraryItem> _results = new List<LibraryItem>();
+        private List<LibraryGrouping.Group> _groups = new List<LibraryGrouping.Group>();
+        private readonly Dictionary<LibraryItem, int> _itemRows = new Dictionary<LibraryItem, int>();
         private int _columns = 1;
 
         // selection
@@ -88,6 +91,7 @@ namespace NoCap.Library
         public IReadOnlyList<LibraryItem> Results => _results;
         public int Columns => _columns;
         public int RowCount => _rows.Count;
+        internal IEnumerable<string> GroupHeadings => _rows.Where(r => r.Heading != null).Select(r => r.Heading);
 
         public static void ShowFor(NoCapApp app)
         {
@@ -201,11 +205,16 @@ namespace NoCap.Library
 
         private FrameworkElement BuildToolbar()
         {
-            var bar = new DockPanel { Margin = new Thickness(14, 12, 14, 8) };
+            var bar = new Grid { Margin = new Thickness(14, 12, 14, 8) };
+            bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             AutomationProperties.SetName(_search, "Search captures");
             _search.ToolTip = "Search file names, window titles, apps, web addresses, tags and text in captures (Ctrl+F)";
             _search.TextChanged += (s, e) => { if (!_loadingFilters) ScheduleRefresh(); };
-            var hint = new TextBlock { Text = "Search names, apps, tags and text", IsHitTestVisible = false, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var hint = new TextBlock { Text = "Search names, apps, tags and text", TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false, Margin = new Thickness(10, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             hint.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
             _search.TextChanged += (s, e) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             var searchHost = new Grid { Children = { _search, hint } };
@@ -223,6 +232,21 @@ namespace NoCap.Library
                 RefreshNow();
             };
 
+            foreach (var (label, value) in new[] { ("None", LibraryGroupBy.None), ("Date captured", LibraryGroupBy.Date), ("Name", LibraryGroupBy.Name), ("App", LibraryGroupBy.App), ("File type", LibraryGroupBy.FileType) })
+                _group.Items.Add(new ComboBoxItem { Content = label, Tag = value });
+            Enum.TryParse(_settings.LibraryGroup ?? "", out LibraryGroupBy savedGroup);
+            _group.SelectedItem = _group.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (LibraryGroupBy)i.Tag == savedGroup) ?? _group.Items[0];
+            AutomationProperties.SetName(_group, "Group by");
+            _group.ToolTip = "Group captures into sections. Sort controls the order within each section.";
+            _group.SelectionChanged += (s, e) =>
+            {
+                if (_loadingFilters) return;
+                _settings.LibraryGroup = SelectedGroup.ToString();
+                _saveSettings();
+                RefreshNow();
+                if (_focus != null) ScrollToItem(_focus);
+            };
+
             var refresh = new Button { Content = Icons.Make(Icons.Refresh), MinWidth = 34, Padding = new Thickness(6, 0, 6, 0), ToolTip = "Look for new and removed files (F5)", Margin = new Thickness(8, 0, 0, 0) };
             AutomationProperties.SetName(refresh, "Rescan the captures folder");
             refresh.Click += (s, e) => RescanSafe();
@@ -234,16 +258,34 @@ namespace NoCap.Library
                 catch (Exception ex) { NcDialog.Error(this, "Couldn't open the folder", _root(), ex); }
             };
 
-            var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
-            right.Children.Add(_sort);
-            right.Children.Add(refresh);
-            right.Children.Add(folder);
-            DockPanel.SetDock(right, Dock.Right);
-            bar.Children.Add(right);
+            var groupLabel = new TextBlock { Text = "Group by", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0) };
+            groupLabel.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
+            var ordering = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), Children = { _sort, groupLabel, _group } };
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { refresh, folder } };
+            Grid.SetColumn(ordering, 1);
+            Grid.SetColumn(actions, 2);
             bar.Children.Add(searchHost);
+            bar.Children.Add(ordering);
+            bar.Children.Add(actions);
+            bar.SizeChanged += (s, e) =>
+            {
+                // Reflow for width changes only. Measure the inline gap even while stacked so a layout pass can't flip the decision.
+                if (!e.WidthChanged) return;
+                double orderWidth = ordering.DesiredSize.Width - ordering.Margin.Left - ordering.Margin.Right;
+                bool stack = StackOrdering(e.NewSize.Width, orderWidth, actions.DesiredSize.Width);
+                Grid.SetRow(ordering, stack ? 1 : 0);
+                Grid.SetColumn(ordering, stack ? 0 : 1);
+                Grid.SetColumnSpan(ordering, stack ? 3 : 1);
+                Grid.SetColumnSpan(searchHost, stack ? 2 : 1);
+                ordering.Margin = stack ? new Thickness(0, 12, 0, 0) : new Thickness(12, 0, 0, 0);
+            };
             DockPanel.SetDock(bar, Dock.Top);
             return bar;
         }
+
+        // The width budget includes the inline gap and an adequate search field, even when the toolbar is stacked.
+        internal static bool StackOrdering(double width, double orderWidth, double actionWidth) =>
+            width < orderWidth + 12 + actionWidth + 184;
 
         private FrameworkElement BuildSidebar()
         {
@@ -405,6 +447,7 @@ namespace NoCap.Library
         }
 
         private LibrarySort SelectedSort => _sort.SelectedItem is ComboBoxItem i ? (LibrarySort)i.Tag : LibrarySort.Newest;
+        private LibraryGroupBy SelectedGroup => _group.SelectedItem is ComboBoxItem i ? (LibraryGroupBy)i.Tag : LibraryGroupBy.None;
         private DatePreset SelectedDate => _date.SelectedItem is ComboBoxItem i ? (DatePreset)i.Tag : DatePreset.Any;
 
         private static DateTime? ParseDate(string text)
@@ -455,7 +498,11 @@ namespace NoCap.Library
         {
             _refreshTimer.Stop();
             if (_tilePressed || CaptureFiles.IsDragging) { _refreshWaiting = true; return; }
-            _results = _index.Query(CurrentQuery(), DateTime.Now);
+            var now = DateTime.Now;
+            var sorted = _index.Query(CurrentQuery(), now);
+            var group = SelectedGroup;
+            _groups = LibraryGrouping.Partition(sorted, group, now, CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek);
+            _results = group == LibraryGroupBy.None ? sorted : _groups.SelectMany(g => g.Items).ToList();
             var shown = new HashSet<LibraryItem>(_results);
             _selected.RemoveWhere(i => !shown.Contains(i));
             if (_focus != null && !shown.Contains(_focus)) _focus = _selected.FirstOrDefault();
@@ -526,8 +573,20 @@ namespace NoCap.Library
         {
             _columns = ComputeColumns();
             var rows = new List<LibraryRow>();
-            for (int i = 0; i < _results.Count; i += _columns)
-                rows.Add(new LibraryRow { Items = _results.Skip(i).Take(_columns).ToArray(), Index = rows.Count });
+            _itemRows.Clear();
+            int start = 0;
+            foreach (var group in _groups)
+            {
+                for (int offset = 0; offset < group.Items.Count; offset += _columns)
+                {
+                    var items = new LibraryItem[Math.Min(_columns, group.Items.Count - offset)];
+                    group.Items.CopyTo(offset, items, 0, items.Length);
+                    int index = rows.Count;
+                    foreach (var item in items) _itemRows[item] = index;
+                    rows.Add(new LibraryRow { Items = items, Index = index, Start = start + offset, Heading = offset == 0 ? group.Heading : null });
+                }
+                start += group.Items.Count;
+            }
             if (_rows.Count == 0 || rows.Count < _rows.Count / 2)
             {
                 _rows = new ObservableCollection<LibraryRow>(rows);
@@ -544,7 +603,7 @@ namespace NoCap.Library
 
         private static bool SameRow(LibraryRow a, LibraryRow b)
         {
-            if (a.Items.Length != b.Items.Length) return false;
+            if (a.Start != b.Start || a.Heading != b.Heading || a.Items.Length != b.Items.Length) return false;
             for (int i = 0; i < a.Items.Length; i++) if (!ReferenceEquals(a.Items[i], b.Items[i])) return false;
             return true;
         }
@@ -573,10 +632,7 @@ namespace NoCap.Library
 
         private void ScrollToItem(LibraryItem item)
         {
-            int idx = _results.IndexOf(item);
-            if (idx < 0 || _columns <= 0) return;
-            int row = idx / _columns;
-            if (row < _rows.Count) _list.ScrollIntoView(_rows[row]);
+            if (_itemRows.TryGetValue(item, out int row) && row < _rows.Count) _list.ScrollIntoView(_rows[row]);
         }
 
         // ---------------- selection ----------------
@@ -647,10 +703,10 @@ namespace NoCap.Library
             {
                 case Key.Left: Move(-1, shift); break;
                 case Key.Right: Move(1, shift); break;
-                case Key.Up: Move(-_columns, shift); break;
-                case Key.Down: Move(_columns, shift); break;
-                case Key.PageUp: Move(-_columns * 3, shift); break;
-                case Key.PageDown: Move(_columns * 3, shift); break;
+                case Key.Up: MoveRows(-1, shift); break;
+                case Key.Down: MoveRows(1, shift); break;
+                case Key.PageUp: MoveRows(-3, shift); break;
+                case Key.PageDown: MoveRows(3, shift); break;
                 case Key.Home: MoveTo(0, shift); break;
                 case Key.End: MoveTo(_results.Count - 1, shift); break;
                 case Key.Enter: OpenSelected(); break;
@@ -681,6 +737,16 @@ namespace NoCap.Library
             int idx = _focus == null ? -1 : _results.IndexOf(_focus);
             int next = idx < 0 ? 0 : Math.Max(0, Math.Min(_results.Count - 1, idx + delta));
             MoveTo(next, extend);
+        }
+
+        internal void MoveRows(int delta, bool extend)
+        {
+            if (SelectedGroup == LibraryGroupBy.None) { Move(delta * _columns, extend); return; }
+            if (_focus == null || !_itemRows.TryGetValue(_focus, out int row)) { MoveTo(0, extend); return; }
+            int column = Array.IndexOf(_rows[row].Items, _focus);
+            int next = Math.Max(0, Math.Min(_rows.Count - 1, row + delta));
+            var target = _rows[next];
+            MoveTo(target.Start + Math.Max(0, Math.Min(column, target.Items.Length - 1)), extend);
         }
 
         private void MoveTo(int index, bool extend)

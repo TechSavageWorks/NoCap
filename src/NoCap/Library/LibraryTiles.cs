@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -14,18 +15,28 @@ namespace NoCap.Library
     {
         public LibraryItem[] Items;
         public int Index;
+        public string Heading;
+        public int Start;
     }
 
     /// <summary>A row's visual: reuses its tiles when the list recycles it for another row.</summary>
     internal sealed class LibraryRowView : StackPanel
     {
         private readonly List<LibraryTile> _tiles = new List<LibraryTile>();
+        private readonly StackPanel _cards = new StackPanel { Orientation = Orientation.Horizontal };
+        private readonly TextBlock _heading = new TextBlock
+        {
+            FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(8, 12, 8, 4), Visibility = Visibility.Collapsed,
+        };
         private LibraryWindow _owner;
 
         public LibraryRowView()
         {
-            Orientation = Orientation.Horizontal;
             Margin = new Thickness(8, 0, 8, 0);
+            _heading.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
+            Children.Add(_heading);
+            Children.Add(_cards);
             DataContextChanged += (s, e) => Bind(e.NewValue as LibraryRow);
             Loaded += (s, e) => Bind(DataContext as LibraryRow);
         }
@@ -34,12 +45,16 @@ namespace NoCap.Library
         {
             _owner = _owner ?? Window.GetWindow(this) as LibraryWindow ?? LibraryWindow.Instance;
             if (_owner == null) return;
+            _heading.Text = row?.Heading ?? "";
+            _heading.ToolTip = row?.Heading;
+            _heading.Visibility = row?.Heading == null ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetName(_heading, _heading.Text);
             int n = row?.Items?.Length ?? 0;
             while (_tiles.Count < n)
             {
                 var t = new LibraryTile(_owner);
                 _tiles.Add(t);
-                Children.Add(t);
+                _cards.Children.Add(t);
             }
             for (int i = 0; i < _tiles.Count; i++)
             {
