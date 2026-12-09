@@ -356,7 +356,7 @@ namespace NoCap
                 finally
                 {
                     if (_failed > failedBefore)
-                        foreach (var t in trace.Take(60)) Line("    trace: " + t);
+                        foreach (var t in trace.Take(160)) Line("    trace: " + t);
                     else
                         foreach (var t in trace.Skip(Math.Max(0, trace.Count - 4))) Line("    how it ended: " + t);
                 }
@@ -377,7 +377,7 @@ namespace NoCap
                 ScUncover(hwnd, area);
                 ScrollPreview seen = null; DRect seenBounds = DRect.Empty; bool seenVisible = false;
                 ScrollingCapture.PreviewShown = p => { seen = p; seenBounds = p.Bounds; seenVisible = p.Visible; };
-                ScrollingCapture.Trace = trace.Add;
+                ScrollingCapture.Trace = t => trace.Add(t + (scroller.Dispatcher.CheckAccess() ? " [page at " + scroller.VerticalOffset.ToString("0") + " of " + scroller.ScrollableHeight.ToString("0") + "]" : ""));
                 Task<ScrollingCapture.Outcome> run;
                 try
                 {
@@ -524,6 +524,7 @@ namespace NoCap
                 CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
 
                 ScrollArrows arrowsSeen = null;
+                string[] lastTrace = new string[0];
                 ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000, double startOffset = 0)
                 {
                     ScUncover(hwnd, area);
@@ -547,7 +548,7 @@ namespace NoCap
                     ScrollingCapture.Trace = note =>
                     {
                         if (trace.Count == 12) trace.Dequeue();
-                        trace.Enqueue(note);
+                        trace.Enqueue(note + " [page at " + (sv.Dispatcher.CheckAccess() ? sv.VerticalOffset.ToString("0") : "?") + "]");
                     };
                     try
                     {
@@ -568,7 +569,7 @@ namespace NoCap
                         else Check(seen == null, what + ": with the setting off, no preview opens");
                         return run.Result;
                     }
-                    finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; ScrollingCapture.Trace = null; }
+                    finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; ScrollingCapture.Trace = null; lastTrace = trace.ToArray(); }
                 }
 
                 var esc = Run(false, true, p => ScPress(0x1B), "Esc");
@@ -579,7 +580,7 @@ namespace NoCap
                 var cancel = Run(true, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.CancelButtonOnScreen)); } }, "preview Cancel");
                 Check(cancel != null && cancel.Cancelled && cancel.Image == null, "the preview's Cancel button cancels a scroll-it-yourself capture");
                 var stop = Run(false, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.StopButtonOnScreen)); } }, "preview Stop");
-                Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames)");
+                Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames" + (stop != null && stop.Stitch != null && stop.Stitch.Frames < 2 ? "; " + stop.StopReason + "; last notes: " + string.Join(" | ", lastTrace) : "") + ")");
                 var off = Run(false, false, p => ScPress(0x1B), "no preview");
                 Check(off != null && off.Cancelled, "Esc still cancels with the preview turned off (" + off?.StopReason + ")");
 

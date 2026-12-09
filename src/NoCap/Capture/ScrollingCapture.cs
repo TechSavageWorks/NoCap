@@ -51,6 +51,21 @@ namespace NoCap.Capture
 
         private static void Note(string line) { try { Trace?.Invoke(line); } catch { } }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+        private static extern bool SystemParametersInfoUInt(uint action, uint param, out uint value, uint winIni);
+
+        /// <summary>Where Windows sends the wheel (Settings, Mouse, "Scroll inactive windows"), for the trace.</summary>
+        internal static string WheelRouting()
+        {
+            const uint SPI_GETMOUSEWHEELROUTING = 0x201C;
+            try
+            {
+                if (!SystemParametersInfoUInt(SPI_GETMOUSEWHEELROUTING, 0, out var v, 0)) return "unknown";
+                return v == 0 ? "the focused window" : v == 1 ? "the focused window, else the one under the pointer" : v == 2 ? "the window under the pointer" : "routing " + v;
+            }
+            catch { return "unknown"; }
+        }
+
         /// <summary>
         /// What the person can do while it runs: Enter or the preview's Stop finishes with what's captured, Esc or Cancel
         /// throws it away. Keys are watched every 30 ms (a quick tap still counts); a key already down when the capture
@@ -465,7 +480,9 @@ namespace NoCap.Capture
             try
             {
                 var under = CaptureNative.WindowFromPoint(new Native.POINT { X = p.Center.X, Y = p.Center.Y });
-                Note("nothing moved with the wheel at " + p.Center + " (on " + Native.ClassName(under) + " \"" + Native.WindowText(under) + "\")");
+                var front = Native.GetForegroundWindow();
+                Note("nothing moved with the wheel at " + p.Center + " (on " + Native.ClassName(under) + " \"" + Native.WindowText(under) + "\"; in front "
+                     + Native.ClassName(front) + " \"" + Native.WindowText(front) + "\"; wheel goes to " + WheelRouting() + ")");
             }
             catch { }
             if (p.Tried.Count > MaxSpots) return false;   // that many places moved nothing: the page has ended
