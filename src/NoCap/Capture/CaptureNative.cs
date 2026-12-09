@@ -83,7 +83,6 @@ namespace NoCap.Capture
         [DllImport("dwmapi.dll")] private static extern int DwmFlush();
 
         public static bool EscapePressed() => (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-        public static bool EnterPressed() => (GetAsyncKeyState(0x0D) & 0x8000) != 0;
 
         /// <summary>Waits for the compositor to show the current frame (Vista+; harmless no-op when composition is off).</summary>
         public static void FlushComposition()

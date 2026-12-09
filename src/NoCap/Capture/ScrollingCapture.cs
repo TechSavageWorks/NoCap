@@ -15,7 +15,7 @@ namespace NoCap.Capture
     /// the user scrolls and NoCap joins the frames as they go. Every frame waits for the page to stop moving first, and a
     /// frame that can't be lined up is never appended: NoCap looks again, then scrolls back and takes a smaller step, and
     /// stops if even that can't be placed, so nothing is repeated or guessed. The area stays outlined (and the rest of the
-    /// screen dimmed) while it runs, and a live preview beside it shows the picture growing. Enter or Stop finishes with
+    /// screen dimmed) while it runs, and a live preview beside it shows the picture growing. Space, Enter or Stop finishes with
     /// what's captured; Esc or Cancel throws it away.
     /// </summary>
     internal sealed class ScrollingCapture
@@ -31,9 +31,6 @@ namespace NoCap.Capture
             public int Columns = 1;
             /// <summary>Esc or the preview's Cancel: nothing is kept (Image and Stitch are null).</summary>
             public bool Cancelled;
-            /// <summary>Cancelled with Esc rather than the preview's Cancel: the caller goes back to picking the area
-            /// (a second Esc there cancels the capture).</summary>
-            public bool PickAgain;
             /// <summary>True when the person scrolled (no arrow was clicked, or none was offered in a manual run).</summary>
             public bool Manual;
             /// <summary>The way it went: Up, Down, Right or Both.</summary>
@@ -67,15 +64,14 @@ namespace NoCap.Capture
         }
 
         /// <summary>
-        /// What the person can do while it runs: Enter or the preview's Stop finishes with what's captured, Esc or Cancel
-        /// throws it away. Keys are watched every 30 ms (a quick tap still counts); a key already down when the capture
-        /// starts counts only once it has been let go.
+        /// Space, Enter or Stop keeps the capture so far. Esc or Cancel discards it and exits.
         /// </summary>
         private sealed class RunControl : IDisposable
         {
             public ScrollPreview Preview;
             public CaptureToast Toast;
-            public bool Stop, Cancel, ByEsc;
+            public bool Stop, Cancel;
+            private int _lastKey;
             public ScrollArrows Arrows;   // the direction arrows, while they're offered
             public ScrollWarning Warning; // "scrolled too far", while it's up
 
@@ -105,13 +101,16 @@ namespace NoCap.Capture
                     if (cover) Warning.Show();
                 }
             }
-            private bool _escArmed, _enterArmed;
+            private readonly ScrollRunKeys _shortcuts;
             private readonly System.Windows.Threading.DispatcherTimer _keys;
 
             public RunControl()
             {
-                _escArmed = !CaptureNative.EscapePressed();
-                _enterArmed = !CaptureNative.EnterPressed();
+                _shortcuts = new ScrollRunKeys(key =>
+                {
+                    if (key == ScrollRunKeys.Escape) { Cancel = true; _lastKey = key; }
+                    else if (!Stop && !Cancel) { Stop = true; _lastKey = key; }
+                });
                 _keys = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) };
                 _keys.Tick += (s, e) => Poll();
                 _keys.Start();
@@ -120,11 +119,7 @@ namespace NoCap.Capture
             /// <summary>True once the person asked to stop or cancel.</summary>
             public bool Poll()
             {
-                bool esc = CaptureNative.EscapePressed(), enter = CaptureNative.EnterPressed();
-                if (esc && _escArmed && !Cancel) { Cancel = true; ByEsc = true; }
-                if (enter && _enterArmed) Stop = true;
-                if (!esc) _escArmed = true;
-                if (!enter) _enterArmed = true;
+                _shortcuts.Poll();
                 if (Preview != null && !Preview.IsDisposed)
                 {
                     if (Preview.CancelRequested) Cancel = true;
@@ -133,7 +128,8 @@ namespace NoCap.Capture
                 return Stop || Cancel;
             }
 
-            public string Reason => Cancel ? "cancelled" : "stopped with Enter or Stop";
+            public string Reason => Cancel ? (_lastKey == ScrollRunKeys.Escape ? "cancelled with Esc" : "cancelled")
+                : _lastKey == ScrollRunKeys.Space ? "finished with Space" : _lastKey == ScrollRunKeys.Enter ? "finished with Enter" : "finished with Stop";
 
             /// <summary>Progress: in the preview when it's shown, otherwise in the note.</summary>
             public void Show(ScrollStitcher stitcher, bool horizontal, string label, string hint, bool up = false)
@@ -147,7 +143,11 @@ namespace NoCap.Capture
                 Toast?.SetText(null, label + (stitcher != null ? ": " + stitcher.Frames : "") + (hint != null ? " · " + hint : ""));
             }
 
-            public void Dispose() => _keys.Stop();
+            public void Dispose()
+            {
+                _keys.Stop();
+                _shortcuts.Dispose();
+            }
         }
 
         /// <summary>One direction's worth of state: what scrolls, how far each step goes, and the stitcher.</summary>
@@ -172,27 +172,34 @@ namespace NoCap.Capture
         /// <paramref name="offerArrows"/> the capture starts with direction arrows in the area: a click on one has NoCap
         /// scroll that way to the end, while scrolling with the wheel hides them and carries on as scroll-it-yourself.
         /// </summary>
-        public static async Task<Outcome> RunAsync(Rectangle area, IntPtr window, AppSettings s, bool manual = false, bool offerArrows = false)
+        public static async Task<Outcome> RunAsync(Rectangle area, IntPtr window, AppSettings s, bool manual = false, bool offerArrows = false, bool pickerJustClosed = false)
         {
+            using var control = new RunControl();
+            if (pickerJustClosed)
+            {
+                CaptureNative.FlushComposition();
+                await Task.Delay(200); // the picker must be gone from the screen before the first frame
+                control.Poll();
+                if (control.Cancel) return new Outcome { Cancelled = true, StopReason = control.Reason };
+            }
             string direction = s.EffectiveScrollDirection;
             int delay = Math.Max(80, Math.Min(2000, s.ScrollStepDelayMs <= 0 ? 250 : s.ScrollStepDelayMs));
             int maxLength = Math.Max(2000, Math.Min(100000, s.ScrollMaxLength <= 0 ? 20000 : s.ScrollMaxLength));
             var center = new Point(area.X + area.Width / 2, area.Y + area.Height / 2);
             Native.GetCursorPos(out var startCursor);
-            // keys count from the start, so an Esc while NoCap looks for what scrolls isn't lost
-            var control = new RunControl();
-
             // the centre may be over a fixed part (a sidebar): look for what scrolls at a few spots, centre first
             var spots = Spots(area);
             ScrollPattern vertical = null, horizontal = null;
             Task<(ScrollPattern V, Point At, ScrollPattern H)> probe = null;
-            if (offerArrows && window != IntPtr.Zero) probe = ProbeBothAsync(window, spots);   // runs while the arrows are up
-            else if (!manual && window != IntPtr.Zero)
+            if (!control.Stop && offerArrows && window != IntPtr.Zero) probe = ProbeBothAsync(window, spots);   // runs while the arrows are up
+            else if (!control.Stop && !manual && window != IntPtr.Zero)
             {
                 if (direction != "Right") { var f = await FindPatternAsync(window, spots, false); vertical = f.Pattern; if (f.Pattern != null) center = f.At; }
-                if (direction == "Right" || direction == "Both") horizontal = (await FindPatternAsync(window, direction == "Right" ? spots : new List<Point> { center }, true)).Pattern;
+                if (!control.Poll() && (direction == "Right" || direction == "Both")) horizontal = (await FindPatternAsync(window, direction == "Right" ? spots : new List<Point> { center }, true)).Pattern;
                 Note("area " + area + "; scroll pattern " + (vertical != null ? "found at " + center : "not found") + ((direction == "Right" || direction == "Both") ? ", sideways " + (horizontal != null ? "found" : "not found") : ""));
             }
+            control.Poll();
+            if (control.Cancel) return new Outcome { Cancelled = true, StopReason = control.Reason };
             if (window != IntPtr.Zero) Native.SetForegroundWindow(window);
 
             var marker = new AreaMarker(area, s.DimOutsideCaptureArea);
@@ -203,7 +210,7 @@ namespace NoCap.Capture
                 var preview = new ScrollPreview();
                 if (preview.PlaceBeside(area))
                 {
-                    preview.SetHint(offerArrows ? ArrowsHint : manual ? ManualHint(direction == "Right", direction == "Up") : "Enter stops · Esc picks again");
+                    preview.SetHint(offerArrows ? ArrowsHint : manual ? ManualHint(direction == "Right", direction == "Up") : KeysHint);
                     preview.Show();
                     control.Preview = preview;
                     try { PreviewShown?.Invoke(preview); } catch (Exception ex) { Log.Warn("Scroll preview hook: " + ex.Message); }
@@ -223,7 +230,7 @@ namespace NoCap.Capture
                 bool h = dir == "Right";
                 var pass = new Pass { Area = area, Center = center, Horizontal = h, Up = dir == "Up", Pattern = h ? horizontal : vertical, Delay = delay, StartCursor = startCursor, Control = control };
                 pass.OtherSpots.AddRange(spots.Where(p => p != center));
-                if (pass.Pattern != null && !pass.Up)
+                if (pass.Pattern != null && !pass.Up && !control.Poll())
                 {
                     await Task.Run(() => TryScrollToStart(pass.Pattern, h));
                     await Task.Delay(delay);
@@ -256,7 +263,7 @@ namespace NoCap.Capture
                     else
                     {
                         Note("arrow clicked: " + arrows.Chosen);
-                        if (probe != null)
+                        if (probe != null && !control.Poll())
                         {
                             var found = await probe;
                             vertical = found.V; horizontal = found.H;
@@ -275,7 +282,6 @@ namespace NoCap.Capture
             }
             finally
             {
-                control.Dispose();
                 control.Arrows?.Dispose();
                 if (control.Warning != null) { try { control.Warning.Close(); control.Warning.Dispose(); } catch { } }
                 control.Toast.Hide(); control.Toast.Close(); control.Toast.Dispose();
@@ -286,12 +292,12 @@ namespace NoCap.Capture
             if (control.Cancel || outcome.Stitch == null)
             {
                 outcome.Cancelled = true;
-                outcome.PickAgain = control.Cancel && control.ByEsc;
                 outcome.Stitch = null;
-                outcome.StopReason = outcome.PickAgain ? "cancelled with Esc" : "cancelled";
+                outcome.StopReason = control.Cancel ? control.Reason : "cancelled";
                 Log.Info("Scrolling capture (" + (manual ? "manual, " : "") + (offerArrows ? "arrows, " : "") + direction + ") cancelled");
                 return outcome;
             }
+            if (control.Stop) outcome.StopReason = control.Reason;
             var st = outcome.Stitch;
             outcome.Image = CaptureGeometry.ToBgraSource(st.Pixels, st.Width, st.Height);
             Log.Info("Scrolling capture (" + (outcome.Manual ? "manual, " : "") + (offerArrows ? "arrows, " : "") + outcome.Direction + "): " + st.Frames + " frames, " + outcome.Columns + " column(s), " + st.Width + "x" + st.Height
@@ -300,7 +306,8 @@ namespace NoCap.Capture
             return outcome;
         }
 
-        internal const string ArrowsHint = "Click an arrow for NoCap to scroll, or scroll yourself · Enter finishes · Esc picks again";
+        internal const string KeysHint = "Space or Enter: finish · Esc: cancel";
+        internal const string ArrowsHint = KeysHint + " · Pick an arrow or scroll";
 
         /// <summary>What scrolls down (and where) and what scrolls sideways, looked for one after the other.</summary>
         private static async Task<(ScrollPattern V, Point At, ScrollPattern H)> ProbeBothAsync(IntPtr window, List<Point> spots)
@@ -377,6 +384,8 @@ namespace NoCap.Capture
                 c.Poll();
                 if (c.Cancel || (c.Stop && stitcher.Frames > 0)) { outcome.StopReason = c.Reason; break; }
                 var px = await GrabSettledAsync(p.Area, p.Horizontal);
+                c.Poll();
+                if (c.Cancel || (c.Stop && stitcher.Frames > 0)) { outcome.StopReason = c.Reason; break; }
                 if (p.Up) px = ReverseRows(px, p.Area.Width, p.Area.Height);
                 StitchStep step = null;
                 if (backedOff)
@@ -434,7 +443,7 @@ namespace NoCap.Capture
                     backoffs = 0; looked = false; settled = false;
                     p.Tried.Clear();
                 }
-                c.Show(stitcher, p.Horizontal, p.Label, step != null && step.Shift > 0 ? "Enter stops · Esc picks again" : null, p.Up);
+                c.Show(stitcher, p.Horizontal, p.Label, step != null && step.Shift > 0 ? KeysHint : null, p.Up);
                 if (frame + 1 >= MaxFrames) { outcome.StopReason = "took " + MaxFrames + " steps"; break; }
                 if (c.Poll()) { outcome.StopReason = c.Reason; break; }
 
@@ -537,11 +546,11 @@ namespace NoCap.Capture
 
         /// <summary>
         /// The user scrolls; each new view is joined on as soon as it's on screen, without waiting for the page to stop
-        /// (a view part way through a smooth scroll lines up like any other). Enter (or Stop) finishes, Esc (or Cancel) cancels.
+        /// (a view part way through a smooth scroll lines up like any other). Space, Enter or Stop finishes; Esc or Cancel cancels.
         /// "Jumped too far" shows only when views have kept failing to line up for a moment after a real scroll.
         /// </summary>
         private static string ManualHint(bool horizontal, bool up, bool joined = false) =>
-            (horizontal ? "Scroll right yourself" : up ? "Scroll up yourself" : joined ? "Scroll down yourself" : "Scroll up or down yourself") + " · Enter finishes · Esc picks again";
+            KeysHint + " · " + (horizontal ? "Scroll right" : up ? "Scroll up" : joined ? "Scroll down" : "Scroll up or down");
 
         private static async Task<StitchResult> ManualAsync(Rectangle area, string direction, int maxLength, RunControl c, Outcome outcome)
         {
@@ -570,11 +579,12 @@ namespace NoCap.Capture
             int[] prevGrab = null, lastTried = null;
             while (true)
             {
-                if (c.Poll()) { outcome.StopReason = c.Cancel ? c.Reason : "finished"; break; }
+                if (c.Poll()) { outcome.StopReason = c.Reason; break; }
                 // an arrow clicked before anything was scrolled: NoCap scrolls that way instead (the caller takes over)
                 if (!joinedAny && c.Arrows?.Chosen != null) return null;
                 if ((DateTime.UtcNow - started).TotalMinutes > 10) { outcome.StopReason = "ran for 10 minutes"; break; }
                 await Task.Delay(35);
+                if (c.Poll()) { outcome.StopReason = c.Reason; break; }
                 var px = c.ReadFrame(area, horizontal);
                 bool settled = prevGrab != null && NearlySame(prevGrab, px, rows);   // the page held still since the last look
                 prevGrab = px;
@@ -648,14 +658,16 @@ namespace NoCap.Capture
             var across = new ScrollStitcher(area.Height, area.Width, Options(area, true, 100000));
             var columns = new List<StitchResult>();
             var right = new Pass { Area = area, Center = center, Horizontal = true, Pattern = horizontal, Delay = delay, StartCursor = startCursor, Control = control, Notches = 4 };
-            if (horizontal != null) { await Task.Run(() => TryScrollToStart(horizontal, true)); await Task.Delay(delay); }
+            if (horizontal != null && !control.Poll()) { await Task.Run(() => TryScrollToStart(horizontal, true)); await Task.Delay(delay); }
             for (int col = 0; col < MaxColumns; col++)
             {
-                if (control.Poll()) { outcome.StopReason = control.Reason; break; }
+                if (control.Poll() && (control.Cancel || columns.Count > 0)) { outcome.StopReason = control.Reason; break; }
                 // to the top of this column
                 var down = new Pass { Area = area, Center = center, Horizontal = false, Pattern = vertical, Delay = delay, StartCursor = startCursor, Control = control, Label = "Column " + (col + 1) };
-                await ToTopAsync(down);
+                if (!control.Stop) await ToTopAsync(down);
+                if (control.Poll() && (control.Cancel || columns.Count > 0)) { outcome.StopReason = control.Reason; break; }
                 var top = await GrabSettledAsync(area, true);
+                if (control.Poll() && (control.Cancel || columns.Count > 0)) { outcome.StopReason = control.Reason; break; }
                 if (col > 0)
                 {
                     var step = across.Add(top);
@@ -666,9 +678,9 @@ namespace NoCap.Capture
                         await ScrollAsync(right, -right.Notches, null);
                         if (right.Notches <= 1) { outcome.StopReason = "couldn't line up the next column, so it stopped there"; break; }
                         right.Notches = Math.Max(1, right.Notches / 2);
-                        await WaitOrInterrupt(control, delay);
+                        if (await WaitOrInterrupt(control, delay)) { outcome.StopReason = control.Reason; break; }
                         await ScrollAsync(right, right.Notches, null);
-                        await WaitOrInterrupt(control, delay);
+                        if (await WaitOrInterrupt(control, delay)) { outcome.StopReason = control.Reason; break; }
                         col--;
                         continue;
                     }
@@ -681,9 +693,11 @@ namespace NoCap.Capture
                 if (control.Poll()) { outcome.StopReason = control.Reason; break; }
                 // right by about half the width for the next column
                 await ToTopAsync(down);
+                if (control.Poll()) { outcome.StopReason = control.Reason; break; }
                 await ScrollAsync(right, right.Notches, null);
                 await WaitOrInterrupt(control, delay);
             }
+            if (control.Cancel || columns.Count == 0) return null;
             var layout = across.Finish();
             outcome.Columns = columns.Count;
             return JoinColumns(columns, layout, area.Width);
@@ -692,21 +706,23 @@ namespace NoCap.Capture
         /// <summary>Back to the top: the pattern's 0%, or the wheel upward until nothing moves.</summary>
         private static async Task ToTopAsync(Pass p)
         {
+            if (p.Control.Poll()) return;
             if (p.Pattern != null && await Task.Run(() => { try { p.Pattern.SetScrollPercent(ScrollPattern.NoScroll, 0); return true; } catch { return false; } }))
             {
-                await Task.Delay(p.Delay);
+                await WaitOrInterrupt(p.Control, p.Delay);
                 return;
             }
             int[] before = Grab(p.Area, false);
             for (int i = 0; i < 60; i++)
             {
+                if (p.Control.Poll()) return;
                 await ScrollAsync(new Pass { Area = p.Area, Center = p.Center, Horizontal = false, Delay = p.Delay, StartCursor = p.StartCursor }, -20, false);
-                await Task.Delay(Math.Min(p.Delay, 200));
+                if (await WaitOrInterrupt(p.Control, Math.Min(p.Delay, 200))) return;
                 var now = Grab(p.Area, false);
                 if (now.SequenceEqual(before)) break;
                 before = now;
             }
-            await Task.Delay(p.Delay);
+            await WaitOrInterrupt(p.Control, p.Delay);
         }
 
         /// <summary>
@@ -834,7 +850,7 @@ namespace NoCap.Capture
                 if (desk.Contains(s)) { CaptureNative.SetCursorPos(s.X, s.Y); return; }
         }
 
-        /// <summary>Waits, watching for Enter, Esc and the preview's buttons. True when the person stopped or cancelled.</summary>
+        /// <summary>Waits, watching for the capture keys and the preview's buttons. True when the person stopped or cancelled.</summary>
         private static async Task<bool> WaitOrInterrupt(RunControl c, int ms)
         {
             for (int waited = 0; waited < ms; waited += 30)

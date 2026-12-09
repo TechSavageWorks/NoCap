@@ -144,9 +144,9 @@ With the mouse pointer enabled in capture settings, new screenshots include a se
 <details>
 <summary><b>Scrolling capture in detail</b></summary>
 
-After you pick the area, arrows show inside it. Click the up, down, or right arrow and NoCap scrolls that way by itself until the page ends. The up arrow captures from your current position toward the top. Or just scroll up or down with the mouse wheel: the arrows go and NoCap joins the pieces as you go; press Enter when done. If you scroll past what's already captured, a red banner in the area tells you which way to scroll back; it goes once the pieces line up again. Turn the arrows off with **Start with direction arrows** in **Settings > Capture**; then the shortcut starts the way chosen there: you scroll (the default) or **NoCap scrolls automatically**, where it scrolls up, down, right, or down and right, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
+After you pick the area, arrows show inside it. Click the up, down, or right arrow and NoCap scrolls that way by itself until the page ends. The up arrow captures from your current position toward the top. Or just scroll up or down with the mouse wheel: the arrows go and NoCap joins the pieces as you go; press Space or Enter when done. If you scroll past what's already captured, a red banner in the area tells you which way to scroll back; it goes once the pieces line up again. Turn the arrows off with **Start with direction arrows** in **Settings > Capture**; then the shortcut starts the way chosen there: you scroll (the default) or **NoCap scrolls automatically**, where it scrolls up, down, right, or down and right, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
 
-Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured; **Cancel** throws it away, and Esc throws it away and lets you pick the area again (Esc once more cancels).
+Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Space, Enter, or **Stop** finishes with what's captured. Esc or **Cancel** discards it and closes the capture.
 
 The stitcher follows small fixed controls to the edge of the capture. Arrows inside a screenshot move with the page and stay in that screenshot.
 </details>
@@ -162,13 +162,14 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Keys | What they do |
 | --- | --- |
 | Arrow keys / Shift+arrows | Nudge the region or selection by 1 / 10 pixels |
-| Esc | Drop the selection you're making (a drag, Ctrl/Shift-picked areas, a scrolling capture or the recording countdown) and pick again; press Esc again to cancel the capture |
+| Esc | Cancel a running scrolling capture without saving. While picking a static area or in the recording countdown, drop the current selection and pick again; press Esc again to cancel |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+0 | Fit the picture to the window |
 | Space+drag (or middle button) | Pan around a zoomed picture |
 | Q | Select area tool |
 | Ctrl+C / Ctrl+X / Del / Ctrl+D | Copy / cut / clear / duplicate the selected area |
-| Enter | Crop to the selected area, or finish a scrolling capture |
+| Enter | Crop to the selected area |
+| Space / Enter (during scrolling capture) | Finish with what has been captured |
 | Ctrl+A | Select the whole picture |
 | Apps key or Shift+F10 | Open the right-click menu |
 
