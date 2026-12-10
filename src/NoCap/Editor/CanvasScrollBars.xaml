@@ -1,0 +1,125 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="Nc.EditorScrollPage" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Nc.EditorScrollLine" TargetType="RepeatButton">
+        <Setter Property="Width" Value="17"/>
+        <Setter Property="Height" Value="17"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource Nc.TextMuted}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Nc.Hover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Nc.Text}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Nc.AccentSoft}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Nc.AccentText}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Nc.EditorScrollThumb" TargetType="Thumb">
+        <Setter Property="Background" Value="{DynamicResource Nc.TextMuted}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border Background="Transparent">
+                        <Border x:Name="ThumbFill" Margin="2" CornerRadius="5" Background="{TemplateBinding Background}" SnapsToDevicePixels="True"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Nc.Text}"/>
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Nc.AccentText}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Nc.EditorScrollBar" TargetType="ScrollBar">
+        <Setter Property="Width" Value="18"/>
+        <Setter Property="Height" Value="Auto"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Border x:Name="Rail" Background="{DynamicResource Nc.Panel}" BorderBrush="{DynamicResource Nc.Line}"
+                            BorderThickness="1,0,0,0" SnapsToDevicePixels="True">
+                      <DockPanel>
+                        <RepeatButton x:Name="LineBefore" DockPanel.Dock="Top" Style="{StaticResource Nc.EditorScrollLine}"
+                                      AutomationProperties.Name="Scroll up" Command="ScrollBar.LineUpCommand"
+                                      CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                            <Path x:Name="BeforeGlyph" Data="M 0,4 L 3,1 L 6,4" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RepeatButton}}"/>
+                        </RepeatButton>
+                        <RepeatButton x:Name="LineAfter" DockPanel.Dock="Bottom" Style="{StaticResource Nc.EditorScrollLine}"
+                                      AutomationProperties.Name="Scroll down" Command="ScrollBar.LineDownCommand"
+                                      CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                            <Path x:Name="AfterGlyph" Data="M 0,1 L 3,4 L 6,1" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RepeatButton}}"/>
+                        </RepeatButton>
+                        <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton x:Name="PageBefore" Style="{StaticResource Nc.EditorScrollPage}"
+                                              Command="ScrollBar.PageUpCommand" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource Nc.EditorScrollThumb}"/>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton x:Name="PageAfter" Style="{StaticResource Nc.EditorScrollPage}"
+                                              Command="ScrollBar.PageDownCommand" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                      </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter TargetName="Rail" Property="BorderThickness" Value="0,1,0,0"/>
+                            <Setter TargetName="LineBefore" Property="DockPanel.Dock" Value="Left"/>
+                            <Setter TargetName="LineAfter" Property="DockPanel.Dock" Value="Right"/>
+                            <Setter TargetName="LineBefore" Property="Command" Value="ScrollBar.LineLeftCommand"/>
+                            <Setter TargetName="LineAfter" Property="Command" Value="ScrollBar.LineRightCommand"/>
+                            <Setter TargetName="LineBefore" Property="AutomationProperties.Name" Value="Scroll left"/>
+                            <Setter TargetName="LineAfter" Property="AutomationProperties.Name" Value="Scroll right"/>
+                            <Setter TargetName="BeforeGlyph" Property="Data" Value="M 4,0 L 1,3 L 4,6"/>
+                            <Setter TargetName="AfterGlyph" Property="Data" Value="M 1,0 L 4,3 L 1,6"/>
+                            <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                            <Setter TargetName="PageBefore" Property="Command" Value="ScrollBar.PageLeftCommand"/>
+                            <Setter TargetName="PageAfter" Property="Command" Value="ScrollBar.PageRightCommand"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="Height" Value="18"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+</ResourceDictionary>

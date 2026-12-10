@@ -71,7 +71,13 @@ namespace NoCap.Editor
         private readonly Canvas _editLayer = new Canvas();
         private readonly Canvas _overlay = new Canvas { IsHitTestVisible = false };
         private readonly ScaleTransform _scale = new ScaleTransform();
-        private readonly ScrollViewer _scroller = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        private const double CanvasRailThickness = 18;
+        private static readonly Lazy<Style> CanvasRailStyle = new Lazy<Style>(() =>
+        {
+            var dictionary = new ResourceDictionary { Source = new Uri("/NoCap;component/Editor/CanvasScrollBars.xaml", UriKind.Relative) };
+            return (Style)dictionary["Nc.EditorScrollBar"];
+        });
+        private readonly ScrollViewer _scroller = new ScrollViewer { Name = "EditorCanvasScrollViewer", HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         private readonly Dictionary<Tool, ToggleButton> _toolButtons = new Dictionary<Tool, ToggleButton>();
         private readonly TextBlock _sizeText = new TextBlock();
         private readonly TextBlock _zoomText = new TextBlock();
@@ -144,6 +150,11 @@ namespace NoCap.Editor
             RenderOptions.SetBitmapScalingMode(_imageView, BitmapScalingMode.HighQuality);
             var canvasHost = new Border { Padding = new Thickness(12), Child = _surface };
             canvasHost.SetResourceReference(Border.BackgroundProperty, "Nc.Canvas");
+            // Only the canvas: the Recents strip, properties and other scroll viewers keep their normal rails.
+            _scroller.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = CanvasRailStyle.Value;
+            // WPF Track uses half of each local button metric as its minimum thumb length.
+            _scroller.Resources[SystemParameters.VerticalScrollBarButtonHeightKey] = 48.0;
+            _scroller.Resources[SystemParameters.HorizontalScrollBarButtonWidthKey] = 48.0;
             _scroller.Content = canvasHost;
             _scroller.SetResourceReference(Control.BackgroundProperty, "Nc.Canvas");
             root.Children.Add(_scroller);
@@ -499,7 +510,11 @@ namespace NoCap.Editor
         private double FitZoom()
         {
             double dpi = DpiScale;
-            double availW = Math.Max(50, _scroller.ActualWidth - 30), availH = Math.Max(50, _scroller.ActualHeight - 30);
+            // Fit the visible viewport, including a rail that is still laid out from the previous zoom.
+            // Otherwise both rails can keep each other visible even though the image fits without them.
+            double railW = _scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible ? CanvasRailThickness : 0;
+            double railH = _scroller.ComputedHorizontalScrollBarVisibility == Visibility.Visible ? CanvasRailThickness : 0;
+            double availW = Math.Max(50, _scroller.ActualWidth - 30 - railW), availH = Math.Max(50, _scroller.ActualHeight - 30 - railH);
             if (_scroller.ActualWidth < 1) { availW = Math.Max(50, Width - ChromeWidth); availH = Math.Max(50, Height - ChromeHeight); }
             return Math.Min(1, Math.Min(availW / (_doc.Image.PixelWidth / dpi), availH / (_doc.Image.PixelHeight / dpi)));
         }
