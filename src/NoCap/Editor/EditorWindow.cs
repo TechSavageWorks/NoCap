@@ -144,6 +144,11 @@ namespace NoCap.Editor
             RenderOptions.SetBitmapScalingMode(_imageView, BitmapScalingMode.HighQuality);
             var canvasHost = new Border { Padding = new Thickness(12), Child = _surface };
             canvasHost.SetResourceReference(Border.BackgroundProperty, "Nc.Canvas");
+            // Only the canvas: the Recents strip, properties and other scroll viewers keep their normal rails.
+            _scroller.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = (Style)Application.Current.Resources["Nc.EditorScrollBar"];
+            // WPF Track uses half of each local button metric as its minimum thumb length.
+            _scroller.Resources[SystemParameters.VerticalScrollBarButtonHeightKey] = 48.0;
+            _scroller.Resources[SystemParameters.HorizontalScrollBarButtonWidthKey] = 48.0;
             _scroller.Content = canvasHost;
             _scroller.SetResourceReference(Control.BackgroundProperty, "Nc.Canvas");
             root.Children.Add(_scroller);

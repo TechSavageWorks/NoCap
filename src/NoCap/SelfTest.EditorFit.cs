@@ -1,6 +1,13 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media;
+using NoCap.Capture;
+using NoCap.Themes;
 
 namespace NoCap
 {
@@ -41,6 +48,110 @@ namespace NoCap
                 settings.EditorOpenInTabs = tabs;
                 wide?.DiscardAndClose();
             }
+            TestEditorCanvasScrollbars(settings);
         }
+
+        private static void TestEditorCanvasScrollbars(AppSettings settings)
+        {
+            var originalTheme = ThemeManager.Requested;
+            var previousRecent = settings.EditorShowRecent;
+            settings.EditorShowRecent = false;
+            CloseScreenSnipping();
+            var work = SystemParameters.WorkArea;
+            var editor = new Editor.EditorWindow(SampleImage(1400, 1200), null, "Canvas scrollbar test", settings, null)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = work.X + 45, Top = work.Y + 28, Width = 790, Height = 575, Topmost = true
+            };
+            try
+            {
+                editor.Show(); editor.Activate(); ScPumpFor(300);
+                var canvasStyle = (Style)Application.Current.Resources["Nc.EditorScrollBar"];
+                var viewer = Descendants(editor).OfType<ScrollViewer>()
+                    .Single(v => ReferenceEquals(v.Resources[typeof(ScrollBar)], canvasStyle));
+                var h = new WindowInteropHelper(editor).Handle;
+                Native.SetForegroundWindow(h);
+                Check(!ReferenceEquals(editor.RecentScroller.TryFindResource(typeof(ScrollBar)), canvasStyle),
+                    "canvas rail: other areas retain their existing scrollbar style");
+
+                var fixtures = Path.Combine(_dir, "editor-scrollbar");
+                Directory.CreateDirectory(fixtures);
+                foreach (var theme in new[] { ThemeManager.Dark, ThemeManager.Light })
+                {
+                    ThemeManager.Apply(theme);
+                    editor.ZoomTo(8);
+                    viewer.ScrollToHorizontalOffset(0); viewer.ScrollToVerticalOffset(0);
+                    CaptureNative.SetCursorPos((int)work.Left + 5, (int)work.Top + 5);
+                    editor.UpdateLayout(); ScPumpFor(150);
+                    var bars = Descendants(viewer).OfType<ScrollBar>().Where(b => b.IsVisible).ToArray();
+                    Check(bars.Length == 2 && bars.Any(b => b.Orientation == Orientation.Horizontal) && bars.Any(b => b.Orientation == Orientation.Vertical),
+                        "canvas rail (" + theme + "): both orientations show when the zoomed image overflows");
+                    Save(Render(editor), Path.Combine(fixtures, "canvas-scrollbar-" + theme.ToLowerInvariant() + ".png"));
+
+                    foreach (var bar in bars)
+                    {
+                        bool vertical = bar.Orientation == Orientation.Vertical;
+                        string label = "canvas rail (" + theme + ", " + bar.Orientation + ")";
+                        var track = bar.Template.FindName("PART_Track", bar) as Track;
+                        var rail = bar.Template.FindName("Rail", bar) as Border;
+                        var thumb = track?.Thumb;
+                        var painted = thumb?.Template?.FindName("ThumbFill", thumb) as Border;
+                        double thickness = vertical ? bar.ActualWidth : bar.ActualHeight;
+                        double length = thumb == null ? 0 : vertical ? thumb.ActualHeight : thumb.ActualWidth;
+                        Check(thickness >= 17.5 && length >= 23.5 && painted != null
+                            && (vertical ? painted.ActualWidth : painted.ActualHeight) >= 12,
+                            label + ": 18 DIP rail and at least 24 DIP grab length even at 800%");
+                        Check(!bar.IsMouseOver && rail?.Background is SolidColorBrush trackColor
+                            && painted?.Background is SolidColorBrush thumbColor && Contrast(thumbColor.Color.ToString(), trackColor.Color.ToString()) >= 4.5,
+                            label + ": thumb is clearly visible at rest, at least 4.5:1 against the rail");
+                        if (track == null || thumb == null || painted == null) continue;
+
+                        double Position() => vertical ? viewer.VerticalOffset : viewer.HorizontalOffset;
+                        void Reset()
+                        {
+                            if (vertical) viewer.ScrollToVerticalOffset(0); else viewer.ScrollToHorizontalOffset(0);
+                            editor.UpdateLayout(); Pump();
+                        }
+                        void Click(FrameworkElement e)
+                        {
+                            var at = ScreenCentre(e);
+                            ScClick(new System.Drawing.Point((int)Math.Round(at.X), (int)Math.Round(at.Y)));
+                        }
+                        var lineBefore = bar.Template.FindName("LineBefore", bar) as RepeatButton;
+                        var lineAfter = bar.Template.FindName("LineAfter", bar) as RepeatButton;
+                        if (lineBefore == null || lineAfter == null) { Check(false, label + ": both line buttons exist"); continue; }
+                        Reset();
+                        Click(lineAfter);
+                        double afterLine = Position();
+                        Click(lineBefore);
+                        Check(afterLine > 0 && Position() < afterLine, label + ": actual arrow clicks scroll one step in each direction");
+                        Reset();
+                        Click(track.IncreaseRepeatButton);
+                        double afterPage = Position();
+                        Click(track.DecreaseRepeatButton);
+                        Check(afterPage >= (vertical ? viewer.ViewportHeight : viewer.ViewportWidth) * 0.85 && Position() < afterPage,
+                            label + ": real track clicks scroll a page in either direction");
+                        Reset();
+                        var start = ScreenCentre(thumb);
+                        var end = track.PointToScreen(new Point(track.ActualWidth / 2, track.ActualHeight / 2));
+                        Check(!DragCovered(start, editor, label) && RealDrag(start, end, null) && Position() > afterPage,
+                            label + ": dragging the thumb scrolls the image in the right direction");
+                        Reset();
+                        CaptureNative.SetCursorPos((int)work.Left + 5, (int)work.Top + 5);
+                        ScPumpFor(70); // leave both thumbs at rest for the next orientation's contrast check
+                    }
+                    editor.FitToWindow(); editor.UpdateLayout(); ScPumpFor(100);
+                    Check(!Descendants(viewer).OfType<ScrollBar>().Any(b => b.IsVisible),
+                        "canvas rail (" + theme + "): Fit hides the rails when the entire capture is visible");
+                }
+            }
+            finally
+            {
+                editor.DiscardAndClose();
+                settings.EditorShowRecent = previousRecent;
+                ThemeManager.Apply(originalTheme);
+            }
+        }
+
     }
 }
