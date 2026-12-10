@@ -21,7 +21,8 @@ namespace NoCap
     /// drag, or the areas picked with Ctrl or Shift) and otherwise cancels, right-click (or
     /// the menu key) opens a menu of other captures.
     /// Ctrl or Shift with a click or drag (or <see cref="PickerMode.Multi"/>) collects several items and areas: a second
-    /// Ctrl/Shift+click on a picked item drops it again, a plain click or drag adds one more and finishes, Enter finishes,
+    /// Ctrl/Shift+click on the same item drops it again. Plain drags on picked areas move them or resize them from
+    /// their grips. In ordinary Region mode an unmodified new pick still finishes; Several areas waits for Enter.
     /// Backspace removes the last.
     /// <see cref="PickerMode.Fixed"/> shows a frame of <see cref="FixedSize"/> that follows the pointer; click to take it.
     /// Works in physical pixels, so mixed-DPI monitors line up.
@@ -45,6 +46,14 @@ namespace NoCap
         private bool _dragAdd;   // Ctrl or Shift was down when this click or drag began: add to the picked set
         private Point _dragStart;
         private Point _cursor;
+        private readonly Cursor _pickerCursor;
+        private int _activePick = -1;
+        private SelectionGrip _editGrip, _hoverGrip;
+        private Point _editStart;
+        private Rectangle _editPreview, _drawnActive;
+        private bool EditingPick => _editGrip != SelectionGrip.None;
+        private bool MovingPointer => _dragging || EditingPick;
+        private Rectangle ActiveBox => _activePick < 0 ? Rectangle.Empty : EditingPick ? _editPreview : _multi[_activePick];
 
         // element chain under the pointer: [top-level window, ..., innermost element]; _chainIndex is the highlighted one
         private List<SnapTarget> _chain = new List<SnapTarget>();
@@ -125,7 +134,7 @@ namespace NoCap
             ShowInTaskbar = false;
             TopMost = true;
             KeyPreview = true;
-            Cursor = _paint.Cursor();
+            Cursor = _pickerCursor = _paint.Cursor();
             Bounds = virtualBounds;
             // painted from GDI back buffers (see OnPaint), so no WinForms double buffer: that would repaint the whole bounding box
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
@@ -191,7 +200,7 @@ namespace NoCap
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (MenuOpen) return;   // the highlight stays where the menu was opened
-            UpdateCursor(e.Location);
+            UpdatePointer(e.Location);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -206,12 +215,13 @@ namespace NoCap
             if (e.Button == MouseButtons.Right)
             {
                 // the menu opens on release, like Windows' own; a right press during a drag drops the drag
+                if (EditingPick) EndPickEdit(e.Location, commit: false);
                 if (_dragging) { _dragging = false; UpdateCursor(e.Location, force: true); Invalidate(); }
                 return;
             }
             if (e.Button != MouseButtons.Left) return;
             if (Mode == PickerMode.Fixed) { UpdateCursor(e.Location); FinishFixed(); return; }
-            BeginDrag(e.Location);
+            BeginPointer(e.Location, AddKeyHeld());
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -228,13 +238,18 @@ namespace NoCap
                 BeginInvoke((Action)(() => { if (!IsDisposed && Visible && !_dragging && !MenuOpen) ShowMenu(at); }));
                 return;
             }
-            if (e.Button != MouseButtons.Left || !_dragging) return;
-            EndDrag(e.Location);
+            if (e.Button == MouseButtons.Left) EndPointer(e.Location);
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (EditingPick && !Capture && !IsDisposed && !Disposing) EndPickEdit(_cursor, commit: false);
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
-            if (_dragging || Mode == PickerMode.Fixed || MenuOpen) return;
+            if (MovingPointer || Mode == PickerMode.Fixed || MenuOpen) return;
             WalkChain(e.Delta > 0 ? -1 : 1); // wheel up: the bigger parent; wheel down: back toward the child
         }
 
@@ -244,7 +259,7 @@ namespace NoCap
             {
                 bool back = (keyData & Keys.Shift) != 0;
                 if (Mode == PickerMode.Fixed) CycleFixedSize(back ? -1 : 1);
-                else if (!_dragging) WalkChain(back ? 1 : -1);
+                else if (!MovingPointer) WalkChain(back ? 1 : -1);
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -260,8 +275,14 @@ namespace NoCap
                 if (PickerMenu.HandleKey(_menu, e.KeyCode)) e.Handled = true;
                 return;
             }
+            // Finishing is a separate, deliberate action after releasing the mouse.
+            if (EditingPick) { e.Handled = true; e.SuppressKeyPress = true; return; }
             switch (e.KeyCode)
             {
+                case Keys.ControlKey:
+                case Keys.ShiftKey:
+                    if (!_dragging && _multi.Count > 0) UpdateCursor(_cursor, force: true);
+                    return;
                 case Keys.Escape: break;   // WatchEscape acts on it: the same press must not count twice
                 case Keys.Apps:
                     if (!_dragging) ShowMenu(_cursor);
@@ -282,17 +303,28 @@ namespace NoCap
                 case Keys.Up: Nudge(0, -step); break;
                 case Keys.Down: Nudge(0, step); break;
                 case Keys.Back:
-                    if (_multi.Count > 0 && !_dragging) { _multi.RemoveAt(_multi.Count - 1); Invalidate(); }
+                    if (_multi.Count > 0 && !_dragging) RemovePick(_multi.Count - 1);
+                    break;
+                case Keys.Delete:
+                    if (_activePick >= 0 && !_dragging) RemovePick(_activePick);
                     break;
                 case Keys.Enter:
                     if (Mode == PickerMode.Fixed) FinishFixed();
                     else if (!_dragging && _multi.Count > 0 && !e.Control) FinishMulti();
                     else if (_dragging) EndDrag(_cursor);
-                    else { _dragAdd = e.Control || e.Shift; BeginDrag(_cursor, keepAdd: true); }
+                    else { _dragAdd = e.Control || e.Shift; BeginDrag(_cursor); }
                     break;
                 default: return;
             }
             e.Handled = true;
+        }
+
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            base.OnKeyUp(e);
+            if (!MovingPointer && !MenuOpen && _multi.Count > 0 &&
+                (e.KeyCode == Keys.ControlKey || e.KeyCode == Keys.ShiftKey))
+                UpdateCursor(_cursor, force: true);
         }
 
         private void Nudge(int dx, int dy)
@@ -304,9 +336,73 @@ namespace NoCap
             UpdateCursor(p);
         }
 
-        private void BeginDrag(Point p, bool keepAdd = false)
+        private SelectionGrip PickAt(Point p, out int index)
         {
-            if (!keepAdd) _dragAdd = AddKeyHeld();
+            index = -1;
+            if (Mode == PickerMode.Fixed || !AllowMulti) return SelectionGrip.None;
+            // Active handles and body are painted on top, with newest remaining picks first.
+            if (_activePick >= 0)
+            {
+                var box = _multi[_activePick];
+                var grip = MultiSelectionEdit.HitHandle(box, p);
+                if (grip != SelectionGrip.None) { index = _activePick; return grip; }
+                if (box.Contains(p)) { index = _activePick; return SelectionGrip.Move; }
+            }
+            for (int i = _multi.Count - 1; i >= 0; i--)
+                if (_multi[i].Contains(p)) { index = i; return SelectionGrip.Move; }
+            return SelectionGrip.None;
+        }
+
+        private void BeginPointer(Point p, bool add)
+        {
+            if (MovingPointer) return;
+            if (!add)
+            {
+                _editGrip = PickAt(p, out var hit);
+                if (EditingPick)
+                {
+                    _activePick = hit;
+                    _editStart = p;
+                    _editPreview = _multi[hit];
+                    UpdatePointer(p);
+                    return;
+                }
+            }
+            _dragAdd = add;
+            BeginDrag(p);
+        }
+
+        private void UpdatePointer(Point p)
+        {
+            if (EditingPick)
+                _editPreview = MultiSelectionEdit.Apply(_multi[_activePick], _editGrip, _editStart, p, _frozen.Size);
+            UpdateCursor(p, force: EditingPick);
+        }
+
+        private void EndPointer(Point p)
+        {
+            if (EditingPick) EndPickEdit(p, commit: true);
+            else if (_dragging) EndDrag(p);
+        }
+
+        private void EndPickEdit(Point p, bool commit)
+        {
+            if (commit) _multi[_activePick] = MultiSelectionEdit.Apply(_multi[_activePick], _editGrip, _editStart, p, _frozen.Size);
+            _editGrip = SelectionGrip.None;
+            UpdateCursor(p, force: true);
+        }
+
+        private void RemovePick(int index)
+        {
+            _multi.RemoveAt(index);
+            if (_activePick == index) _activePick = _multi.Count - 1;
+            else if (_activePick > index) _activePick--;
+            UpdateCursor(_cursor, force: true);
+            Invalidate();
+        }
+
+        private void BeginDrag(Point p)
+        {
             _dragging = true;
             _dragStart = p;
             UpdateCursor(p, force: true);
@@ -345,8 +441,8 @@ namespace NoCap
                 if (rect.Width >= 1 && rect.Height >= 1)
                 {
                     int at = _multi.IndexOf(rect);
-                    if (at < 0) _multi.Add(rect);
-                    else if (_dragAdd || Mode == PickerMode.Multi) _multi.RemoveAt(at);   // picked again: drop it, like Ctrl+click in File Explorer
+                    if (at < 0) { _multi.Add(rect); _activePick = _multi.Count - 1; }
+                    else if (_dragAdd || Mode == PickerMode.Multi) RemovePick(at); // explicitly re-pick the same bounds to remove
                 }
                 // In region mode a click or drag without Ctrl or Shift is the last one: take everything picked so far.
                 if (Mode == PickerMode.Region && !_dragAdd && _multi.Count > 0) { FinishMulti(); return; }
@@ -406,6 +502,11 @@ namespace NoCap
         internal void Escape()
         {
             if (IsDisposed) return;
+            if (EditingPick)
+            {
+                EndPickEdit(_cursor, commit: false);
+                return;
+            }
             if (_dragging)
             {
                 _dragging = false;
@@ -418,6 +519,7 @@ namespace NoCap
             {
                 Log.Info("Picker: Esc dropped " + _multi.Count + " picked area(s)");
                 _multi.Clear();
+                _activePick = -1;
                 UpdateCursor(_cursor, force: true);
                 Invalidate();
                 return;
@@ -426,7 +528,7 @@ namespace NoCap
         }
 
         /// <summary>A selection is under way (Esc would drop it rather than cancel).</summary>
-        internal bool HasSelection => _dragging || _multi.Count > 0;
+        internal bool HasSelection => MovingPointer || _multi.Count > 0;
 
         private void Cancel()
         {
@@ -878,7 +980,7 @@ namespace NoCap
 
         private void ApplyProbe(IntPtr window, Point screenPoint, List<ElementHit> hits)
         {
-            if (IsDisposed || _windowMode || Mode == PickerMode.Fixed || _dragging) return;
+            if (IsDisposed || _windowMode || Mode == PickerMode.Fixed || MovingPointer) return;
             Remember(window, hits);   // worth keeping even when the pointer has moved on
             // a lookup that ran out of time can stop above a part found before at this very point: keep the deeper one
             var known = _seen.TryGetValue(window, out var seenHere) ? DeepestKnown(seenHere, screenPoint) : null;
@@ -908,7 +1010,22 @@ namespace NoCap
             if (!force && p == _cursor) return;
             _cursor = p;
             if (Mode == PickerMode.Fixed) { _chain = new List<SnapTarget>(); _chainIndex = -1; }
-            else if (!_dragging) Rebuild(ToScreen(p)); // instant from what's known; the element lookup refines it off the UI thread
+            else if (!MovingPointer) Rebuild(ToScreen(p)); // instant from what's known; the element lookup refines it off the UI thread
+            _hoverGrip = EditingPick ? _editGrip : !_dragging && _multi.Count > 0 && !AddKeyHeld()
+                ? PickAt(p, out _) : SelectionGrip.None;
+            switch (_hoverGrip)
+            {
+                case SelectionGrip.Move: Cursor = Cursors.SizeAll; break;
+                case SelectionGrip.Left:
+                case SelectionGrip.Right: Cursor = Cursors.SizeWE; break;
+                case SelectionGrip.Top:
+                case SelectionGrip.Bottom: Cursor = Cursors.SizeNS; break;
+                case SelectionGrip.Left | SelectionGrip.Top:
+                case SelectionGrip.Right | SelectionGrip.Bottom: Cursor = Cursors.SizeNWSE; break;
+                case SelectionGrip.Right | SelectionGrip.Top:
+                case SelectionGrip.Left | SelectionGrip.Bottom: Cursor = Cursors.SizeNESW; break;
+                default: Cursor = _pickerCursor; break;
+            }
             Repaint();
         }
 
@@ -927,6 +1044,7 @@ namespace NoCap
         {
             if (Mode == PickerMode.Fixed) return FixedRect();
             if (_dragging) return Normalize(_dragStart, _cursor);
+            if (_hoverGrip != SelectionGrip.None) return Rectangle.Empty;
             var h = Hover;
             return h != null ? ToClient(h.Bounds) : Rectangle.Empty;
         }
@@ -951,6 +1069,7 @@ namespace NoCap
         private void Repaint()
         {
             var sel = CurrentRect();
+            var active = ActiveBox;
             var now = OverlayRects(sel);
             using (var rgn = new Region(Rectangle.Empty))
             {
@@ -960,11 +1079,16 @@ namespace NoCap
                 {
                     using (var x = new Region(sel)) { x.Xor(_drawnSel); rgn.Union(x); }
                 }
+                if (active != _drawnActive)
+                {
+                    using (var x = new Region(active)) { x.Xor(_drawnActive); rgn.Union(x); }
+                }
                 if (TestDirty != null) using (var m = new Matrix()) TestDirty.AddRange(rgn.GetRegionScans(m).Select(Rectangle.Round));
                 else if (IsHandleCreated) Invalidate(rgn);
             }
             _drawn = now;
             _drawnSel = sel;
+            _drawnActive = active;
         }
 
         /// <summary>Everything the overlay draws this frame, as rectangles (the dimmed or clear screen shows elsewhere).</summary>
@@ -977,18 +1101,36 @@ namespace NoCap
                 list.Add(new Rectangle(0, _cursor.Y - c, ClientW, 2 * c + 1));
                 list.Add(new Rectangle(_cursor.X - c, 0, 2 * c + 1, ClientH));
             }
-            if (!sel.IsEmpty)
+            AddOutlineRects(list, sel);
+            var active = ActiveBox;
+            if (!active.IsEmpty)
             {
-                int p = _paint.Reach, s = 2 * p + 1;   // 2 for the usual 2 px outline: 5 px strips
-                list.Add(new Rectangle(sel.Left - p, sel.Top - p, sel.Width + 2 * p, s));
-                list.Add(new Rectangle(sel.Left - p, sel.Bottom - 1 - p, sel.Width + 2 * p, s));
-                list.Add(new Rectangle(sel.Left - p, sel.Top - p, s, sel.Height + 2 * p));
-                list.Add(new Rectangle(sel.Right - 1 - p, sel.Top - p, s, sel.Height + 2 * p));
+                AddOutlineRects(list, active);
+                // The badge and handles can extend outside the selected pixels.
+                list.Add(new Rectangle(active.X + 3, active.Y + 3, 110, 24));
+                foreach (var grip in MultiSelectionEdit.Grips)
+                {
+                    var handle = MultiSelectionEdit.Handle(active, grip);
+                    if (!handle.IsEmpty) list.Add(handle);
+                }
             }
-            if (_paint.Look.ShowLabel) { var label = LabelRect(sel); label.Inflate(2, 2); list.Add(label); }
-            if (_magnifier) { var m = MagnifierRect(sel); m.Inflate(2, 2); list.Add(m); }
+            var labelBox = LabelBox(sel);
+            if (_paint.Look.ShowLabel) { var label = LabelRect(labelBox); label.Inflate(2, 2); list.Add(label); }
+            if (_magnifier) { var m = MagnifierRect(labelBox); m.Inflate(2, 2); list.Add(m); }
             return list;
         }
+
+        private void AddOutlineRects(List<Rectangle> list, Rectangle box)
+        {
+            if (box.IsEmpty) return;
+            int p = _paint.Reach, s = 2 * p + 1;
+            list.Add(new Rectangle(box.Left - p, box.Top - p, box.Width + 2 * p, s));
+            list.Add(new Rectangle(box.Left - p, box.Bottom - 1 - p, box.Width + 2 * p, s));
+            list.Add(new Rectangle(box.Left - p, box.Top - p, s, box.Height + 2 * p));
+            list.Add(new Rectangle(box.Right - 1 - p, box.Top - p, s, box.Height + 2 * p));
+        }
+
+        private Rectangle LabelBox(Rectangle hover) => EditingPick ? _editPreview : hover;
 
         /// <summary>
         /// Where the lens goes: beside the pointer, but outside the capture frame (and clear of its size label) when
@@ -1008,10 +1150,18 @@ namespace NoCap
         private Rectangle LabelRect(Rectangle sel)
         {
             int h = LabelHeight;
-            if (sel.IsEmpty) return new Rectangle(_cursor.X + 12, _cursor.Y - h - 10 < 0 ? _cursor.Y + 12 : _cursor.Y - h - 10, LabelWidth, h);
-            int y = sel.Top - h - 6;
-            if (y < 2) y = sel.Top + 6;
-            return new Rectangle(sel.Left, y, LabelWidth, h);
+            int x = sel.IsEmpty ? _cursor.X + 12 : sel.Left;
+            int y = sel.IsEmpty ? _cursor.Y - h - 10 : sel.Top - h - 6;
+            if (y < 2) y = sel.IsEmpty ? _cursor.Y + 12 : sel.Top + 6;
+            if (!Collecting) return new Rectangle(x, y, LabelWidth, h);
+
+            // Keep the finish hint visible when editing next to a monitor edge or on a narrow display.
+            var monitor = ToClient(Rectangle.Intersect(_virtual, CaptureGeometry.MonitorFor(ToScreen(_cursor), _monitors, _virtual)));
+            if (monitor.Width < 24 || monitor.Height < h + 8) return new Rectangle(x, y, LabelWidth, h);
+            int width = Math.Min(LabelWidth, monitor.Width - 8);
+            if (y < monitor.Top + 4) y = sel.IsEmpty ? _cursor.Y + 12 : sel.Bottom + 6;
+            return new Rectangle(Math.Max(monitor.Left + 4, Math.Min(x, monitor.Right - 4 - width)),
+                Math.Max(monitor.Top + 4, Math.Min(y, monitor.Bottom - 4 - h)), width, h);
         }
 
         /// <summary>The window's update region as rectangles (null: use the paint's bounding box).</summary>
@@ -1056,7 +1206,8 @@ namespace NoCap
                 if (r.Width <= 0 || r.Height <= 0) continue;
                 clipRects.Add(r);
                 _back.CopyFrom(_dimSurface, r);
-                foreach (var box in _multi) _back.CopyFrom(_frozenSurface, Rectangle.Intersect(box, r));
+                for (int i = 0; i < _multi.Count; i++)
+                    _back.CopyFrom(_frozenSurface, Rectangle.Intersect(i == _activePick ? ActiveBox : _multi[i], r));
                 if (!sel.IsEmpty) _back.CopyFrom(_frozenSurface, Rectangle.Intersect(sel, r));
             }
             if (clipRects.Count == 0) return;
@@ -1074,28 +1225,38 @@ namespace NoCap
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
             for (int i = 0; i < _multi.Count; i++)
             {
+                if (i == _activePick) continue;
                 var box = _multi[i];
                 _paint.DrawOutline(g, box, picked: true);
                 _paint.DrawBadge(g, (i + 1).ToString(), box.Location);
             }
-            if (!sel.IsEmpty) _paint.DrawOutline(g, sel);
+            if (!sel.IsEmpty) _paint.DrawOutline(g, sel, showPreviewHandles: !Collecting);
+            if (_activePick >= 0)
+            {
+                var active = ActiveBox;
+                _paint.DrawOutline(g, active, picked: true);
+                _paint.DrawBadge(g, (_activePick + 1).ToString(), active.Location);
+                _paint.DrawEditHandles(g, active);
+            }
 
             g.PixelOffsetMode = PixelOffsetMode.Default;
             _paint.DrawCrosshair(g, _cursor, ClientW, ClientH);
 
-            DrawLabel(g, sel);
-            if (_magnifier) DrawMagnifier(g, sel);
+            var labelBox = LabelBox(sel);
+            DrawLabel(g, labelBox);
+            if (_magnifier) DrawMagnifier(g, labelBox);
         }
 
         private string LabelFor(Rectangle sel)
         {
             if (Mode == PickerMode.Fixed)
                 return $"{FixedSize.Width} × {FixedSize.Height} · click to capture · Tab changes the size · arrows nudge";
+            if (EditingPick) return $"{sel.Width} × {sel.Height} · Release to keep the edit · Esc to undo the drag";
             if (sel.IsEmpty)
             {
-                if (Collecting) return _multi.Count == 0 ? "Click items or drag areas to add them · Enter finishes" : Mode == PickerMode.Region
-                    ? $"{_multi.Count} picked · Ctrl+click adds or removes · a plain click adds the last · Enter finishes"
-                    : $"{_multi.Count} area{(_multi.Count == 1 ? "" : "s")} · click or drag to add · Enter finishes · Backspace removes the last";
+                if (Collecting) return _multi.Count == 0 ? "Click or drag to add areas · Enter captures" : Mode == PickerMode.Region
+                    ? $"{_multi.Count} picked · Enter captures · Drag to edit · Ctrl adds"
+                    : $"{_multi.Count} picked · Enter captures · Drag to edit";
                 if (!string.IsNullOrEmpty(Prompt)) return Prompt;
                 return _windowMode ? "Window mode · Space for elements" : "Drag a region or click what's highlighted · wheel for bigger or smaller parts · Space for windows · Ctrl+click picks several";
             }
@@ -1136,15 +1297,41 @@ namespace NoCap
         internal IReadOnlyList<SnapTarget> Chain => _chain;
         internal int ChainIndex => _chainIndex;
         internal SnapTarget Highlighted => Hover;
-        internal void TestMove(Point client) => UpdateCursor(client);
+        internal void TestMove(Point client) => UpdatePointer(client);
         internal void TestWheel(int delta) => WalkChain(delta > 0 ? -1 : 1);
-        internal void TestClick(Point client) { BeginDrag(client); EndDrag(client); }
-        internal void TestBeginDrag(Point client) => BeginDrag(client, keepAdd: true);
+        internal void TestClick(Point client) { BeginPointer(client, AddKeyHeld()); EndPointer(client); }
+        internal void TestBeginDrag(Point client) => BeginDrag(client);
         /// <summary>A click with Ctrl or Shift held (add: true) or without (add: false), whatever the keyboard says.</summary>
-        internal void TestClick(Point client, bool add) { _dragAdd = add; BeginDrag(client, keepAdd: true); EndDrag(client); }
+        internal void TestClick(Point client, bool add) { BeginPointer(client, add); EndPointer(client); }
         internal IReadOnlyList<Rectangle> Picked => _multi;
         /// <summary>A drag from a to b (client coordinates) with Ctrl or Shift held (add: true) or without.</summary>
-        internal void TestDrag(Point a, Point b, bool add) { _dragAdd = add; BeginDrag(a, keepAdd: true); EndDrag(b); }
+        internal void TestDrag(Point a, Point b, bool add) { BeginPointer(a, add); EndPointer(b); }
+        internal void TestPickerKey(Keys key) => OnKeyDown(new KeyEventArgs(key));
+
+        /// <summary>Pointer messages through the live WinForms picker, with an optional held left button.</summary>
+        internal void TestPickerMouse(Point p, int message, bool pressed)
+        {
+            var lp = (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
+            RsSendMessage(Handle, message, pressed ? (IntPtr)1 : IntPtr.Zero, lp);
+        }
+        internal Rectangle TestPickerLabel => LabelRect(LabelBox(CurrentRect()));
+
+        internal void TestSavePickerFrame(string path)
+        {
+            var bounds = new Rectangle(0, 0, _back.Width, _back.Height);
+            Compose(new[] { bounds });
+            using (var frame = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppRgb))
+            {
+                using (var g = Graphics.FromImage(frame))
+                {
+                    var dc = g.GetHdc();
+                    try { _back.PaintTo(dc, bounds); }
+                    finally { g.ReleaseHdc(dc); }
+                }
+                frame.Save(path, ImageFormat.Png);
+            }
+        }
+
         internal Color BackPixel(int x, int y) => _back.Pixel(x, y);
         internal ElementTree ProbeTree => _probe?.Tree;
         internal Point ChainPoint => _chainPoint;

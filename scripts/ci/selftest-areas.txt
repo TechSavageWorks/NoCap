@@ -4,7 +4,7 @@
 # Files outside src/ (docs, README, images, workflows, scripts) add nothing beyond the quick set.
 # Keep section names identical to the Section("...") calls in src/NoCap/SelfTest.cs; the self-test fails on
 # a name it doesn't know.
-^src/NoCap/(Capture/(PickerMenu|PickerItems|ListViewItems|VisualBlob|ElementProbe|OwnWindowParts|DibSurface)\.cs|RegionSelector\.cs|SelfTest\.Picker\.cs)$	Picker: single items and the right-click menu;Open menus and pop-ups;Remote views: parts found in the picture
+^src/NoCap/(Capture/(PickerMenu|PickerItems|MultiSelectionEdit|ListViewItems|VisualBlob|ElementProbe|OwnWindowParts|DibSurface)\.cs|RegionSelector\.cs|SelfTest\.Picker\.cs)$	Picker: single items and the right-click menu;Open menus and pop-ups;Remote views: parts found in the picture
 ^src/NoCap/(Capture/PictureParts\.cs|ScreenCapture\.cs|SelfTest\.RemoteParts\.cs)$	Remote views: parts found in the picture;Picker: single items and the right-click menu
 ^src/NoCap/Capture/RemoteKeyHook\.cs$	Remote views: parts found in the picture
 ^src/NoCap/(Capture/(Scroll[A-Za-z]*|AreaMarker)\.cs|SelfTest\.Scroll[A-Za-z]*\.cs)$	Scrolling capture: fixed parts once, live preview;Editor app, remote windows and scrolling

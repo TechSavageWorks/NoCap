@@ -217,14 +217,14 @@ namespace NoCap.Capture
         }
 
         /// <summary>The selection or a picked area's outline (and handles), drawn just inside the box like v0.1.50's.</summary>
-        public void DrawOutline(Graphics g, Rectangle box, bool picked = false)
+        public void DrawOutline(Graphics g, Rectangle box, bool picked = false, bool showPreviewHandles = true)
         {
             if (box.Width <= 0 || box.Height <= 0) return;
             var keep = g.PixelOffsetMode;
             g.PixelOffsetMode = PixelOffsetMode.Half;
             if (Look.Contrast) g.DrawRectangle(picked ? _pickedUnder : _under, box.X, box.Y, box.Width - 1, box.Height - 1);
             g.DrawRectangle(picked ? _picked : _outline, box.X, box.Y, box.Width - 1, box.Height - 1);
-            if (Look.ShowHandles && !picked && box.Width > HandleSize * 3 && box.Height > HandleSize * 3)
+            if (Look.ShowHandles && showPreviewHandles && !picked && box.Width > HandleSize * 3 && box.Height > HandleSize * 3)
             {
                 int cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2, r = box.Right - 1, b = box.Bottom - 1;
                 foreach (var p in new[] { new Point(box.X, box.Y), new Point(cx, box.Y), new Point(r, box.Y), new Point(box.X, cy), new Point(r, cy), new Point(box.X, b), new Point(cx, b), new Point(r, b) })
@@ -235,6 +235,18 @@ namespace NoCap.Capture
                 }
             }
             g.PixelOffsetMode = keep;
+        }
+
+        // Working grips on the active picked box are separate from the optional hover decorations.
+        internal void DrawEditHandles(Graphics g, Rectangle box)
+        {
+            foreach (var grip in MultiSelectionEdit.Grips)
+            {
+                var h = MultiSelectionEdit.Handle(box, grip);
+                if (h.IsEmpty) continue;
+                g.FillRectangle(_handleFill, h);
+                g.DrawRectangle(_handleEdge, h.X, h.Y, h.Width - 1, h.Height - 1);
+            }
         }
 
         public void DrawCrosshair(Graphics g, Point at, int width, int height)
@@ -259,7 +271,7 @@ namespace NoCap.Capture
         {
             if (!Look.ShowLabel) return;
             var size = g.MeasureString(text, LabelFont);
-            var box = new Rectangle(at.X, at.Y, Math.Min(LabelWidth, (int)size.Width + 14), LabelHeight);
+            var box = new Rectangle(at.X, at.Y, Math.Min(at.Width, (int)size.Width + 14), LabelHeight);
             g.FillRectangle(_labelBack, box);
             g.DrawString(text, LabelFont, _labelFore, new RectangleF(box.X + 7, box.Y + (LabelHeight - size.Height) / 2, box.Width - 9, size.Height + 2));
         }
