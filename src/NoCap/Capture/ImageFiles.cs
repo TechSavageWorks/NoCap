@@ -45,12 +45,14 @@ namespace NoCap
 
         /// <summary>Pictures\NoCap\yyyy-MM\OFFICE-DC1 2026-12-05 13.45.10.png, never overwriting an existing file.</summary>
         public static string NextCapturePath(AppSettings s, DateTime now, NoCap.Capture.CaptureInfo info = null)
+            => NextCapturePath(s.EffectiveCaptureFolder, s.MonthlySubfolders, s.ImageFormat, s.FileNamePattern, now, info);
+
+        internal static string NextCapturePath(string folder, bool monthly, string format, string pattern, DateTime now, NoCap.Capture.CaptureInfo info)
         {
-            string folder = s.EffectiveCaptureFolder;
-            if (s.MonthlySubfolders) folder = Path.Combine(folder, now.ToString("yyyy-MM"));
+            if (monthly) folder = Path.Combine(folder, now.ToString("yyyy-MM"));
             Directory.CreateDirectory(folder);
-            string ext = Extension(s.ImageFormat);
-            string stem = NameFromPattern(s.FileNamePattern, info, now);
+            string ext = Extension(format);
+            string stem = NameFromPattern(pattern, info, now);
             string path = Path.Combine(folder, stem + "." + ext);
             for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, stem + " (" + i + ")." + ext);
             return path;

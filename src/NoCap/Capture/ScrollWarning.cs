@@ -5,10 +5,33 @@ using System.Windows.Forms;
 
 namespace NoCap.Capture
 {
+    /// <summary>A delayed notice for the current stable rejected view only. A changed view starts a new decision.</summary>
+    internal sealed class ScrollGapNotice
+    {
+        private long? _rejectedAt;
+        private bool _visible;
+
+        public void Reject(long now) { _rejectedAt = now; }
+
+        public bool ShowIfDue(long now)
+        {
+            if (_visible || !_rejectedAt.HasValue || now - _rejectedAt.Value < 400) return false;
+            _visible = true;
+            return true;
+        }
+
+        public bool Clear()
+        {
+            bool wasVisible = _visible;
+            _rejectedAt = null;
+            _visible = false;
+            return wasVisible;
+        }
+    }
+
     /// <summary>
-    /// The "scrolled too far" warning of a scroll-it-yourself capture: a bold banner in the capture area with an arrow
-    /// pointing back (up, or left for a sideways capture), shown while the newest view can't be joined because the
-    /// scroll went past the end of the last one. It goes as soon as a view joins again. Clicks and the wheel go through
+    /// The warning for a stable view that cannot be joined to a manual scroll. It points back toward the last
+    /// accepted view, but does not claim to know the scroll distance. It clears when the view changes. Clicks and the wheel go through
     /// it to the page, it never takes focus, and it is left out of screen captures on Windows 10 2004+; where Windows
     /// can't leave it out it sits just outside the area instead (the capture keeps reading the area meanwhile).
     /// </summary>
@@ -23,8 +46,8 @@ namespace NoCap.Capture
 
         /// <summary>True when Windows leaves the banner out of screen captures (then it sits inside the area).</summary>
         public bool Excluded { get; private set; }
-        public string Title => "Scrolled too far";
-        public string Detail => _horizontal ? "Scroll back left a little until this goes away" : _up ? "Scroll back down a little until this goes away" : "Scroll back up a little until this goes away";
+        public string Title => "View doesn’t line up";
+        public string Detail => _horizontal ? "Try scrolling back left slowly" : _up ? "Try scrolling back down slowly" : "Try scrolling back up slowly";
 
         public ScrollWarning(Rectangle area, bool horizontal, bool up = false)
         {
@@ -37,7 +60,7 @@ namespace NoCap.Capture
             ShowInTaskbar = false;
             BackColor = Back;
             Opacity = 0.94;
-            Text = "NoCap: scrolled too far";
+            Text = "NoCap: scrolling view doesn’t line up";
             AccessibleName = Title + ". " + Detail;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             CreateHandle();   // so Excluded is known before it's placed

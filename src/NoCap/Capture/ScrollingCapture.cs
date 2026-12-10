@@ -40,7 +40,7 @@ namespace NoCap.Capture
             public string Direction = "";
         }
 
-        /// <summary>Test hook: called with the "scrolled too far" banner each time it goes up.</summary>
+        /// <summary>Test hook: called with the scroll-back banner each time it goes up.</summary>
         internal static Action<ScrollWarning> WarningShown;
         /// <summary>Test hook: called with the direction arrows once they are on screen.</summary>
         internal static Action<ScrollArrows> ArrowsShown;
@@ -77,9 +77,9 @@ namespace NoCap.Capture
             public CaptureToast Toast;
             public bool Stop, Cancel, ByEsc;
             public ScrollArrows Arrows;   // the direction arrows, while they're offered
-            public ScrollWarning Warning; // "scrolled too far", while it's up
+            public ScrollWarning Warning; // the last stable view did not line up
 
-            /// <summary>Puts up the bold "scrolled too far" banner in the area (once; it stays until a view joins).</summary>
+            /// <summary>Shows the gap banner for the current stable rejected view.</summary>
             public void Warn(Rectangle area, bool horizontal, bool up)
             {
                 if (Warning == null || Warning.IsDisposed) Warning = new ScrollWarning(area, horizontal, up);
@@ -102,7 +102,7 @@ namespace NoCap.Capture
                 finally
                 {
                     restoreArrows?.Invoke();
-                    if (cover) Warning.Show();
+                    if (cover && !Stop && !Cancel && Warning != null && !Warning.IsDisposed) Warning.Show();
                 }
             }
             private bool _escArmed, _enterArmed;
@@ -130,6 +130,7 @@ namespace NoCap.Capture
                     if (Preview.CancelRequested) Cancel = true;
                     if (Preview.StopRequested) Stop = true;
                 }
+                if (Stop || Cancel) Unwarn();
                 return Stop || Cancel;
             }
 
@@ -293,7 +294,7 @@ namespace NoCap.Capture
                 return outcome;
             }
             var st = outcome.Stitch;
-            outcome.Image = CaptureGeometry.ToBgraSource(st.Pixels, st.Width, st.Height);
+            outcome.Image = await Task.Run(() => CaptureGeometry.ToBgraSource(st.Pixels, st.Width, st.Height));
             Log.Info("Scrolling capture (" + (outcome.Manual ? "manual, " : "") + (offerArrows ? "arrows, " : "") + outcome.Direction + "): " + st.Frames + " frames, " + outcome.Columns + " column(s), " + st.Width + "x" + st.Height
                 + ", header " + st.Header + ", footer " + st.Footer + ", moving columns " + st.BandLeft + "-" + st.BandRight + ", floating bars " + st.OverlayRows
                 + ", no-overlap " + st.NoOverlapCount + ", " + outcome.StopReason);
@@ -538,7 +539,7 @@ namespace NoCap.Capture
         /// <summary>
         /// The user scrolls; each new view is joined on as soon as it's on screen, without waiting for the page to stop
         /// (a view part way through a smooth scroll lines up like any other). Enter (or Stop) finishes, Esc (or Cancel) cancels.
-        /// "Jumped too far" shows only when views have kept failing to line up for a moment after a real scroll.
+        /// A scroll-back hint is shown only while the same settled, rejected view is still on screen.
         /// </summary>
         private static string ManualHint(bool horizontal, bool up, bool joined = false) =>
             (horizontal ? "Scroll right yourself" : up ? "Scroll up yourself" : joined ? "Scroll down yourself" : "Scroll up or down yourself") + " · Enter finishes · Esc picks again";
@@ -563,35 +564,47 @@ namespace NoCap.Capture
             string hint = ManualHint(horizontal, up);
             c.Show(stitcher, horizontal, "Scrolling capture", c.Arrows != null && c.Arrows.Showing ? ArrowsHint : hint, up);
             bool joinedAny = false;
-            var started = DateTime.UtcNow;
-            bool warned = false;
-            DateTime? failingSince = null;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var gap = new ScrollGapNotice();
             int rows = horizontal ? area.Width : area.Height;
             int[] prevGrab = null, lastTried = null;
             while (true)
             {
                 if (c.Poll()) { outcome.StopReason = c.Cancel ? c.Reason : "finished"; break; }
                 // an arrow clicked before anything was scrolled: NoCap scrolls that way instead (the caller takes over)
-                if (!joinedAny && c.Arrows?.Chosen != null) return null;
-                if ((DateTime.UtcNow - started).TotalMinutes > 10) { outcome.StopReason = "ran for 10 minutes"; break; }
+                if (!joinedAny && c.Arrows?.Chosen != null) { c.Unwarn(); return null; }
+                if (clock.Elapsed.TotalMinutes > 10) { outcome.StopReason = "ran for 10 minutes"; break; }
                 await Task.Delay(35);
+                if (c.Poll()) { outcome.StopReason = c.Cancel ? c.Reason : "finished"; break; }
                 var px = c.ReadFrame(area, horizontal);
-                bool settled = prevGrab != null && NearlySame(prevGrab, px, rows);   // the page held still since the last look
-                prevGrab = px;
-                if (failingSince != null && !warned && (DateTime.UtcNow - failingSince.Value).TotalMilliseconds > 400)
+                // An unchanged frame needs no second scan or match. A changed view cancels the old timer
+                // before classification, even if it arrived exactly when the old warning was due.
+                if (SameFrame(lastTried, px))
                 {
-                    // a still view still doesn't line up with what's joined: the scroll went past the end of the last view
-                    warned = true;
-                    c.Show(null, horizontal, "Scrolling capture", horizontal ? "Scrolled too far: scroll back left a little" : up ? "Scrolled too far: scroll back down a little" : "Scrolled too far: scroll back up a little");
-                    c.Warn(area, horizontal, up);
-                    Note("warning: scrolled too far");
+                    prevGrab = px;
+                    if (gap.ShowIfDue(clock.ElapsedMilliseconds))
+                    {
+                        c.Warn(area, horizontal, up);
+                        string nudge = horizontal ? "left" : up ? "down" : "up";
+                        c.Show(null, horizontal, "Scrolling capture", "View doesn’t line up: try scrolling back " + nudge + " slowly", up);
+                        Note("warning: the still view did not line up");
+                    }
+                    continue;
                 }
-                if (lastTried != null && px.SequenceEqual(lastTried)) continue;     // looked at this one already
+
+                if (gap.Clear())
+                {
+                    c.Unwarn();
+                    c.Show(null, horizontal, "Scrolling capture", !joinedAny && c.Arrows?.Showing == true ? ArrowsHint : hint, up);
+                }
+                bool settled = prevGrab != null && NearlySame(prevGrab, px, rows);
+                prevGrab = px;
+                // Do not keep the previous view cached when an unsettled new one has appeared.
+                lastTried = null;
                 var oriented = up ? ReverseRows(px, area.Width, area.Height) : px;
-                if (stitcher.IsUnmoved(oriented))                                          // nothing scrolled (an animation, a caret), or back where it joined last
+                if (stitcher.IsUnmoved(oriented)) // returned to the last accepted view without needing another join
                 {
                     lastTried = px;
-                    if (warned) { warned = false; failingSince = null; c.Unwarn(); c.Show(stitcher, horizontal, "Scrolling capture", hint, up); }
                     continue;
                 }
                 // the pointer is over the page while you scroll: a hover highlight or tooltip under it isn't a scroll
@@ -624,18 +637,25 @@ namespace NoCap.Capture
                     upward = null;
                     lastTried = px;
                     c.Show(stitcher, horizontal, "Scrolling capture", hint, up);
-                    warned = false; failingSince = null;
-                    c.Unwarn();
                     continue;
                 }
                 if (!settled) continue;   // caught mid-scroll or mid-draw: the next look, once it holds still, gets another try
                 lastTried = px;
-                // a still view that doesn't line up: often one drawn a moment before the page's last touch-up; if no view
-                // joins for a while, the scroll went past the end of the last view (shown at the top of the loop)
-                if (failingSince == null) { failingSince = DateTime.UtcNow; Log.Info("Scrolling capture (manual): frame not joined, " + step.Detail); }
+                gap.Reject(clock.ElapsedMilliseconds);
+                Note("manual view did not join: " + step.Detail);
             }
+            c.Unwarn();
             outcome.Direction = horizontal ? "Right" : up ? "Up" : "Down";
-            return OrientResult(stitcher.Finish(), horizontal, up);
+            // The accumulated pixels are no longer used by the preview. Very tall results can be
+            // assembled and oriented without blocking the dispatcher while the capture finishes.
+            return c.Cancel ? null : await Task.Run(() => OrientResult(stitcher.Finish(), horizontal, up));
+        }
+
+        internal static bool SameFrame(int[] previous, int[] current)
+        {
+            if (previous == null || current == null || previous.Length != current.Length) return false;
+            for (int i = 0; i < current.Length; i++) if (previous[i] != current[i]) return false;
+            return true;
         }
 
         /// <summary>

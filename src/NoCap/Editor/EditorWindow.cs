@@ -96,7 +96,7 @@ namespace NoCap.Editor
         /// <summary>Where the current tab's capture came from (null when opened from a file).</summary>
         public CaptureInfo Info { get; private set; }
 
-        public EditorWindow(BitmapSource image, string savedPath, string title, AppSettings settings, Action saveSettings, CaptureInfo info = null, Annotation pointer = null, IList<Annotation> pieces = null)
+        public EditorWindow(BitmapSource image, string savedPath, string title, AppSettings settings, Action saveSettings, CaptureInfo info = null, Annotation pointer = null, IList<Annotation> pieces = null, string savedHash = null)
         {
             if (image == null) throw new ArgumentNullException(nameof(image));
             _settings = settings;
@@ -169,8 +169,9 @@ namespace NoCap.Editor
             ContentRendered += (s, e) => FitAfterLayout();
             _scroller.SizeChanged += (s, e) => RefitIfFollowing();
 
-            _doc = new EditorDocument { Image = ImageOps.Normalize(image), SavedPath = savedPath, Title = title, Info = info };
-            RestoreCaptureHistory(_doc);
+            _doc = new EditorDocument { Image = ImageOps.Normalize(image), SavedPath = savedPath, Title = title, Info = info, SavedHash = savedHash };
+            // A fresh capture has the base pixels and markup in memory. Existing files still validate and reload history.
+            if (savedHash == null) RestoreCaptureHistory(_doc);
             // the areas of a multi-area capture, each its own piece (unless the saved edit history already has them)
             if (pieces != null && !_doc.Items.Any(a => a.IsPiece)) foreach (var piece in pieces) _doc.Items.Add(piece.Clone());
             if (pointer != null && !_doc.Items.Any(a => a.IsCapturedPointer)) _doc.Items.Add(pointer.Clone());

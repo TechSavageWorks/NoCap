@@ -11,6 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using NoCap.Capture;
+using NoCap.Editor;
 using NoCap.Ui;
 using DPoint = System.Drawing.Point;
 using DRect = System.Drawing.Rectangle;
@@ -22,6 +23,7 @@ namespace NoCap
     {
         static partial void TestCaptureModes(AppSettings settings)
         {
+            TestCaptureDelivery(settings);
             TestStitching();
             TestMultiArea();
             TestFixedClamp();
@@ -30,6 +32,75 @@ namespace NoCap
             TestOpenImage();
             TestWindowInfoAndElements();
             TestCaptureModeWindows();
+        }
+
+        private static void TestCaptureDelivery(AppSettings settings)
+        {
+            var app = (NoCapApp)Application.Current;
+            var pipeline = new CapturePipeline(app);
+            var prior = (settings.AutoSave, settings.CopyToClipboard, settings.OpenEditor, settings.EditorOpenInTabs, settings.ImageFormat);
+            settings.AutoSave = settings.CopyToClipboard = settings.OpenEditor = true;
+            settings.EditorOpenInTabs = false;
+            settings.ImageFormat = "png";
+            try
+            {
+                foreach (bool tall in new[] { false, true })
+                {
+                    string label = tall ? "tall scrolling capture" : "single screenshot";
+                    int w = tall ? 1200 : 480, h = tall ? 4350 : 272;
+                    var basePixels = tall ? CaptureGeometry.ToBgraSource(ScrollPage(w, h), w, h) : SampleImage(w, h);
+                    var pointer = tall ? null : new Annotation { Kind = Tool.Arrow, A = new Point(15, 30), B = new Point(76, 65), Colour = Colors.Red, Stroke = 4 };
+                    var result = new CaptureResult
+                    {
+                        Image = basePixels, Pointer = pointer, Region = new DRect(0, 0, w, h),
+                        Title = "Fixture " + label, Info = CaptureInfoBuilder.ForImport(tall ? "Scrolling" : "Region", "Fixture " + label, DateTime.Now)
+                    };
+                    var time = Stopwatch.StartNew();
+                    var work = pipeline.DeliverAsync(result);
+                    bool finished = ScPumpUntil(() => work.IsCompleted, 15000);
+                    Check(finished, "capture output: " + label + " completes while its UI is pumped (" + time.ElapsedMilliseconds + " ms)");
+                    if (!finished) return;
+                    work.GetAwaiter().GetResult();
+                    Check(result.SavedPath != null && File.Exists(result.SavedPath), "capture output: " + label + " saves a real PNG");
+                    var editor = app.Windows.OfType<EditorWindow>().FirstOrDefault(x => x.Tabs.Any(tab => tab.IsAt(result.SavedPath)) && result.SavedPath != null);
+                    try
+                    {
+                        Check(editor?.CurrentImage.PixelWidth == w && editor.CurrentImage.PixelHeight == h, "capture output: " + label + " opens in the editor at the exact pixel size");
+                        Check(result.Copied && Clipboard.ContainsImage() && Clipboard.GetImage()?.PixelHeight == h,
+                            "capture output: " + label + " remains in the Windows clipboard after the copy thread completes");
+                        if (result.SavedPath == null) continue;
+                        string hash = CaptureEditHistory.Fingerprint(result.SavedPath);
+                        Check(hash == result.SavedHash && editor?.Tabs[editor.ActiveTab].SavedHash == hash, "capture output: " + label + " hands off the exact saved hash for edit autosave");
+                        var saved = EditorWindow.LoadImageFile(result.SavedPath);
+                        Check(saved.PixelWidth == w && saved.PixelHeight == h && MatchPixel(saved, result.Image, w / 2, h / 2),
+                            "capture output: " + label + " preserves PNG pixels");
+                        if (!tall)
+                        {
+                            var edit = CaptureEditHistory.Load(result.SavedPath, hash);
+                            Check(edit?.Items.Count == 1 && edit.Items[0].Kind == Tool.Arrow && editor?.Items.Count == 1
+                                && ReferenceEquals(editor.CurrentImage, basePixels),
+                                "capture output: a fresh editor uses the in-memory base and editable markup; a reopened file also has its sidecar");
+                        }
+                    }
+                    finally { editor?.Close(); }
+                }
+            }
+            finally
+            {
+                (settings.AutoSave, settings.CopyToClipboard, settings.OpenEditor, settings.EditorOpenInTabs, settings.ImageFormat) = prior;
+            }
+        }
+
+        private static bool MatchPixel(BitmapSource first, BitmapSource second, int x, int y)
+        {
+            byte[] At(BitmapSource image)
+            {
+                var value = new byte[4];
+                var source = image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+                source.CopyPixels(new Int32Rect(x, y, 1, 1), value, 4, 0);
+                return value;
+            }
+            return At(first).SequenceEqual(At(second));
         }
 
         // ---------------- synthetic scroll frames ----------------
