@@ -48,6 +48,7 @@ namespace NoCap
         private Point _cursor;
         private readonly Cursor _pickerCursor;
         private int _activePick = -1;
+        private Rectangle[] _arrangementUndo;
         private SelectionGrip _editGrip, _hoverGrip;
         private Point _editStart;
         private Rectangle _editPreview, _drawnActive;
@@ -308,6 +309,11 @@ namespace NoCap
                 case Keys.Delete:
                     if (_activePick >= 0 && !_dragging) RemovePick(_activePick);
                     break;
+                case Keys.Z:
+                    if (!e.Control || _dragging || _arrangementUndo == null) return;
+                    ArrangeFrames(PickerMenuCommand.UndoArrangement);
+                    e.SuppressKeyPress = true;
+                    break;
                 case Keys.Enter:
                     if (Mode == PickerMode.Fixed) FinishFixed();
                     else if (!_dragging && _multi.Count > 0 && !e.Control) FinishMulti();
@@ -387,7 +393,15 @@ namespace NoCap
 
         private void EndPickEdit(Point p, bool commit)
         {
-            if (commit) _multi[_activePick] = MultiSelectionEdit.Apply(_multi[_activePick], _editGrip, _editStart, p, _frozen.Size);
+            if (commit)
+            {
+                var rect = MultiSelectionEdit.Apply(_multi[_activePick], _editGrip, _editStart, p, _frozen.Size);
+                if (rect != _multi[_activePick])
+                {
+                    _multi[_activePick] = rect;
+                    _arrangementUndo = null;
+                }
+            }
             _editGrip = SelectionGrip.None;
             UpdateCursor(p, force: true);
         }
@@ -395,6 +409,7 @@ namespace NoCap
         private void RemovePick(int index)
         {
             _multi.RemoveAt(index);
+            _arrangementUndo = null;
             if (_activePick == index) _activePick = _multi.Count - 1;
             else if (_activePick > index) _activePick--;
             UpdateCursor(_cursor, force: true);
@@ -441,7 +456,7 @@ namespace NoCap
                 if (rect.Width >= 1 && rect.Height >= 1)
                 {
                     int at = _multi.IndexOf(rect);
-                    if (at < 0) { _multi.Add(rect); _activePick = _multi.Count - 1; }
+                    if (at < 0) { _multi.Add(rect); _activePick = _multi.Count - 1; _arrangementUndo = null; }
                     else if (_dragAdd || Mode == PickerMode.Multi) RemovePick(at); // explicitly re-pick the same bounds to remove
                 }
                 // In region mode a click or drag without Ctrl or Shift is the last one: take everything picked so far.
@@ -520,6 +535,7 @@ namespace NoCap
                 Log.Info("Picker: Esc dropped " + _multi.Count + " picked area(s)");
                 _multi.Clear();
                 _activePick = -1;
+                _arrangementUndo = null;
                 UpdateCursor(_cursor, force: true);
                 Invalidate();
                 return;
@@ -552,6 +568,11 @@ namespace NoCap
         {
             CloseMenu();
             if (Capture) Capture = false;   // the menu takes the mouse from here
+            if (_multi.Count > 1 && PickAt(client, out int anchor) != SelectionGrip.None)
+            {
+                _activePick = anchor;
+                UpdateCursor(client, force: true);
+            }
             _menuPoint = ToScreen(client);
             var app = System.Windows.Application.Current as NoCapApp;
             var s = app?.Settings;
@@ -562,6 +583,12 @@ namespace NoCap
                 WindowUnderPointer = TopAt(_menuPoint) != null,
                 HasLastRegion = lr != null && lr.Length == 4 && lr[2] >= 2 && lr[3] >= 2 && Rectangle.Intersect(new Rectangle(lr[0], lr[1], lr[2], lr[3]), _virtual).Width >= 2,
                 GrabText = app != null && app.ActionHandlers.ContainsKey(CaptureAction.GrabText),
+                ArrangeFrames = _multi.Count > 1,
+                CanSpaceAcross = MultiSelectionArrange.CanSpace(_multi, true, null, _frozen.Size),
+                CanSpaceDown = MultiSelectionArrange.CanSpace(_multi, false, null, _frozen.Size),
+                CanGapAcross = MultiSelectionArrange.CanSpace(_multi, true, MultiSelectionArrange.StandardGap, _frozen.Size),
+                CanGapDown = MultiSelectionArrange.CanSpace(_multi, false, MultiSelectionArrange.StandardGap, _frozen.Size),
+                CanUndoArrangement = _arrangementUndo != null,
             };
             try
             {
@@ -583,6 +610,7 @@ namespace NoCap
             CloseMenu();
             if (IsDisposed) return;
             Log.Info("Picker menu: " + cmd);
+            if (ArrangeFrames(cmd)) return;
             switch (cmd)
             {
                 case PickerMenuCommand.Region: return;   // keep selecting
@@ -620,6 +648,38 @@ namespace NoCap
             if (follow == null) return;
             Cancel();
             PickerMenu.RunAfter(follow.Value.action, follow.Value.delay);
+        }
+
+        private bool ArrangeFrames(PickerMenuCommand cmd)
+        {
+            if (cmd < PickerMenuCommand.AlignLeft || cmd > PickerMenuCommand.UndoArrangement) return false;
+            if (MovingPointer || _multi.Count < 2) return true;
+
+            Rectangle[] Align(bool horizontal, FrameAnchor edge) => MultiSelectionArrange.Align(_multi, _activePick, horizontal, edge, _frozen.Size);
+            Rectangle[] Space(bool horizontal, int? gap = null) => MultiSelectionArrange.Space(_multi, horizontal, gap, _frozen.Size);
+            Rectangle[] boxes;
+            switch (cmd)
+            {
+                case PickerMenuCommand.AlignLeft: boxes = Align(true, FrameAnchor.Start); break;
+                case PickerMenuCommand.AlignHorizontalCenters: boxes = Align(true, FrameAnchor.Center); break;
+                case PickerMenuCommand.AlignRight: boxes = Align(true, FrameAnchor.End); break;
+                case PickerMenuCommand.AlignTop: boxes = Align(false, FrameAnchor.Start); break;
+                case PickerMenuCommand.AlignVerticalCenters: boxes = Align(false, FrameAnchor.Center); break;
+                case PickerMenuCommand.AlignBottom: boxes = Align(false, FrameAnchor.End); break;
+                case PickerMenuCommand.SpaceAcross: boxes = Space(true); break;
+                case PickerMenuCommand.SpaceDown: boxes = Space(false); break;
+                case PickerMenuCommand.GapAcross: boxes = Space(true, MultiSelectionArrange.StandardGap); break;
+                case PickerMenuCommand.GapDown: boxes = Space(false, MultiSelectionArrange.StandardGap); break;
+                default: boxes = _arrangementUndo; break;
+            }
+            if (boxes == null || boxes.SequenceEqual(_multi)) return true;
+
+            _arrangementUndo = cmd == PickerMenuCommand.UndoArrangement ? null : _multi.ToArray();
+            _multi.Clear();
+            _multi.AddRange(boxes);
+            UpdateCursor(_cursor, force: true);
+            Invalidate();   // one redraw for the group command, never a full redraw during a drag
+            return true;
         }
 
         private Rectangle ToClient(Rectangle screen) => new Rectangle(screen.X - _virtual.X, screen.Y - _virtual.Y, screen.Width, screen.Height);
@@ -1255,8 +1315,8 @@ namespace NoCap
             if (sel.IsEmpty)
             {
                 if (Collecting) return _multi.Count == 0 ? "Click or drag to add areas · Enter captures" : Mode == PickerMode.Region
-                    ? $"{_multi.Count} picked · Enter captures · Drag to edit · Ctrl adds"
-                    : $"{_multi.Count} picked · Enter captures · Drag to edit";
+                    ? $"{_multi.Count} picked · Enter captures · Ctrl adds{(_multi.Count > 1 ? " · Right-click to arrange" : "")}"
+                    : $"{_multi.Count} picked · Enter captures{(_multi.Count > 1 ? " · Right-click to arrange" : " · Drag to edit")}";
                 if (!string.IsNullOrEmpty(Prompt)) return Prompt;
                 return _windowMode ? "Window mode · Space for elements" : "Drag a region or click what's highlighted · wheel for bigger or smaller parts · Space for windows · Ctrl+click picks several";
             }
@@ -1266,7 +1326,9 @@ namespace NoCap
             string what = h == null ? "" : !string.IsNullOrEmpty(h.Label) ? h.Label : (h.Title ?? "");
             if (h != null && h.IsTopLevel && !string.IsNullOrEmpty(h.Title)) what = "Window: " + h.Title;
             string level = _chain.Count > 1 ? $"  ({_chainIndex + 1}/{_chain.Count})" : "";
-            string more = Collecting ? (_multi.Contains(sel) ? $" · picked ({_multi.Count}), Ctrl+click removes" : $" · {_multi.Count} picked, Enter finishes") : "";
+            string more = Collecting
+                ? _multi.Count > 1 ? " · Right-click to arrange" : _multi.Contains(sel) ? " · Ctrl+click removes" : $" · {_multi.Count} picked, Enter finishes"
+                : "";
             return size + (what.Length == 0 ? "" : "  " + Trim(what, 44)) + level + more;
         }
 

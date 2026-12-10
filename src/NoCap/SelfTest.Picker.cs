@@ -27,6 +27,7 @@ namespace NoCap
             TestPickerDesktopIcons();
             TestPickerSeveral();
             TestPickerEditSeveral();
+            TestPickerArrangeFrames();
             TestPickerEscape();
             TestPickerMenu(settings);
         }
@@ -182,6 +183,113 @@ namespace NoCap
                 new Rectangle(50, 45, 30, 1), "multi-area: dragging past the opposite edge cannot invert the box");
         }
         catch (Exception ex) { Fail("editing multiple picked areas: " + ex); }
+    }
+
+    private static void TestPickerArrangeFrames()
+    {
+        try
+        {
+            var size = new Size(520, 360);
+            var area = new Rectangle(System.Windows.Forms.Screen.PrimaryScreen.Bounds.Location, size);
+            var a = new Rectangle(250, 130, 60, 53);
+            var b = new Rectangle(35, 45, 80, 45);
+            var c = new Rectangle(150, 220, 43, 51);
+            var before = new[] { a, b, c };
+            var stacked = new[] { new Rectangle(250, 102, 60, 53), b, new Rectangle(150, 167, 43, 51) };
+            foreach (var horizontal in new[] { false, true })
+            foreach (FrameAnchor edge in Enum.GetValues(typeof(FrameAnchor)))
+            {
+                int Anchor(Rectangle r) => (horizontal ? r.X : r.Y) +
+                    (edge == FrameAnchor.Start ? 0 : (horizontal ? r.Width : r.Height) / (edge == FrameAnchor.Center ? 2 : 1));
+                var same = MultiSelectionArrange.Align(before, 1, horizontal, edge, size);
+                Check(same.All(r => Anchor(r) == Anchor(b)) && same[1] == b &&
+                    same.Select(r => r.Size).SequenceEqual(before.Select(r => r.Size)) &&
+                    same.Select(r => horizontal ? r.Y : r.X).SequenceEqual(before.Select(r => horizontal ? r.Y : r.X)),
+                    "multi-frame arrangement: " + edge + (horizontal ? " horizontally" : " vertically") + " uses the active frame, keeps size and the other axis");
+            }
+            var atEdge = new[] { new Rectangle(500, 20, 20, 20), new Rectangle(10, 100, 100, 30) };
+            var edgeAligned = MultiSelectionArrange.Align(atEdge, 0, true, FrameAnchor.Start, size);
+            Check(edgeAligned.All(r => r.X == 420 && r.Right <= 520), "multi-frame arrangement: all frames stay aligned and inside the desktop at an edge");
+            var crowded = new[] { new Rectangle(2, 10, 181, 20), new Rectangle(8, 36, 182, 20), new Rectangle(20, 64, 180, 20) };
+            Check(!MultiSelectionArrange.CanSpace(crowded, true, null, size) &&
+                MultiSelectionArrange.Space(crowded, true, null, size).SequenceEqual(crowded),
+                "multi-frame arrangement: an impossible distribution leaves every box unchanged");
+            var narrow = new[] { new Rectangle(0, 10, 180, 20), new Rectangle(195, 35, 120, 18), new Rectangle(327, 64, 183, 20) };
+            var spaced = MultiSelectionArrange.Space(narrow, true, null, size);
+            Check(spaced[0].Left == 0 && spaced[2].Right == 510 &&
+                Math.Abs((spaced[2].Left - spaced[1].Right) - (spaced[1].Left - spaced[0].Right)) <= 1,
+                "multi-frame arrangement: distribution uses equal edge gaps with at most one pixel of rounding");
+
+            using (var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(bitmap))
+                {
+                    g.Clear(Color.FromArgb(33, 47, 67));
+                    g.FillRectangle(Brushes.CornflowerBlue, stacked[0]);
+                    g.FillRectangle(Brushes.SeaGreen, stacked[1]);
+                    g.FillRectangle(Brushes.DarkGoldenrod, stacked[2]);
+                }
+                foreach (var mode in new[] { PickerMode.Multi, PickerMode.Region })
+                using (var picker = new RegionSelector(bitmap, area, false) { Mode = mode, UseAutomation = false, MultiTransparent = true })
+                {
+                    bool Open() => !picker.IsDisposed && picker.Visible && picker.DialogResult == System.Windows.Forms.DialogResult.None;
+                    void Add(Rectangle r) => picker.TestDrag(r.Location, new Point(r.Right - 1, r.Bottom - 1), mode == PickerMode.Region);
+                    System.Windows.Forms.Keys Key(string letter) => (System.Windows.Forms.Keys)Enum.Parse(typeof(System.Windows.Forms.Keys), letter);
+                    void Choose(string key) => picker.TestPickerKey(Key(key));
+                    var anchor = new Point(b.X + 30, b.Y + 15);
+                    picker.Show();
+                    Pump();
+                    Add(a);
+                    picker.TestRightClick(new Point(a.X + 30, a.Y + 20));
+                    Check(!PkItems(picker.TestMenu).Any(mi => PkHeader(mi) == "Align frames"), mode + ": a single frame has no arrangement menu");
+                    Choose("Escape");
+                    Add(b);
+                    picker.TestRightClick(anchor);
+                    var two = PkItems(picker.TestMenu).Single(mi => PkHeader(mi) == "Space frames");
+                    Check(!PkItems(two).Any(mi => PkHeader(mi).StartsWith("Even ") && mi.IsEnabled) &&
+                        PkItems(two).Count(mi => PkHeader(mi).Contains("12 px") && mi.IsEnabled) == 2,
+                        mode + ": two boxes support 12 px spacing but not even distribution");
+                    Choose("Escape");
+
+                    Add(c);
+                    picker.TestRightClick(anchor); // right-clicking the second frame also makes it the anchor
+                    Choose("A");
+                    Choose("L");
+                    Check(Open() && !picker.MenuOpen && picker.Picked.All(r => r.Left == b.Left) && picker.Picked[1] == b,
+                        mode + ": actual right-click Align left uses the clicked frame and does not capture");
+                    picker.TestPickerKey(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Z);
+                    Check(Open() && picker.Picked.SequenceEqual(before), mode + ": Ctrl+Z restores the frames before the arrangement");
+
+                    picker.TestRightClick(anchor);
+                    Choose("P");
+                    Choose("H");
+                    var across = picker.Picked.OrderBy(r => r.Left).ToArray();
+                    Check(Open() && across[1].Left - across[0].Right == 46 && across[2].Left - across[1].Right == 46 &&
+                        picker.Picked.Select(r => r.Size).SequenceEqual(before.Select(r => r.Size)),
+                        mode + ": actual right-click spacing keeps sizes and equalizes horizontal gaps");
+                    picker.TestPickerKey(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Z);
+                    picker.TestRightClick(anchor);
+                    Choose("P");
+                    Choose("X");
+                    Check(Open() && !picker.MenuOpen && picker.Picked.SequenceEqual(stacked), mode + ": the menu sets 12 px vertical gaps and keeps the editor open");
+
+                    if (mode == PickerMode.Multi)
+                        picker.TestSavePickerFrame(Path.Combine(ImagesDir(), "multi-capture-arranged.png")); // only synthetic pixels
+
+                    picker.TestPickerKey(System.Windows.Forms.Keys.Enter);
+                    var bounds = Rectangle.Union(Rectangle.Union(stacked[0], stacked[1]), stacked[2]);
+                    var expected = stacked.Select(r => { r.Offset(area.Location); return r; });
+                    using (var image = picker.SelectedImage)
+                    {
+                        Check(picker.DialogResult == System.Windows.Forms.DialogResult.OK && picker.SelectedRegions.SequenceEqual(expected) &&
+                            image != null && image.Size == bounds.Size &&
+                            image.GetPixel(stacked[0].X + 3 - bounds.X, stacked[0].Y + 3 - bounds.Y).ToArgb() == Color.CornflowerBlue.ToArgb(),
+                            mode + ": Enter captures the new positions in original pick order, with the expected pixels");
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { Fail("arranging multiple picked areas: " + ex); }
     }
 
     // ---------- v0.1.56: the first Esc drops a selection, the next cancels; Esc counts even out of the foreground ----------

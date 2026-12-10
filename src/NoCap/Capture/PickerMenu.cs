@@ -10,7 +10,12 @@ using System.Windows.Threading;
 namespace NoCap.Capture
 {
     /// <summary>What the picker's right-click menu can do.</summary>
-    internal enum PickerMenuCommand { FullScreen, ThisWindow, Region, Scrolling, Fixed, LastRegion, Delay3, Delay5, Delay10, GrabText, Cancel }
+    internal enum PickerMenuCommand
+    {
+        FullScreen, ThisWindow, Region, Scrolling, Fixed, LastRegion, Delay3, Delay5, Delay10, GrabText, Cancel,
+        AlignLeft, AlignHorizontalCenters, AlignRight, AlignTop, AlignVerticalCenters, AlignBottom,
+        SpaceAcross, SpaceDown, GapAcross, GapDown, UndoArrangement,
+    }
 
     /// <summary>
     /// The capture overlay's right-click menu: a WPF context menu in the app's own colours (the Nc.* brushes, so light
@@ -26,6 +31,7 @@ namespace NoCap.Capture
             public bool WindowUnderPointer;   // "Capture this window" has something to take
             public bool HasLastRegion;
             public bool GrabText;             // text recognition is available (Windows 10+ with an OCR language)
+            public bool ArrangeFrames, CanSpaceAcross, CanSpaceDown, CanGapAcross, CanGapDown, CanUndoArrangement;
         }
 
         public const string FullScreenText = "Capture _full screen", ThisWindowText = "Capture this _window", RegionText = "Capture _region (continue selecting)",
@@ -104,6 +110,32 @@ namespace NoCap.Capture
                 return mi;
             }
             void Sep() => menu.Items.Add(new Separator { Style = (Style)Styles["Sep"] });
+
+            if (o.ArrangeFrames)
+            {
+                MenuItem Group(string header)
+                {
+                    var group = new MenuItem { Header = header, Style = (Style)Styles["Item"] };
+                    System.Windows.Automation.AutomationProperties.SetName(group, header.Replace("_", ""));
+                    menu.Items.Add(group);
+                    return group;
+                }
+                var align = Group("_Align frames");
+                Item(align, "Align _left", PickerMenuCommand.AlignLeft);
+                Item(align, "_Horizontal centers", PickerMenuCommand.AlignHorizontalCenters);
+                Item(align, "Align _right", PickerMenuCommand.AlignRight);
+                Item(align, "Align _top", PickerMenuCommand.AlignTop);
+                Item(align, "_Vertical centers", PickerMenuCommand.AlignVerticalCenters);
+                Item(align, "Align _bottom", PickerMenuCommand.AlignBottom);
+
+                var space = Group("S_pace frames");
+                Item(space, "Even _horizontally", PickerMenuCommand.SpaceAcross, enabled: o.CanSpaceAcross);
+                Item(space, "Even _vertically", PickerMenuCommand.SpaceDown, enabled: o.CanSpaceDown);
+                Item(space, $"Horizontal, _{MultiSelectionArrange.StandardGap} px apart", PickerMenuCommand.GapAcross, enabled: o.CanGapAcross);
+                Item(space, $"Vertical, {MultiSelectionArrange.StandardGap} p_x apart", PickerMenuCommand.GapDown, enabled: o.CanGapDown);
+                if (o.CanUndoArrangement) Item(menu, "_Undo arrangement", PickerMenuCommand.UndoArrangement, "Ctrl+Z");
+                Sep();
+            }
 
             Item(menu, FullScreenText, PickerMenuCommand.FullScreen, Gesture(s, CaptureAction.FullScreen));
             Item(menu, ThisWindowText, PickerMenuCommand.ThisWindow, Gesture(s, CaptureAction.ActiveWindow), o.WindowUnderPointer);
