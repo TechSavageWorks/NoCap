@@ -131,6 +131,7 @@ namespace NoCap
                     var end = new Point(grip.X + 22, grip.Y + 21);
                     Press(grip); Move(end); Release(end);
                     Check(Open() && picker.Picked.SequenceEqual(new[] { resized, b }), mode + ": corner handle works even with ordinary hover handles off");
+                    Check(new Rectangle(Point.Empty, size).Contains(picker.TestPickerLabel), mode + ": the capture hint fits on a narrow display");
                     if (mode == PickerMode.Multi)
                     {
                         string images = Path.Combine(_dir, "images");

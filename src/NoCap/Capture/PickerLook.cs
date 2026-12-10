@@ -271,7 +271,7 @@ namespace NoCap.Capture
         {
             if (!Look.ShowLabel) return;
             var size = g.MeasureString(text, LabelFont);
-            var box = new Rectangle(at.X, at.Y, Math.Min(LabelWidth, (int)size.Width + 14), LabelHeight);
+            var box = new Rectangle(at.X, at.Y, Math.Min(at.Width, (int)size.Width + 14), LabelHeight);
             g.FillRectangle(_labelBack, box);
             g.DrawString(text, LabelFont, _labelFore, new RectangleF(box.X + 7, box.Y + (LabelHeight - size.Height) / 2, box.Width - 9, size.Height + 2));
         }

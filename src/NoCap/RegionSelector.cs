@@ -1150,10 +1150,18 @@ namespace NoCap
         private Rectangle LabelRect(Rectangle sel)
         {
             int h = LabelHeight;
-            if (sel.IsEmpty) return new Rectangle(_cursor.X + 12, _cursor.Y - h - 10 < 0 ? _cursor.Y + 12 : _cursor.Y - h - 10, LabelWidth, h);
-            int y = sel.Top - h - 6;
-            if (y < 2) y = sel.Top + 6;
-            return new Rectangle(sel.Left, y, LabelWidth, h);
+            int x = sel.IsEmpty ? _cursor.X + 12 : sel.Left;
+            int y = sel.IsEmpty ? _cursor.Y - h - 10 : sel.Top - h - 6;
+            if (y < 2) y = sel.IsEmpty ? _cursor.Y + 12 : sel.Top + 6;
+            if (!Collecting) return new Rectangle(x, y, LabelWidth, h);
+
+            // Keep the finish hint visible when editing next to a monitor edge or on a narrow display.
+            var monitor = ToClient(Rectangle.Intersect(_virtual, CaptureGeometry.MonitorFor(ToScreen(_cursor), _monitors, _virtual)));
+            if (monitor.Width < 24 || monitor.Height < h + 8) return new Rectangle(x, y, LabelWidth, h);
+            int width = Math.Min(LabelWidth, monitor.Width - 8);
+            if (y < monitor.Top + 4) y = sel.IsEmpty ? _cursor.Y + 12 : sel.Bottom + 6;
+            return new Rectangle(Math.Max(monitor.Left + 4, Math.Min(x, monitor.Right - 4 - width)),
+                Math.Max(monitor.Top + 4, Math.Min(y, monitor.Bottom - 4 - h)), width, h);
         }
 
         /// <summary>The window's update region as rectangles (null: use the paint's bounding box).</summary>
@@ -1247,8 +1255,8 @@ namespace NoCap
             if (sel.IsEmpty)
             {
                 if (Collecting) return _multi.Count == 0 ? "Click or drag to add areas · Enter captures" : Mode == PickerMode.Region
-                    ? $"{_multi.Count} picked · Drag to move or resize · Ctrl adds · Enter captures"
-                    : $"{_multi.Count} picked · Drag to move or resize · Enter captures · Del removes the active box";
+                    ? $"{_multi.Count} picked · Enter captures · Drag to edit · Ctrl adds"
+                    : $"{_multi.Count} picked · Enter captures · Drag to edit";
                 if (!string.IsNullOrEmpty(Prompt)) return Prompt;
                 return _windowMode ? "Window mode · Space for elements" : "Drag a region or click what's highlighted · wheel for bigger or smaller parts · Space for windows · Ctrl+click picks several";
             }
@@ -1306,6 +1314,8 @@ namespace NoCap
             var lp = (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
             RsSendMessage(Handle, message, pressed ? (IntPtr)1 : IntPtr.Zero, lp);
         }
+        internal Rectangle TestPickerLabel => LabelRect(LabelBox(CurrentRect()));
+
         internal void TestSavePickerFrame(string path)
         {
             var bounds = new Rectangle(0, 0, _back.Width, _back.Height);
