@@ -483,8 +483,6 @@ namespace NoCap
             editor.SelectRecent(newest, false, true);
             Check(MarkShown(older) && MarkShown(newest), "Shift range selection marks both recent thumbnails");
 
-            MenusSelectionScreenshots(editor, "recent-selection");
-
             // two picked thumbnails: the menu covers both
             editor.ClearRecentSelection();
             editor.SelectRecent(older, true, false);
@@ -502,9 +500,38 @@ namespace NoCap
             olderTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, olderTile));
             Check(MarkShown(older) && !MarkShown(newest) && editor.RecentSelection.Count == 0,
                 "a plain click marks the current capture in Recents without adding it to the batch selection");
+            int opened = editor.TabCount;
+            editor.SelectRecent(newest, true, false);
+            Check(editor.RecentSelection.Count == 2 && editor.RecentSelection.Contains(older) && editor.RecentSelection.Contains(newest)
+                && MarkShown(older) && MarkShown(newest) && editor.TabCount == opened,
+                "a plain click then Ctrl+click keeps the original Recents tile in the actual batch without opening the added file");
+            MenusSelectionScreenshots(editor, "recent-selection");
+
+            editor.SelectRecent(older, true, false);
+            Check(editor.RecentSelection.SequenceEqual(new[] { newest }) && !MarkShown(older), "Ctrl+click explicitly removes the first tile from the batch");
+            editor.SelectRecent(newest, true, false);
+            Check(editor.RecentSelection.Count == 0 && !MarkShown(older) && !MarkShown(newest),
+                "emptying the explicit batch does not visually reselect the active tab");
+            editor.SelectRecent(newest, true, false);
+            Check(editor.RecentSelection.SequenceEqual(new[] { newest }), "a later Ctrl+click does not resurrect an expressly deselected tile");
+            editor.ClearRecentSelection();
+
+            olderTile = editor.RecentButtons.First(b => EditorWindow.RecentPathOf(b) == older);
+            olderTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, olderTile));
+            editor.SelectRecent(older, true, false);
+            Check(editor.RecentSelection.Count == 0 && !MarkShown(older), "Ctrl-click on the original plain pick toggles it off");
+            olderTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, olderTile));
+            editor.SelectRecent(newest, false, true);
+            Check(MarkShown(older) && MarkShown(newest) && editor.RecentSelection.Contains(older),
+                "the plain pick is also the anchor for a later Shift range");
+
+            editor.ClearRecentSelection();
             editor.OpenFile(newest);
             Check(!MarkShown(older) && MarkShown(newest), "the Recents highlight follows the active editor tab");
-
+            editor.SelectRecent(older, true, false);
+            Check(editor.RecentSelection.SequenceEqual(new[] { older }),
+                "an active tab opened outside the Recents strip is not silently included in the batch");
+            editor.ClearRecentSelection();
         }
 
         /// <summary>A left click raised on an element (the press and release, preview first, like the real thing).</summary>
@@ -617,6 +644,15 @@ namespace NoCap
                 w.Select(w.Results[2], false, true);
                 Check(w.Results.Take(3).All(i => w.TileFor(i)?.BorderThickness.Left == 5),
                     "Shift range selection marks all three Library tiles");
+                w.Select(w.Results[0], false, false);
+                w.Select(w.Results[1], true, false);
+                w.Select(w.Results[2], true, false);
+                Check(w.Results.Take(3).All(i => w.IsSelected(i) && w.TileFor(i)?.BorderThickness.Left == 5),
+                    "a plain click followed by two Ctrl-clicks keeps the initial Library tile selected");
+                Check(LibraryTile.OpensOnPress(2, ModifierKeys.None) &&
+                    !LibraryTile.OpensOnPress(2, ModifierKeys.Control) &&
+                    !LibraryTile.OpensOnPress(2, ModifierKeys.Shift),
+                    "a fast Ctrl or Shift click never follows the plain double-click open path");
                 MenusSelectionScreenshots(w, "library-selection");
                 m = w.BuildItemMenu();
                 Check(w.Selection.Count == 3 && !MenusEnabled(m, "rename") && !MenusEnabled(m, "sendto") && !MenusEnabled(m, "folder") && MenusEnabled(m, "copy") && MenusEnabled(m, "delete") && MenusEnabled(m, "guide") && MenusEnabled(m, "favourite"),

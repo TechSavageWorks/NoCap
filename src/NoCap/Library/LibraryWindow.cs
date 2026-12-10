@@ -377,7 +377,12 @@ namespace NoCap.Library
             _list.ItemTemplate = new DataTemplate(typeof(LibraryRow)) { VisualTree = new FrameworkElementFactory(typeof(LibraryRowView)) };
             _list.ItemsSource = _rows;
             _list.SizeChanged += (s, e) => { if (ComputeColumns() != _columns) RebuildRows(); };
-            _list.MouseLeftButtonDown += (s, e) => { FocusGrid(); ClearSelection(); };
+            _list.MouseLeftButtonDown += (s, e) =>
+            {
+                var mods = CaptureFiles.HeldModifiers();
+                FocusGrid();
+                if ((mods & (ModifierKeys.Control | ModifierKeys.Shift)) == 0) ClearSelection();
+            };
         }
 
         // ---------------- loading and refreshing ----------------
