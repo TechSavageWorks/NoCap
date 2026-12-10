@@ -139,6 +139,7 @@ namespace NoCap
                         CaptureNative.SetCursorPos((int)work.Left + 5, (int)work.Top + 5);
                         ScPumpFor(70); // leave both thumbs at rest for the next orientation's contrast check
                     }
+                    if (theme == ThemeManager.Dark) TestEditorWheelAxes(editor, viewer);
                     editor.FitToWindow(); editor.UpdateLayout(); ScPumpFor(100);
                     Check(!Descendants(viewer).OfType<ScrollBar>().Any(b => b.IsVisible),
                         "canvas rail (" + theme + "): Fit hides the rails when the entire capture is visible");
@@ -150,6 +151,44 @@ namespace NoCap
                 settings.EditorShowRecent = previousRecent;
                 ThemeManager.Apply(originalTheme);
             }
+        }
+
+
+        private static void TestEditorWheelAxes(Editor.EditorWindow editor, ScrollViewer viewer)
+        {
+            if (SystemParameters.WheelScrollLines == 0)
+            {
+                Skip("editor wheel gestures: Windows mouse wheel scrolling is disabled on this fixture");
+                return;
+            }
+            viewer.ScrollToHorizontalOffset(0); viewer.ScrollToVerticalOffset(0);
+            var at = viewer.PointToScreen(new Point(viewer.ActualWidth / 3, viewer.ActualHeight / 3));
+            CaptureNative.SetCursorPos((int)Math.Round(at.X), (int)Math.Round(at.Y));
+            ScPumpFor(120);
+            if (DragCovered(at, editor, "editor wheel canvas")) return;
+
+            void Turn(int notches, byte modifier = 0)
+            {
+                if (modifier != 0) ScKeyEvent(modifier, 0, 0, UIntPtr.Zero);
+                try { ScPumpFor(60); CaptureNative.Wheel(notches, false); ScPumpFor(170); }
+                finally { if (modifier != 0) ScKeyEvent(modifier, 0, 2, UIntPtr.Zero); }
+                ScPumpFor(60);
+            }
+
+            double zoom = editor.Zoom;
+            Turn(-2);
+            double y = viewer.VerticalOffset;
+            Check(y > 0 && viewer.HorizontalOffset == 0 && editor.Zoom == zoom,
+                "editor wheel: plain wheel scrolls vertically, not sideways or zoom");
+            Turn(-2, 0x10);
+            double x = viewer.HorizontalOffset;
+            Check(x > 0 && viewer.VerticalOffset == y && editor.Zoom == zoom,
+                "editor wheel: real Shift+wheel down moves the canvas right without vertical motion");
+            Turn(2, 0x10);
+            Check(viewer.HorizontalOffset < x && viewer.VerticalOffset == y && editor.Zoom == zoom,
+                "editor wheel: Shift+wheel up reverses horizontally without vertical motion");
+            Turn(-1, 0x11);
+            Check(editor.Zoom < zoom, "editor wheel: Ctrl+wheel still zooms");
         }
 
     }
