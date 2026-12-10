@@ -167,6 +167,7 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+0 | Fit the picture to the window |
 | Space+drag (or middle button) | Pan around a zoomed picture |
+| Shift + mouse wheel | Scroll sideways in the editor canvas |
 | Q | Select area tool |
 | Ctrl+C / Ctrl+X / Del / Ctrl+D | Copy / cut / clear / duplicate the selected area |
 | Enter | Crop to the selected area, or finish a scrolling capture |

@@ -544,11 +544,33 @@ namespace NoCap.Editor
             _zoomText.Text = Math.Round(_zoom * 100) + "%";
         }
 
+        private double? _pendingShiftWheelOffset;
         private void OnWheel(object sender, MouseWheelEventArgs e)
         {
-            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
-            SetZoom(_zoom * (e.Delta > 0 ? 1.15 : 1 / 1.15));
-            e.Handled = true;
+            var modifiers = Keyboard.Modifiers;
+            if ((modifiers & ModifierKeys.Control) != 0)
+            {
+                // Preserve the editor's existing zoom modifier, including Ctrl+Shift.
+                SetZoom(_zoom * (e.Delta > 0 ? 1.15 : 1 / 1.15));
+                e.Handled = true;
+                return;
+            }
+            if ((modifiers & ModifierKeys.Shift) == 0) return;
+            e.Handled = true; // Shift always selects the horizontal axis, even at its bounds.
+            int lines = SystemParameters.WheelScrollLines;
+            if (lines == 0 || e.Delta == 0 || _scroller.ScrollableWidth <= 0) return;
+            const double line = 16; // match the WPF line-scroll arrow step (DIP)
+            double step = lines < 0 ? _scroller.ViewportWidth : lines * line;
+            double from = _pendingShiftWheelOffset ?? _scroller.HorizontalOffset;
+            if (!_pendingShiftWheelOffset.HasValue)
+            {
+                // ScrollViewer queues its offset commands; let a burst accumulate before layout applies them.
+                Dispatcher.BeginInvoke(new Action(() => _pendingShiftWheelOffset = null),
+                    System.Windows.Threading.DispatcherPriority.ContextIdle);
+            }
+            double to = Math.Max(0, Math.Min(_scroller.ScrollableWidth, from - e.Delta * step / Mouse.MouseWheelDeltaForOneLine));
+            _pendingShiftWheelOffset = to;
+            _scroller.ScrollToHorizontalOffset(to);
         }
 
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) { base.OnDpiChanged(oldDpi, newDpi); ApplyZoom(); }
