@@ -426,9 +426,10 @@ namespace NoCap.Editor
         // ---------- recent strip: selecting several ----------
 
         private readonly HashSet<string> _recentSelected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private string _recentAnchor;
+        private string _recentAnchor, _recentClickSeed;
+        private EditorDocument _recentClearedDocument;
 
-        /// <summary>The recent captures picked with Ctrl+click or Shift+click, in strip order.</summary>
+        /// <summary>The recent captures in the explicit batch, in strip order.</summary>
         internal List<string> RecentSelection => RecentButtons.Select(RecentPathOf).Where(p => p != null && _recentSelected.Contains(p)).ToList();
 
         internal static string RecentPathOf(Button b)
@@ -437,13 +438,30 @@ namespace NoCap.Editor
             return tip.Length >= 2 ? Path.Combine(tip[1], tip[0]) : null;
         }
 
+        private void OpenRecentTile(string path)
+        {
+            ClearRecentSelection();
+            OpenFileWithErrors(path);
+            // Opening a tile marks it as the starting point for a batch. Opening a file from
+            // elsewhere in the editor must not silently add it to a later copy, drag or Delete.
+            if (_doc?.IsAt(path) == true) _recentClickSeed = path;
+        }
+
         /// <summary>Ctrl toggles one, Shift picks the run from the last clicked one (Ctrl+Shift adds the run).</summary>
         internal void SelectRecent(string path, bool ctrl, bool shift)
         {
             var order = RecentButtons.Select(RecentPathOf).ToList();
-            int from = _recentAnchor == null ? -1 : order.FindIndex(p => string.Equals(p, _recentAnchor, StringComparison.OrdinalIgnoreCase));
             int to = order.FindIndex(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
-            if (shift && from >= 0 && to >= 0)
+            if (to < 0) return;
+            path = order[to];
+            if (_recentSelected.Count == 0 && _recentClickSeed != null && _doc?.IsAt(_recentClickSeed) == true)
+            {
+                int seed = order.FindIndex(p => string.Equals(p, _recentClickSeed, StringComparison.OrdinalIgnoreCase));
+                if (seed >= 0) { _recentAnchor = order[seed]; _recentSelected.Add(_recentAnchor); }
+            }
+            _recentClickSeed = null; // do not bring back a tile explicitly toggled off later
+            int from = _recentAnchor == null ? -1 : order.FindIndex(p => string.Equals(p, _recentAnchor, StringComparison.OrdinalIgnoreCase));
+            if (shift && from >= 0)
             {
                 if (!ctrl) _recentSelected.Clear();
                 for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) _recentSelected.Add(order[i]);
@@ -453,6 +471,7 @@ namespace NoCap.Editor
                 if (!_recentSelected.Remove(path)) _recentSelected.Add(path);
                 _recentAnchor = path;
             }
+            _recentClearedDocument = _recentSelected.Count == 0 ? _doc : null;
             ShowRecentSelection();
             int n = _recentSelected.Count;
             if (n > 1) Flash(n + " captures selected: drag them out together, or right-click for more");
@@ -460,18 +479,24 @@ namespace NoCap.Editor
 
         internal void ClearRecentSelection()
         {
-            if (_recentSelected.Count == 0) return;
+            bool repaint = _recentSelected.Count > 0 || _recentClearedDocument != null;
+            _recentAnchor = _recentClickSeed = null;
+            _recentClearedDocument = null;
             _recentSelected.Clear();
-            ShowRecentSelection();
+            if (repaint) ShowRecentSelection();
         }
 
         private void ShowRecentSelection()
         {
+            if (_recentClickSeed != null && _doc?.IsAt(_recentClickSeed) != true) _recentClickSeed = null;
+            if (!ReferenceEquals(_recentClearedDocument, _doc)) _recentClearedDocument = null;
             foreach (var b in RecentButtons)
             {
                 if (!(b.Content is Border ring)) continue;
                 var path = RecentPathOf(b);
-                bool on = _recentSelected.Count > 0 ? _recentSelected.Contains(path ?? "") : _doc?.IsAt(path) == true;
+                bool on = _recentSelected.Count > 0
+                    ? _recentSelected.Contains(path ?? "")
+                    : _recentClearedDocument == null && _doc?.IsAt(path) == true;
                 if (on) { ring.SetResourceReference(Border.BorderBrushProperty, "Nc.AccentText"); ring.SetResourceReference(Border.BackgroundProperty, "Nc.AccentSoft"); }
                 else { ring.BorderBrush = Brushes.Transparent; ring.Background = null; }
                 // a thicker ring, so a picked thumbnail reads as picked on any picture and with the pointer on it
@@ -536,7 +561,7 @@ namespace NoCap.Editor
             {
                 var selected = RecentSelection;
                 if (selected.Count > 0) DeleteRecent(selected);
-                else
+                else if (_recentClearedDocument == null)
                 {
                     string path = RecentPathOf(button);
                     if (_doc?.IsAt(path) == true) DeleteRecent(new[] { path });

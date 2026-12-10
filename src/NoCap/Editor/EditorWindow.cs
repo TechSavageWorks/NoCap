@@ -1129,7 +1129,7 @@ namespace NoCap.Editor
                 var ring = new Border { Child = picture, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1), BorderBrush = Brushes.Transparent };
                 var b = new Button { Content = ring, Padding = new Thickness(1), MinWidth = 0, MinHeight = 0, ToolTip = Path.GetFileName(path) + "\n" + Path.GetDirectoryName(path), Template = PopupMenu.FlatTemplate() };
                 AutomationName(b, "Open " + Path.GetFileName(path));
-                b.Click += (s, e) => { ClearRecentSelection(); OpenFileWithErrors(path); };
+                b.Click += (s, e) => OpenRecentTile(path);
                 WireRecentItem(b, path);
                 b.MouseEnter += (s, e) => UpdateRecentStar(star);
                 b.MouseLeave += (s, e) => UpdateRecentStar(star);

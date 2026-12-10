@@ -146,10 +146,9 @@ namespace NoCap
                     Check(!ReferenceEquals(before[0], editor.RecentButtons.FirstOrDefault()), "the reload that came in during the press was shown once the drag ended");
                 }
 
-                // 1b. v0.1.22: Ctrl+click two recent captures (a real mouse), drag one of them: both go
+                // 1b. A plain click and then Ctrl+click must leave both tiles picked and drag both files.
                 if (editor.RecentButtons.Count >= 3 && !DragCovered(ScreenCentre(editor.RecentButtons[1]), editor, "the recent strip"))
                 {
-                    int tabsBefore = editor.TabCount;
                     var b1 = editor.RecentButtons[1]; var b2 = editor.RecentButtons[2];
                     string p1 = DragPathOf(b1), p2 = DragPathOf(b2);
                     // a real click activates the window it lands on before Ctrl is read; on the build machine another
@@ -159,12 +158,17 @@ namespace NoCap
                     RealCtrlClick(new Point((er.Left + er.Right) / 2, er.Top + 12), ctrl: false); // a click on its title bar, as a hand would
                     for (int i = 0; i < 5; i++) { Pump(); Thread.Sleep(20); }
                     Line("  info before the Ctrl+clicks the editor is " + (editor.IsActive ? "active" : "not active"));
-                    RealCtrlClick(ScreenCentre(b1)); RealCtrlClick(ScreenCentre(b2));
+                    RealCtrlClick(ScreenCentre(b1), ctrl: false);
+                    Check(editor.Tabs[editor.ActiveTab].IsAt(p1), "a real plain click opens the first Recents capture");
+                    int tabsBefore = editor.TabCount;
+                    var added = editor.RecentButtons.First(b => string.Equals(DragPathOf(b), p2, StringComparison.OrdinalIgnoreCase));
+                    RealCtrlClick(ScreenCentre(added));
                     var sel = editor.RecentSelection;
                     Check(sel.Count == 2 && sel.Contains(p1, StringComparer.OrdinalIgnoreCase) && sel.Contains(p2, StringComparer.OrdinalIgnoreCase) && editor.TabCount == tabsBefore,
-                        "Ctrl+click picks two recent captures without opening them (" + sel.Count + " selected, " + (editor.TabCount - tabsBefore) + " opened)");
+                        "a real Ctrl+click keeps the plain-picked Recents capture and adds the second without opening it (" + sel.Count + " selected)");
                     int dropsBefore = target.Drops.Count;
-                    RealDrag(ScreenCentre(editor.RecentButtons[2]), ScreenCentre(target), null);
+                    var dragTile = editor.RecentButtons.First(b => string.Equals(DragPathOf(b), p2, StringComparison.OrdinalIgnoreCase));
+                    RealDrag(ScreenCentre(dragTile), ScreenCentre(target), null);
                     var both = target.Drops.Count > dropsBefore ? target.Drops.Last() : default;
                     Check(both.Files != null && both.Files.Length == 2 && both.Files.Contains(p1, StringComparer.OrdinalIgnoreCase) && both.Files.Contains(p2, StringComparer.OrdinalIgnoreCase),
                         "dragging one of the two selected recent captures drops both (" + (both.Files == null ? "no drop" : both.Files.Length + " files") + ")");
@@ -225,7 +229,8 @@ namespace NoCap
                         var second = library.Results.Skip(1).FirstOrDefault();
                         if (second != null)
                         {
-                            library.Select(first, false, false);
+                            RealCtrlClick(ScreenCentre(library.TileFor(first) ?? tile), ctrl: false);
+                            Check(library.Selection.SequenceEqual(new[] { first }), "a real plain click selects the first Library capture");
                             Pump();
                             var secondTile = library.TileFor(second);
                             if (secondTile != null)

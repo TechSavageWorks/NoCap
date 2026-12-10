@@ -222,13 +222,17 @@ namespace NoCap.Library
         internal bool StarShown => _starHost.Visibility == Visibility.Visible;
 
 
+        internal static bool OpensOnPress(int clickCount, ModifierKeys mods) =>
+            clickCount == 2 && (mods & (ModifierKeys.Control | ModifierKeys.Shift)) == 0;
+
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
             if (Item == null) return;
-            _owner.FocusGrid();
-            if (e.ClickCount == 2) { _owner.Select(Item, false, false); _owner.OpenSelected(); e.Handled = true; return; }
-            var mods = CaptureFiles.HeldModifiers(); // also right when the library isn't the active window yet
+            var mods = CaptureFiles.HeldModifiers(); // sample before changing focus
             bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
+            _owner.FocusGrid();
+            // A fast modified click is still a selection gesture, even when WPF reports click count 2.
+            if (OpensOnPress(e.ClickCount, mods)) { _owner.Select(Item, false, false); _owner.OpenSelected(); e.Handled = true; return; }
             _selectOnRelease = _owner.IsSelected(Item) && !ctrl && !shift;
             if (!_selectOnRelease) _owner.Select(Item, ctrl, shift);
             _pressAt = e.GetPosition(this);
