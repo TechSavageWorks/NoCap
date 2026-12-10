@@ -15,7 +15,9 @@ namespace NoCap.Library
     {
         public LibraryItem[] Items;
         public int Index;
-        public string Heading;
+        public string GroupKey, Heading;
+        public int GroupCount;
+        public bool Collapsed;
         public int Start;
     }
 
@@ -27,7 +29,11 @@ namespace NoCap.Library
         private readonly TextBlock _heading = new TextBlock
         {
             FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(8, 12, 8, 4), Visibility = Visibility.Collapsed,
+        };
+        internal Button GroupButton { get; } = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(6, 12, 6, 4),
+            MinHeight = 30, Padding = new Thickness(10, 0, 10, 0), Visibility = Visibility.Collapsed,
         };
         private LibraryWindow _owner;
 
@@ -35,7 +41,10 @@ namespace NoCap.Library
         {
             Margin = new Thickness(8, 0, 8, 0);
             _heading.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
-            Children.Add(_heading);
+            GroupButton.Content = _heading;
+            AutomationProperties.SetAutomationId(GroupButton, "LibraryGroupHeader");
+            GroupButton.Click += (s, e) => _owner?.ToggleGroup(DataContext as LibraryRow, GroupButton.IsKeyboardFocusWithin);
+            Children.Add(GroupButton);
             Children.Add(_cards);
             DataContextChanged += (s, e) => Bind(e.NewValue as LibraryRow);
             Loaded += (s, e) => Bind(DataContext as LibraryRow);
@@ -45,10 +54,12 @@ namespace NoCap.Library
         {
             _owner = _owner ?? Window.GetWindow(this) as LibraryWindow ?? LibraryWindow.Instance;
             if (_owner == null) return;
-            _heading.Text = row?.Heading ?? "";
-            _heading.ToolTip = row?.Heading;
-            _heading.Visibility = row?.Heading == null ? Visibility.Collapsed : Visibility.Visible;
-            AutomationProperties.SetName(_heading, _heading.Text);
+            bool hasHeading = row?.Heading != null;
+            GroupButton.Visibility = hasHeading ? Visibility.Visible : Visibility.Collapsed;
+            _heading.Text = hasHeading ? (row.Collapsed ? "▸  " : "▾  ") + row.Heading + "  (" + row.GroupCount.ToString("N0") + ")" : "";
+            string action = hasHeading ? (row.Collapsed ? "Expand " : "Collapse ") + row.Heading + " (" + row.GroupCount.ToString("N0") + ")" : "";
+            GroupButton.ToolTip = hasHeading ? action : null;
+            AutomationProperties.SetName(GroupButton, action);
             int n = row?.Items?.Length ?? 0;
             while (_tiles.Count < n)
             {
