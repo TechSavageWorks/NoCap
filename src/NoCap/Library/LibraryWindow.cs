@@ -62,6 +62,7 @@ namespace NoCap.Library
         private readonly List<LibraryTile> _tiles = new List<LibraryTile>();
         private List<LibraryItem> _results = new List<LibraryItem>();
         private List<LibraryGrouping.Group> _groups = new List<LibraryGrouping.Group>();
+        private readonly Dictionary<LibraryGroupBy, HashSet<string>> _collapsed = new Dictionary<LibraryGroupBy, HashSet<string>>();
         private readonly Dictionary<LibraryItem, int> _itemRows = new Dictionary<LibraryItem, int>();
         private int _columns = 1;
 
@@ -502,19 +503,14 @@ namespace NoCap.Library
             var sorted = _index.Query(CurrentQuery(), now);
             var group = SelectedGroup;
             _groups = LibraryGrouping.Partition(sorted, group, now, CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek);
-            _results = group == LibraryGroupBy.None ? sorted : _groups.SelectMany(g => g.Items).ToList();
-            var shown = new HashSet<LibraryItem>(_results);
-            _selected.RemoveWhere(i => !shown.Contains(i));
-            if (_focus != null && !shown.Contains(_focus)) _focus = _selected.FirstOrDefault();
-            if (_anchor != null && !shown.Contains(_anchor)) _anchor = _focus;
             RebuildRows();
             RefreshTiles();
             BuildTagCloud();
             int total = _index.Count;
-            _status.Text = total == 0 ? "No captures yet" : _results.Count == total ? total.ToString("N0") + (total == 1 ? " capture" : " captures") : _results.Count.ToString("N0") + " of " + total.ToString("N0") + " captures";
+            _status.Text = total == 0 ? "No captures yet" : sorted.Count == total ? total.ToString("N0") + (total == 1 ? " capture" : " captures") : sorted.Count.ToString("N0") + " of " + total.ToString("N0") + " captures";
             if (total == 0) _empty.Text = "No captures yet. Everything NoCap saves to " + _root() + " shows up here.";
             else _empty.Text = "Nothing matches. Try other words or clear a filter.";
-            _empty.Visibility = _results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _empty.Visibility = sorted.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (!_details.IsKeyboardFocusWithin) ShowDetails(); // don't pull the caret out of the tag or name box
         }
 
@@ -574,19 +570,31 @@ namespace NoCap.Library
             _columns = ComputeColumns();
             var rows = new List<LibraryRow>();
             _itemRows.Clear();
-            int start = 0;
+            var visible = new List<LibraryItem>();
+            _collapsed.TryGetValue(SelectedGroup, out var collapsed);
             foreach (var group in _groups)
             {
+                bool folded = group.Key != null && collapsed?.Contains(group.Key) == true;
+                int start = visible.Count;
+                if (group.Heading != null)
+                    rows.Add(new LibraryRow { Items = Array.Empty<LibraryItem>(), Index = rows.Count, Start = start,
+                        GroupKey = group.Key, Heading = group.Heading, GroupCount = group.Items.Count, Collapsed = folded });
+                if (folded) continue;
+                visible.AddRange(group.Items);
                 for (int offset = 0; offset < group.Items.Count; offset += _columns)
                 {
                     var items = new LibraryItem[Math.Min(_columns, group.Items.Count - offset)];
                     group.Items.CopyTo(offset, items, 0, items.Length);
                     int index = rows.Count;
                     foreach (var item in items) _itemRows[item] = index;
-                    rows.Add(new LibraryRow { Items = items, Index = index, Start = start + offset, Heading = offset == 0 ? group.Heading : null });
+                    rows.Add(new LibraryRow { Items = items, Index = index, Start = start + offset });
                 }
-                start += group.Items.Count;
             }
+            _results = visible;
+            // A folded group must never leave hidden captures selected for Copy, Delete or Open.
+            _selected.RemoveWhere(i => !_itemRows.ContainsKey(i));
+            if (_focus != null && !_itemRows.ContainsKey(_focus)) _focus = _selected.FirstOrDefault();
+            if (_anchor != null && !_itemRows.ContainsKey(_anchor)) _anchor = _focus;
             if (_rows.Count == 0 || rows.Count < _rows.Count / 2)
             {
                 _rows = new ObservableCollection<LibraryRow>(rows);
@@ -603,9 +611,40 @@ namespace NoCap.Library
 
         private static bool SameRow(LibraryRow a, LibraryRow b)
         {
-            if (a.Start != b.Start || a.Heading != b.Heading || a.Items.Length != b.Items.Length) return false;
+            if (a.Start != b.Start || a.GroupKey != b.GroupKey || a.Heading != b.Heading
+                || a.GroupCount != b.GroupCount || a.Collapsed != b.Collapsed || a.Items.Length != b.Items.Length) return false;
             for (int i = 0; i < a.Items.Length; i++) if (!ReferenceEquals(a.Items[i], b.Items[i])) return false;
             return true;
+        }
+
+        internal void ToggleGroup(LibraryRow header, bool restoreFocus)
+        {
+            if (header?.GroupKey == null || !_rows.Contains(header) || SelectedGroup == LibraryGroupBy.None
+                || _tilePressed || CaptureFiles.IsDragging) return;
+            var mode = SelectedGroup;
+            if (!_collapsed.TryGetValue(mode, out var keys))
+                _collapsed[mode] = keys = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+            if (!keys.Add(header.GroupKey)) keys.Remove(header.GroupKey);
+            RebuildRows();
+            OnSelectionChanged();
+            var replacement = _rows.First(r => string.Equals(r.GroupKey, header.GroupKey, StringComparison.Ordinal));
+            _list.ScrollIntoView(replacement);
+            if (restoreFocus)
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+                {
+                    if (!_open || SelectedGroup != mode) return;
+                    var container = _list.ItemContainerGenerator.ContainerFromItem(replacement);
+                    if (FindGroupHeader(container) is Button button) button.Focus();
+                }));
+        }
+
+        private static Button FindGroupHeader(DependencyObject visual)
+        {
+            if (visual == null) return null;
+            if (visual is LibraryRowView row) return row.GroupButton;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(visual); i++)
+                if (FindGroupHeader(VisualTreeHelper.GetChild(visual, i)) is Button button) return button;
+            return null;
         }
 
         internal void RegisterTile(LibraryTile tile) => _tiles.Add(tile);
@@ -744,7 +783,13 @@ namespace NoCap.Library
             if (SelectedGroup == LibraryGroupBy.None) { Move(delta * _columns, extend); return; }
             if (_focus == null || !_itemRows.TryGetValue(_focus, out int row)) { MoveTo(0, extend); return; }
             int column = Array.IndexOf(_rows[row].Items, _focus);
-            int next = Math.Max(0, Math.Min(_rows.Count - 1, row + delta));
+            int next = row, remaining = Math.Abs(delta), direction = Math.Sign(delta);
+            for (int i = row + direction; remaining > 0 && i >= 0 && i < _rows.Count; i += direction)
+            {
+                if (_rows[i].Items.Length == 0) continue; // section header, not a capture
+                next = i;
+                remaining--;
+            }
             var target = _rows[next];
             MoveTo(target.Start + Math.Max(0, Math.Min(column, target.Items.Length - 1)), extend);
         }

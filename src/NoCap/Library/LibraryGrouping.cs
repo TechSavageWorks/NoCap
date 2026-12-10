@@ -11,11 +11,13 @@ namespace NoCap.Library
     {
         internal sealed class Group
         {
+            public string Key { get; }
             public string Heading { get; }
             public List<LibraryItem> Items { get; }
 
-            public Group(string heading, List<LibraryItem> items)
+            public Group(string key, string heading, List<LibraryItem> items)
             {
+                Key = key;
                 Heading = heading;
                 Items = items;
             }
@@ -36,20 +38,20 @@ namespace NoCap.Library
                     var month = new DateTime(today.Year, today.Month, 1);
                     var year = new DateTime(today.Year, 1, 1);
                     return source.GroupBy(i => DateBucket(i.Time.Date, today, week, month, year))
-                        .OrderBy(g => g.Key).Select(g => new Group(DateHeadings[g.Key], g.ToList())).ToList();
+                        .OrderBy(g => g.Key).Select(g => new Group(DateHeadings[g.Key], DateHeadings[g.Key], g.ToList())).ToList();
                 case LibraryGroupBy.Name:
                     return source.GroupBy(i => NameInitial(i.Name), comparer)
-                        .OrderBy(g => g.Key, comparer).Select(g => new Group(g.Key, g.ToList())).ToList();
+                        .OrderBy(g => g.Key, comparer).Select(g => new Group(g.Key, g.Key, g.ToList())).ToList();
                 case LibraryGroupBy.App:
                     return source.GroupBy(i => string.IsNullOrWhiteSpace(i.App) ? "" : i.App.Trim(), comparer)
                         .OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, comparer)
-                        .Select(g => new Group(g.Key.Length == 0 ? "Unknown app" : g.Key, g.ToList())).ToList();
+                        .Select(g => new Group(g.Key, g.Key.Length == 0 ? "Unknown app" : g.Key, g.ToList())).ToList();
                 case LibraryGroupBy.FileType:
                     return source.GroupBy(i => i.Extension.TrimStart('.').ToUpperInvariant(), comparer)
                         .OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, comparer)
-                        .Select(g => new Group(g.Key.Length == 0 ? "Unknown file type" : g.Key, g.ToList())).ToList();
+                        .Select(g => new Group(g.Key, g.Key.Length == 0 ? "Unknown file type" : g.Key, g.ToList())).ToList();
                 default:
-                    return new List<Group> { new Group(null, source) };
+                    return new List<Group> { new Group(null, null, source) };
             }
         }
 

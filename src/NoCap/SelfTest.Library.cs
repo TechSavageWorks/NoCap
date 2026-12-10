@@ -499,12 +499,41 @@ namespace NoCap
                     w.SetSearch("edge");
                     Check(w.GroupHeadings.SequenceEqual(new[] { "PNG" }) && w.Results.Count == 2, theme + " search hides empty group sections");
                     w.SetSearch("");
+                    w.MoveRows(-w.RowCount, false);
+                    Pump();
+                    var gif = w.Results[0];
+                    var mp4 = w.Results[1];
+                    w.Select(gif, false, false);
+                    w.Select(mp4, true, false);
+                    var gifButton = GroupHeader(w, "Collapse GIF (1)");
+                    Check(gifButton != null && gifButton.Focusable && gifButton.IsTabStop,
+                        theme + " group heading is a keyboard-accessible button with a count");
+                    gifButton?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(w.Results.Count == 5 && !w.Results.Contains(gif) && w.Selection.SequenceEqual(new[] { mp4 })
+                        && GroupHeader(w, "Expand GIF (1)") != null, theme + " clicking a heading folds its own items and removes hidden selections");
+                    w.SetSearch("edge");
+                    w.SetSearch("");
+                    Check(!w.Results.Contains(gif), theme + " a folded group stays folded through search");
+                    var mp4Button = GroupHeader(w, "Collapse MP4 (1)");
+                    mp4Button?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    var other = w.Results.FirstOrDefault();
+                    w.MoveRows(1, false);
+                    Check(other != null && w.Selection.Contains(other) && !w.Selection.Contains(mp4),
+                        theme + " grid movement skips every folded header");
+                    GroupHeader(w, "Expand MP4 (1)")?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
                     if (theme == ThemeManager.Dark)
                     {
-                        w.MoveRows(-w.RowCount, false); // the screenshot starts at the first grouped row, at any runner resolution
+                        w.MoveRows(-w.RowCount, false);
                         Pump();
                         Save(Render(w), Path.Combine(ImagesDir(), "library.png"));
                     }
+                    GroupHeader(w, "Expand GIF (1)")?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(w.Results.Count == 6 && w.Results[0] == gif && !w.Selection.Contains(gif),
+                        theme + " expanding restores captures in order without reselecting them");
                     w.Width = w.MinWidth;
                     Pump();
                     var search = CaptureDeleteVisuals(w).OfType<TextBox>().Single(tb => AutomationProperties.GetName(tb) == "Search captures");
@@ -544,6 +573,10 @@ namespace NoCap
             Check(Render(sw2).PixelWidth > 400, "settings page 'library' renders");
             sw2.Close();
         }
+
+        private static Button GroupHeader(LibraryWindow window, string name) =>
+            CaptureDeleteVisuals(window).OfType<Button>().FirstOrDefault(b =>
+                b.IsVisible && AutomationProperties.GetAutomationId(b) == "LibraryGroupHeader" && AutomationProperties.GetName(b) == name);
 
         private static void TestCaptureTileDeletion(AppSettings settings, string work)
         {
