@@ -200,7 +200,7 @@ namespace NoCap
 
         public void OpenEditor(CaptureResult r)
         {
-            var editor = new EditorWindow(r.EditableImage ?? r.Image, r.SavedPath, r.Title, Settings, SaveSettingsSoon, r.Info, r.Pointer, r.EditableImage != null ? r.Pieces : null);
+            var editor = new EditorWindow(r.EditableImage ?? r.Image, r.SavedPath, r.Title, Settings, SaveSettingsSoon, r.Info, r.Pointer, r.EditableImage != null ? r.Pieces : null, r.SavedHash);
 
             if (EditorWindow.OpenAsTab(editor)) return; // editor area: joins an open editor as a tab when the setting allows
             editor.Show();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 using System.Linq;
 using System.Media;
 using System.Threading.Tasks;
@@ -22,6 +23,7 @@ namespace NoCap
         public string Title;
         public string SavedPath;
         public bool Copied;
+        internal string SavedHash;   // the freshly written image, already verified for editor autosave
         public CaptureInfo Info;    // where the capture came from (filled for every capture)
     }
 
@@ -69,7 +71,7 @@ namespace NoCap
                 var result = CaptureModes.Handles(action) ? await CaptureModes.CaptureAsync(action, Effective) : Capture(CaptureModes.PipelineAction(action));
                 if (result == null) return;
                 if (result.Info == null) result.Info = CaptureInfoBuilder.ForResult(action, result);
-                Deliver(result);
+                await DeliverAsync(result);
             }
             catch (Exception ex)
             {
@@ -103,7 +105,7 @@ namespace NoCap
                     using (var picker = new RegionSelector(frozen, vb, s.ShowMagnifier))
                     {
                         if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK || picker.SelectedImage == null) return null;
-                        bmp = (Bitmap)picker.SelectedImage.Clone();
+                        bmp = picker.SelectedImage;  // the picker transfers ownership; no second full-size copy
                         region = picker.SelectedRegion;
                         title = picker.SelectedTitle;
                         selected = picker.SelectedRegions.ToList();
@@ -151,8 +153,9 @@ namespace NoCap
             return items;
         }
 
-        private void Deliver(CaptureResult r)
+        internal async Task DeliverAsync(CaptureResult r)
         {
+            var delivery = Stopwatch.StartNew();
             var s = Effective;
             var extras = _extras;
             if (extras?.Effect != null)
@@ -184,29 +187,27 @@ namespace NoCap
             else r.EditableImage = null;
             try { if (TakeCapture?.Invoke(r) == true) return; }
             catch (Exception ex) { Log.Warn("Guide capture hook failed: " + ex.Message); }
-            if (s.AutoSave)
+            // The PNG (and optional edit history) and the clipboard are independent. Both use frozen
+            // images, and neither should block the dispatcher or sit in line behind the other.
+            if (!r.Image.IsFrozen) r.Image.Freeze();
+            if (r.EditableImage != null && !r.EditableImage.IsFrozen) r.EditableImage.Freeze();
+            bool wantEditor = s.OpenEditor, wantSave = s.AutoSave, wantCopy = s.CopyToClipboard;
+            var save = wantSave ? SaveCaptureAsync(r, s, editable) : null;
+            var copy = wantCopy ? StartClipboardCopy(r.Image) : null;
+            long saveMs = 0, copyMs = 0;
+            if (save != null)
             {
                 try
                 {
-                    r.SavedPath = ImageFiles.NextCapturePath(s, DateTime.Now, r.Info);
-                    ImageFiles.Write(r.Image, r.SavedPath, s.JpegQuality);
-                    if (editable.Count > 0 && CaptureEditHistory.Supports(r.SavedPath, stillGif: true))
-                    {
-                        try
-                        {
-                            ProjectFile.Save(CaptureEditHistory.PathFor(r.SavedPath), r.EditableImage,
-                                editable, r.Info, r.Title,
-                                imageHash: CaptureEditHistory.Fingerprint(r.SavedPath));
-                        }
-                        catch (Exception ex) { Log.Warn("Could not save the editable pointer and areas: " + ex.Message); }
-                    }
-                    Log.Info("Saved capture " + r.Image.PixelWidth + "x" + r.Image.PixelHeight + " to " + r.SavedPath);
+                    var saved = await save;
+                    r.SavedPath = saved.Path;
+                    r.SavedHash = saved.Hash;
+                    saveMs = saved.Elapsed;
                 }
                 catch (Exception ex)
                 {
                     Log.Error("Auto-save failed", ex);
-                    r.SavedPath = null;
-                    _app.Tray?.Balloon("Couldn't save the capture", "Check the capture folder in Settings. The image is still in the editor and clipboard.", true);
+                    _app.Tray?.Balloon("Couldn't save the capture", "Check the capture folder in Settings. NoCap will still open or copy the picture as configured.", true);
                 }
             }
             if (r.SavedPath != null)
@@ -214,12 +215,20 @@ namespace NoCap
                 try { Captured?.Invoke(r.SavedPath, r.Info ?? new CaptureInfo { Time = DateTime.Now, Bounds = r.Region, WindowTitle = r.Title ?? "" }); }
                 catch (Exception ex) { Log.Warn("Capture hook failed: " + ex.Message); }
             }
-            if (s.CopyToClipboard) r.Copied = ClipboardHelper.TrySetImage(r.Image);
+            if (copy != null)
+            {
+                try { (r.Copied, copyMs) = await copy; }
+                catch (Exception ex) { Log.Warn("Capture clipboard copy failed: " + ex.Message); }
+            }
             _app.SaveSettingsSoon();
 
-            if (s.OpenEditor) _app.OpenEditor(r);
+            var editorStart = delivery.ElapsedMilliseconds;
+            if (wantEditor) _app.OpenEditor(r);
             else if (r.SavedPath != null) _app.Tray?.Balloon("Capture saved", r.SavedPath + (r.Copied ? "\nAlso copied to the clipboard." : ""), false);
 
+            long readyMs = delivery.ElapsedMilliseconds;
+            if (readyMs >= 500)
+                Log.Info($"Capture delivery: {r.Image.PixelWidth}x{r.Image.PixelHeight}, {readyMs} ms from image ready (save {saveMs} ms, clipboard {copyMs} ms, show {readyMs - editorStart} ms)");
             Output.Outputs.AfterCapture(r); // output area: optional print / open with after each capture
             if (extras?.Share != null)
             {
@@ -227,5 +236,59 @@ namespace NoCap
                 catch (Exception ex) { Log.Warn("Capture share failed: " + ex.Message); }
             }
         }
+
+        internal static Task<(string Path, string Hash, long Elapsed)> SaveCaptureAsync(CaptureResult r, AppSettings settings, IList<Annotation> editable)
+        {
+            // Read settings on the dispatcher; changing a preference mid-save only affects the next capture.
+            string folder = settings.EffectiveCaptureFolder, format = settings.ImageFormat, pattern = settings.FileNamePattern;
+            bool monthly = settings.MonthlySubfolders;
+            int quality = settings.JpegQuality;
+            DateTime time = DateTime.Now;
+            return Task.Run(() =>
+            {
+                var clock = Stopwatch.StartNew();
+                string path = ImageFiles.NextCapturePath(folder, monthly, format, pattern, time, r.Info);
+                ImageFiles.Write(r.Image, path, quality);
+                string hash = null;
+                try
+                {
+                    // One read, reused by the editor and the editable sidecar. A history failure must not
+                    // turn a successful image write into a failed capture.
+                    if (CaptureEditHistory.Supports(path, stillGif: editable.Count > 0))
+                    {
+                        hash = CaptureEditHistory.Fingerprint(path);
+                        if (editable.Count > 0)
+                            ProjectFile.Save(CaptureEditHistory.PathFor(path), r.EditableImage, editable, r.Info, r.Title, imageHash: hash);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (!CaptureEditHistory.Supports(path)) hash = null;
+                    Log.Warn("Could not prepare the capture's edit history: " + ex.Message);
+                }
+                Log.Info("Saved capture " + r.Image.PixelWidth + "x" + r.Image.PixelHeight + " to " + path);
+                return (path, hash, clock.ElapsedMilliseconds);
+            });
+        }
+
+        internal static Task<(bool Copied, long Elapsed)> StartClipboardCopy(BitmapSource image)
+        {
+            // Clipboard.SetImage flushes the WPF IDataObject before returning; it requires STA, not a pool thread.
+            var done = new TaskCompletionSource<(bool Copied, long Elapsed)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var worker = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    var clock = Stopwatch.StartNew();
+                    bool copied = ClipboardHelper.TrySetImage(image);
+                    done.SetResult((copied, clock.ElapsedMilliseconds));
+                }
+                catch (Exception ex) { done.SetException(ex); }
+            }) { IsBackground = true, Name = "NoCap capture clipboard" };
+            worker.SetApartmentState(System.Threading.ApartmentState.STA);
+            worker.Start();
+            return done.Task;
+        }
+
     }
 }

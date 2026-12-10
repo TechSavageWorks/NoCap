@@ -30,12 +30,27 @@ namespace NoCap
         private static void TestScrolling(AppSettings settings)
         {
             TestScrollFrames();
+            TestScrollGapNotice();
             ScrollPreviewPlacement();
             ScrollPreviewSetting();
             ScrollPreviewWindow();
             ScrollSettingsHotkeysPage(settings);
             ScrollKeysAndButtons(settings);
             ScrollArrowsPlacement();
+        }
+
+        private static void TestScrollGapNotice()
+        {
+            var gap = new ScrollGapNotice();
+            gap.Reject(10);
+            Check(!gap.ShowIfDue(409), "scroll warning: a transient mismatch never surfaces");
+            Check(!gap.Clear() && !gap.ShowIfDue(450), "scroll warning: a fresh view cancels a pending warning before it can show");
+            gap.Reject(450);
+            Check(!gap.ShowIfDue(849) && gap.ShowIfDue(850), "scroll warning: a new stable rejected view gets its own wait");
+            Check(!gap.ShowIfDue(900) && gap.Clear() && !gap.ShowIfDue(1000), "scroll warning: only one banner per gap, and recovery clears it");
+            Check(ScrollingCapture.SameFrame(new[] { 1, 2, 3 }, new[] { 1, 2, 3 })
+                && !ScrollingCapture.SameFrame(new[] { 1, 2, 3 }, new[] { 1, 2, 4 })
+                && !ScrollingCapture.SameFrame(null, new[] { 1 }), "scroll warning: only the same pixels can keep the previous mismatch");
         }
 
         // ---------------- helpers ----------------
@@ -742,6 +757,8 @@ namespace NoCap
                         warnUp = ScPumpUntil(() => warning != null && warning.Visible, 5000);
                         sv.ScrollToVerticalOffset(view * 0.5);
                         warnGone = warnUp && ScPumpUntil(() => !warning.Visible, 5000);
+                        // Hiding the warning when the view changes is not yet proof it has joined.
+                        ScPumpUntil(() => p != null && p.ShownFrames >= 2, 5000);
                         CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
                         ScPress(0x0D);
                     }, "scrolled too far");
@@ -749,7 +766,8 @@ namespace NoCap
                     if (warning != null)
                         Check(warning.Excluded ? area.Contains(warnAt) : !warnAt.IntersectsWith(area),
                             "scrolled too far: the banner sits in the area where Windows leaves it out of captures, otherwise just outside (" + (warning.Excluded ? "left out" : "not left out") + ", " + warnAt + " vs " + area + ")");
-                    Check(warning != null && warning.Detail.Contains("up"), "scrolled too far: it says to scroll back up");
+                    Check(warning != null && warning.Detail.Contains("up") && warning.Title == "View doesn’t line up",
+                        "scroll warning: says the view doesn't line up and which way to try, not that distance was proven");
                     Check(warnGone, "scrolled too far: scrolling back up until a view joins takes it away");
                     Check(tooFar != null && !tooFar.Cancelled && tooFar.Stitch != null && tooFar.Stitch.Frames >= 2 && (warning == null || warning.IsDisposed),
                         "scrolled too far: the capture carries on and finishes, and the banner is closed (" + (tooFar?.Stitch?.Frames ?? 0) + " frames, " + tooFar?.StopReason + ")");
