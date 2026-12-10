@@ -153,12 +153,14 @@ namespace NoCap.Ui
 
         private static bool Retry(Action action)
         {
-            for (int i = 0; i < 8; i++)
+            // WPF already retries the clipboard for about a second inside each call, so two tries is the most the
+            // UI thread can wait. Eight tries froze the editor for ten seconds when another app held the clipboard.
+            for (int i = 0; i < 2; i++)
             {
                 try { action(); return true; }
                 catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException || ex is System.Runtime.InteropServices.ExternalException)
                 {
-                    Thread.Sleep(60 + i * 40);
+                    if (i == 0) Thread.Sleep(100);
                 }
             }
             Log.Warn("Clipboard stayed busy after retries");

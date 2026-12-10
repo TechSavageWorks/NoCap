@@ -125,16 +125,24 @@ namespace NoCap
 
             var vs = ScreenCapture.VirtualScreen;
             var a = new DRect(vs.X + 100, vs.Y + 100, 200, 120);
+            // one of NoCap's own windows in front, put there by a real click, as when the user starts the capture from it:
+            // the outline and the dim must leave it in front (the TopMost property used to activate them)
+            var front = ScFrontWindow(new DRect(vs.X + 400, vs.Y + 300, 240, 140));
             using (var marker = new AreaMarker(a, true))
             {
+                var before = Native.GetForegroundWindow();
                 marker.Show();
                 for (int i = 0; i < 5; i++) Pump();
+                ScPumpFor(150);
+                var after = Native.GetForegroundWindow();
+                Check(before == front.Handle && after == front.Handle, "the outline and dim leave the window in front where it was (before: " + ScWindowName(before) + ", after: " + ScWindowName(after) + ")");
                 Check(marker.DimPanels >= 1, "dim panels are shown around the area (" + marker.DimPanels + ")");
                 if (Environment.OSVersion.Version.Build >= 19041) Check(marker.Excluded, "the outline is left out of captures");
                 else Skip("leaving windows out of captures needs Windows 10 2004 or later");
                 marker.SetPaused(true);
             }
             using (var marker = new AreaMarker(a, false)) { marker.Show(); Check(marker.DimPanels == 0, "with dimming off, only the outline shows"); }
+            front.Window.Close();
         }
 
         private static void JoinedColumns()

@@ -133,6 +133,23 @@ namespace NoCap
             return h == IntPtr.Zero ? "no window" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
         }
 
+        private static string ScWindowName(IntPtr h) => h == IntPtr.Zero ? "none" : "\"" + Native.WindowText(h) + "\" (" + Native.ClassName(h) + ")";
+
+        /// <summary>A plain NoCap window at <paramref name="r"/> (screen pixels), brought in front with a real click on it.</summary>
+        private static (Window Window, IntPtr Handle) ScFrontWindow(DRect r)
+        {
+            double dpi = Dpi.Scale;
+            var w = new Window { Title = "NoCap self-test window in front", WindowStyle = WindowStyle.ToolWindow, ShowInTaskbar = false, Topmost = true,
+                                 WindowStartupLocation = WindowStartupLocation.Manual, Left = r.Left / dpi, Top = r.Top / dpi, Width = r.Width / dpi, Height = r.Height / dpi };
+            w.Show();
+            ScPumpFor(150);
+            var h = new WindowInteropHelper(w).Handle;
+            var b = Native.VisibleBounds(h);
+            ScClick(new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+            ScPumpUntil(() => Native.GetForegroundWindow() == h, 1000);
+            return (w, h);
+        }
+
         private static System.Drawing.Point ScCentre(DRect r) => new System.Drawing.Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
 
         private static AppSettings ScSettings(AppSettings baseSettings, bool preview = true)
@@ -356,11 +373,36 @@ namespace NoCap
                 finally
                 {
                     if (_failed > failedBefore)
-                        foreach (var t in trace.Take(60)) Line("    trace: " + t);
+                        foreach (var t in trace.Take(160)) Line("    trace: " + t);
                     else
                         foreach (var t in trace.Skip(Math.Max(0, trace.Count - 4))) Line("    how it ended: " + t);
                 }
             }
+        }
+
+        /// <summary>For a "nothing moved with the wheel" note: what WPF has under that point in the window, what
+        /// holds the mouse capture and the keyboard focus, so a wheel that reaches the window but moves nothing
+        /// shows which element took it.</summary>
+        private static string ScWheelTarget(Window w, string note)
+        {
+            try
+            {
+                if (note == null || !note.StartsWith("nothing moved with the wheel at ")) return "";
+                var m = System.Text.RegularExpressions.Regex.Match(note, @"\{X=(-?\d+),Y=(-?\d+)\}");
+                if (!m.Success) return "";
+                var at = w.PointFromScreen(new Point(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)));
+                var hit = w.InputHitTest(at) as DependencyObject;
+                var chain = new List<string>();
+                for (var d = hit; d != null && chain.Count < 8; d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                {
+                    var name = d.GetType().Name;
+                    if (d is TextBlock tb && !string.IsNullOrEmpty(tb.Text)) name += " \"" + (tb.Text.Length > 30 ? tb.Text.Substring(0, 30) : tb.Text) + "\"";
+                    chain.Add(name);
+                }
+                return " [under the wheel: " + (chain.Count == 0 ? "nothing" : string.Join(" < ", chain)) + "; mouse captured by " + (Mouse.Captured?.GetType().Name ?? "none")
+                    + "; focus " + (Keyboard.FocusedElement?.GetType().Name ?? "none") + "; window active " + w.IsActive + "]";
+            }
+            catch (Exception ex) { return " [under the wheel: " + ex.GetType().Name + "]"; }
         }
 
         private static void ScrollSettingsMode(SettingsWindow sw, ScrollViewer scroller, IntPtr hwnd, double dpi, DRect wa, string dir, string size, AppSettings settings,
@@ -377,7 +419,7 @@ namespace NoCap
                 ScUncover(hwnd, area);
                 ScrollPreview seen = null; DRect seenBounds = DRect.Empty; bool seenVisible = false;
                 ScrollingCapture.PreviewShown = p => { seen = p; seenBounds = p.Bounds; seenVisible = p.Visible; };
-                ScrollingCapture.Trace = trace.Add;
+                ScrollingCapture.Trace = t => trace.Add(t + (scroller.Dispatcher.CheckAccess() ? " [page at " + scroller.VerticalOffset.ToString("0") + " of " + scroller.ScrollableHeight.ToString("0") + "]" + ScWheelTarget(sw, t) : ""));
                 Task<ScrollingCapture.Outcome> run;
                 try
                 {
@@ -524,26 +566,52 @@ namespace NoCap
                 CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
 
                 ScrollArrows arrowsSeen = null;
+                string[] lastTrace = new string[0];
                 ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000, double startOffset = 0)
                 {
-                    sv.ScrollToVerticalOffset(startOffset); ScPumpFor(200);
                     ScUncover(hwnd, area);
+                    // Park away from both the target and overlay, then wait for WPF to apply its queued scroll.
+                    // A frame captured while the fixture is still resetting can look like the user's first scroll.
+                    CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
+                    var expectedOffset = Math.Min(startOffset, sv.ScrollableHeight);
+                    sv.ScrollToVerticalOffset(expectedOffset);
+                    w.UpdateLayout();
+                    ScPumpFor(200);
+                    if (!ScPumpUntil(() => Math.Abs(sv.VerticalOffset - expectedOffset) <= 0.5, 2000))
+                    {
+                        Check(false, what + ": fixture offset settled at " + expectedOffset + " (actual " + sv.VerticalOffset + ")");
+                        return null;
+                    }
                     ScrollPreview seen = null;
                     arrowsSeen = null;
                     ScrollingCapture.PreviewShown = p => seen = p;
                     ScrollingCapture.ArrowsShown = a => arrowsSeen = a;
+                    var trace = new Queue<string>();
+                    ScrollingCapture.Trace = note =>
+                    {
+                        if (trace.Count == 30) trace.Dequeue();
+                        trace.Enqueue(note + " [page at " + (sv.Dispatcher.CheckAccess() ? sv.VerticalOffset.ToString("0") : "?") + "]");
+                    };
                     try
                     {
                         var run = ScrollingCapture.RunAsync(area, hwnd, ScSettings(settings, preview), manual, arrows);
                         if (preview) ScPumpUntil(() => run.IsCompleted || (seen != null && seen.ShownFrames >= (manual || waitOne ? 1 : 2)), 20000);
                         else ScPumpFor(3000);
                         if (!run.IsCompleted) during(seen);
-                        if (!ScPumpUntil(() => run.IsCompleted, endMs)) { Check(false, what + ": the capture ended"); ScPress(0x1B); ScPumpUntil(() => run.IsCompleted, 10000); return null; }
+                        if (!ScPumpUntil(() => run.IsCompleted, endMs))
+                        {
+                            Check(false, what + ": the capture ended (offset " + sv.VerticalOffset + ", arrow " +
+                                (arrowsSeen?.Chosen ?? "not chosen") + ", showing " + arrowsSeen?.Showing +
+                                ", trace: " + string.Join(" | ", trace) + ")");
+                            ScPress(0x1B);
+                            ScPumpUntil(() => run.IsCompleted, 10000);
+                            return null;
+                        }
                         if (preview) Check(seen != null && seen.IsDisposed, what + ": the preview opened and is closed afterwards");
                         else Check(seen == null, what + ": with the setting off, no preview opens");
                         return run.Result;
                     }
-                    finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; }
+                    finally { ScrollingCapture.PreviewShown = null; ScrollingCapture.ArrowsShown = null; ScrollingCapture.Trace = null; lastTrace = trace.ToArray(); }
                 }
 
                 var esc = Run(false, true, p => ScPress(0x1B), "Esc");
@@ -554,7 +622,7 @@ namespace NoCap
                 var cancel = Run(true, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.CancelButtonOnScreen)); } }, "preview Cancel");
                 Check(cancel != null && cancel.Cancelled && cancel.Image == null, "the preview's Cancel button cancels a scroll-it-yourself capture");
                 var stop = Run(false, true, p => { if (p != null) { ScClear(p); ScClick(ScCentre(p.StopButtonOnScreen)); } }, "preview Stop");
-                Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames)");
+                Check(stop != null && !stop.Cancelled && stop.Image != null && stop.Stitch.Frames >= 2, "the preview's Stop button finishes with what's captured (" + (stop?.Stitch?.Frames ?? 0) + " frames" + (stop != null && stop.Stitch != null && stop.Stitch.Frames < 2 ? "; " + stop.StopReason + "; last notes: " + string.Join(" | ", lastTrace) : "") + ")");
                 var off = Run(false, false, p => ScPress(0x1B), "no preview");
                 Check(off != null && off.Cancelled, "Esc still cancels with the preview turned off (" + off?.StopReason + ")");
 
@@ -575,16 +643,33 @@ namespace NoCap
                         "scroll arrows: inside the area where Windows leaves them out of captures, otherwise outside it (" + (excluded ? "left out" : "not left out") + ", " + downAt + " vs " + area + ")");
                 Check(goneAfterClick, "scroll arrows: clicking the down arrow picks down and the arrows go");
                 Check(clicked != null && !clicked.Cancelled && !clicked.Manual && clicked.Direction == "Down" && clicked.Stitch != null && clicked.Stitch.Height > area.Height * 3 && sv.VerticalOffset >= sv.ScrollableHeight - 1,
-                    "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0") + ")");
+                    "scroll arrows: after the click NoCap scrolls down by itself to the end (" + clicked?.Direction + ", " + (clicked?.Stitch?.Height ?? 0) + " rows, " + clicked?.StopReason + ", page at " + sv.VerticalOffset.ToString("0") + " of " + sv.ScrollableHeight.ToString("0")
+                    + (sv.VerticalOffset < sv.ScrollableHeight - 1 ? "; last notes: " + string.Join(" | ", lastTrace) : "") + ")");
 
                 var clickedUp = Run(false, true, p =>
                 {
                     var at = arrowsSeen?.BoundsOf("Up") ?? DRect.Empty;
                     Check(!at.IsEmpty && at.Top < area.Top + area.Height / 2, "scroll arrows: Up is shown near the top");
-                    if (!at.IsEmpty) ScClick(ScCentre(at));
-                }, "up arrow click", arrows: true, waitOne: true, startOffset: 240);
-                Check(clickedUp?.Direction == "Up" && !clickedUp.Manual && clickedUp.Stitch?.Height > area.Height && sv.VerticalOffset <= 1,
-                    "scroll arrows: Up captures from the current position to the top (" + clickedUp?.StopReason + ")");
+                    if (at.IsEmpty) return;
+                    var centre = ScCentre(at);
+                    bool hit = ScPumpUntil(() =>
+                    {
+                        var target = CaptureNative.WindowFromPoint(ToPoint(centre));
+                        return target != IntPtr.Zero && Native.WindowText(target) == "Scroll up automatically";
+                    }, 2000);
+                    Check(hit, "scroll arrows: real Up window owns the click point (" + ScWindowAt(centre) + ")");
+                    if (!hit) { ScPress(0x1B); return; }
+                    ScClick(centre);
+                    bool chosen = ScPumpUntil(() => arrowsSeen?.Chosen == "Up" && !arrowsSeen.Showing, 3000);
+                    Check(chosen, "scroll arrows: a physical click picks Up and the arrows go");
+                    if (!chosen) ScPress(0x1B);
+                }, "up arrow click", arrows: true, waitOne: true, endMs: 60000, startOffset: 240);
+                // The shorter run still probes the input surface, then checks other wheel targets and the
+                // end-of-page settling delay. On hosted Windows it can reach offset zero before that pass finishes.
+                Check(clickedUp?.Direction == "Up" && !clickedUp.Manual && clickedUp.Stitch?.Height > area.Height
+                    && sv.VerticalOffset <= 1 && clickedUp.StopReason == "reached the end",
+                    "scroll arrows: Up captures from the current position to the top (" + (clickedUp?.Stitch?.Height ?? 0)
+                        + " rows, offset " + sv.VerticalOffset.ToString("0") + ", " + clickedUp?.StopReason + ")");
 
                 var manualUp = Run(true, true, p =>
                 {

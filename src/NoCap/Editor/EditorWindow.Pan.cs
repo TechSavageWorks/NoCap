@@ -28,7 +28,7 @@ namespace NoCap.Editor
         {
             PreviewKeyDown += (s, e) =>
             {
-                if (e.Key != Key.Space || TypingSomewhere()) return;
+                if (e.Key != Key.Space || TypingSomewhere() || RecentDeleteButtons.Contains(Keyboard.FocusedElement as Button)) return;
                 e.Handled = true;   // Space never presses a focused button or types while it pans
                 if (_spaceHeld) return;
                 _spaceHeld = true;
@@ -44,6 +44,9 @@ namespace NoCap.Editor
             Deactivated += (s, e) => { _spaceHeld = false; EndPan(); };
             _scroller.PreviewMouseDown += (s, e) =>
             {
+                // The drawing surface is not a tab stop. A click/pan on it must nonetheless take focus
+                // away from Recents before editing shortcuts such as Delete are handled.
+                if (_recentHost.IsKeyboardFocusWithin) _surface.Focus();
                 bool left = e.ChangedButton == MouseButton.Left && _spaceHeld;
                 bool middle = e.ChangedButton == MouseButton.Middle;
                 if (!left && !middle) return;

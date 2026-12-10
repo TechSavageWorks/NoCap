@@ -64,7 +64,8 @@ namespace NoCap.Capture
                 FormBorderStyle = FormBorderStyle.None;
                 StartPosition = FormStartPosition.Manual;
                 ShowInTaskbar = false;
-                TopMost = true;
+                // on top through WS_EX_TOPMOST in CreateParams, never the TopMost property: WinForms applies that with a
+            // SetWindowPos that activates the form, which took the focus from the window being captured or recorded
                 BackColor = Color.Black;
                 Opacity = 0.35;
                 Bounds = bounds;

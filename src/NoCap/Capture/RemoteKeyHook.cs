@@ -26,6 +26,16 @@ namespace NoCap.Capture
             "ScreenConnect.WindowsClient", "ConnectWiseControl.Client", "ConnectWiseControl.WindowsClient", "ScreenConnect.ClientService",
             "AnyDesk", "TeamViewer", "rustdesk", "parsecd",
             "strwinclt", "SRDesktop", "vmconnect", "vmware", "vmplayer", "VirtualBoxVM", "wfica32", "CDViewer", "vncviewer", "tvnviewer",
+            "g2ax_session_expert", "g2ax_uiexpert", "g2ax_combinedexpert", "LMIRTechConsole", "DWRCC",
+        };
+
+        /// <summary>The defaults up to v0.1.102, for settings saved before NoCap remembered which defaults it had offered.</summary>
+        internal static readonly string[] DefaultsBefore0103 =
+        {
+            "mstsc", "msrdc", "Windows365", "RDCMan", "mRemoteNG", "RemoteDesktopManager", "RemoteDesktopManager64", "royalts",
+            "ScreenConnect.WindowsClient", "ConnectWiseControl.Client", "ConnectWiseControl.WindowsClient", "ScreenConnect.ClientService",
+            "AnyDesk", "TeamViewer", "rustdesk", "parsecd",
+            "strwinclt", "SRDesktop", "vmconnect", "vmware", "vmplayer", "VirtualBoxVM", "wfica32", "CDViewer", "vncviewer", "tvnviewer",
         };
 
         private const int RehookMs = 2000;

@@ -153,6 +153,8 @@ namespace NoCap.Editor
         /// <summary>Pixels lifted out of the picture with the Select area tool (a stamp carrying its own PNG).</summary>
         public bool IsCapturedPointer => Kind == Tool.Stamp && StampId == NoCap.Capture.CapturedPointer.StampId && StampData != null;
         public bool IsPiece => Kind == Tool.Stamp && StampId == EditorWindow.PieceId && StampData != null;
+        /// <summary>Kinds drawn from the picture underneath (blur, pixelate, magnifier), which must see picture pieces too.</summary>
+        public bool SamplesPicture => Kind == Tool.Blur || Kind == Tool.Pixelate || Kind == Tool.Magnify;
 
         /// <summary>Resizes the item to a new box (handles on the selection).</summary>
         public void SetBox(Rect r)

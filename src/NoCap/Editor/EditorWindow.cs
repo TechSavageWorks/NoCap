@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using Path = System.IO.Path;
 using Microsoft.Win32;
 using NoCap.Capture;
+using NoCap.Library;
 using NoCap.Themes;
 using NoCap.Ui;
 
@@ -64,7 +65,7 @@ namespace NoCap.Editor
         private double _zoom = 1;
 
         // visuals
-        private readonly Grid _surface = new Grid();
+        private readonly Grid _surface = new Grid { Focusable = true };
         private readonly Image _imageView = new Image { Stretch = Stretch.Fill };
         private readonly Canvas _layer = new Canvas { ClipToBounds = true };
         private readonly Canvas _editLayer = new Canvas();
@@ -95,7 +96,7 @@ namespace NoCap.Editor
         /// <summary>Where the current tab's capture came from (null when opened from a file).</summary>
         public CaptureInfo Info { get; private set; }
 
-        public EditorWindow(BitmapSource image, string savedPath, string title, AppSettings settings, Action saveSettings, CaptureInfo info = null, Annotation pointer = null)
+        public EditorWindow(BitmapSource image, string savedPath, string title, AppSettings settings, Action saveSettings, CaptureInfo info = null, Annotation pointer = null, IList<Annotation> pieces = null)
         {
             if (image == null) throw new ArgumentNullException(nameof(image));
             _settings = settings;
@@ -113,8 +114,12 @@ namespace NoCap.Editor
             MinWidth = 560; MinHeight = 460;
             ShowActivated = true;
 
-            _pathButton = new Button { Style = (Style)Application.Current.Resources["Nc.Link"], MinHeight = 22, Padding = new Thickness(4, 0, 4, 0), ToolTip = "Click to copy the file path" };
-            _pathButton.Click += (s, e) => { var p = _doc.SavedPath ?? _doc.ProjectPath; if (p != null) Flash(ClipboardHelper.TrySetText(p) ? "Path copied" : "Clipboard busy, try again"); };
+            _pathButton = new Button { Style = (Style)Application.Current.Resources["Nc.Link"], MinHeight = 22, Padding = new Thickness(4, 0, 4, 0), ToolTip = "Click to open the folder. Right-click to copy the path." };
+            _pathButton.Click += (s, e) => OpenSavedFolder();
+            var pathMenu = NcMenu.Create("File path menu");
+            NcMenu.Item(pathMenu, "openfolder", "_Open folder", OpenSavedFolder);
+            NcMenu.Item(pathMenu, "copypath", "_Copy path", () => { var p = _doc.SavedPath ?? _doc.ProjectPath; if (p != null) Flash(ClipboardHelper.TrySetText(p) ? "Path copied" : "Clipboard busy, try again"); });
+            _pathButton.ContextMenu = pathMenu;
 
             var root = new DockPanel { LastChildFill = true };
             root.Children.Add(BuildTabStrip());
@@ -126,6 +131,7 @@ namespace NoCap.Editor
             root.Children.Add(BuildPropertiesPanel());
             root.Children.Add(_panelSplitter = MakeSplitter(horizontal: false));
 
+            KeyboardNavigation.SetIsTabStop(_surface, false);
             _surface.Children.Add(_imageView);
             _surface.Children.Add(_layer);
             _surface.Children.Add(_editLayer);
@@ -165,6 +171,8 @@ namespace NoCap.Editor
 
             _doc = new EditorDocument { Image = ImageOps.Normalize(image), SavedPath = savedPath, Title = title, Info = info };
             RestoreCaptureHistory(_doc);
+            // the areas of a multi-area capture, each its own piece (unless the saved edit history already has them)
+            if (pieces != null && !_doc.Items.Any(a => a.IsPiece)) foreach (var piece in pieces) _doc.Items.Add(piece.Clone());
             if (pointer != null && !_doc.Items.Any(a => a.IsCapturedPointer)) _doc.Items.Add(pointer.Clone());
             Info = _doc.Info;
             _docs.Add(_doc);
@@ -651,12 +659,14 @@ namespace NoCap.Editor
         private int NextStep() => _doc.Items.Where(i => i.Kind == Tool.Step).Select(i => i.Number).DefaultIfEmpty(0).Max() + 1;
 
         /// <summary>Replaces the image (one undo step) and maps every item's points to match.</summary>
-        private void ReplaceImage(BitmapSource image, Func<Point, Point> map)
+        private void ReplaceImage(BitmapSource image, Func<Point, Point> map, Func<BitmapSource, BitmapSource> pieces = null)
         {
             if (image == null) return;
             Commit(() =>
             {
                 if (map != null) foreach (var a in _doc.Items) a.Transform(map);
+                // rotate and flip turn the pixels of picture pieces too (the areas of a multi-area capture, moved areas)
+                if (pieces != null) foreach (var a in _doc.Items.Where(i => i.IsPiece)) a.StampData = PixelArea.Png(pieces(PixelArea.FromPng(a.StampData)));
                 _doc.Image = image;
                 _selection.Clear();
                 LoadImage();
@@ -677,13 +687,15 @@ namespace NoCap.Editor
         public void Rotate(bool clockwise)
         {
             double w = _doc.Image.PixelWidth, h = _doc.Image.PixelHeight;
-            ReplaceImage(ImageOps.Rotate90(_doc.Image, clockwise), clockwise ? (Func<Point, Point>)(p => new Point(h - p.Y, p.X)) : p => new Point(p.Y, w - p.X));
+            ReplaceImage(ImageOps.Rotate90(_doc.Image, clockwise), clockwise ? (Func<Point, Point>)(p => new Point(h - p.Y, p.X)) : p => new Point(p.Y, w - p.X),
+                piece => ImageOps.Rotate90(piece, clockwise));
         }
 
         public void Flip(bool horizontal)
         {
             double w = _doc.Image.PixelWidth, h = _doc.Image.PixelHeight;
-            ReplaceImage(ImageOps.Flip(_doc.Image, horizontal), horizontal ? (Func<Point, Point>)(p => new Point(w - p.X, p.Y)) : p => new Point(p.X, h - p.Y));
+            ReplaceImage(ImageOps.Flip(_doc.Image, horizontal), horizontal ? (Func<Point, Point>)(p => new Point(w - p.X, p.Y)) : p => new Point(p.X, h - p.Y),
+                piece => ImageOps.Flip(piece, horizontal));
         }
 
         public void ResizeImage(int width, int height)
@@ -859,6 +871,20 @@ namespace NoCap.Editor
                 tab.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { CloseTab(index); e.Handled = true; } };
                 _tabPanel.Children.Add(tab);
             }
+        }
+
+        /// <summary>Opens File Explorer on the saved file's folder with the file selected. Explorer is started off the
+        /// UI thread so a slow shell or drive can never freeze the editor.</summary>
+        private void OpenSavedFolder()
+        {
+            var p = _doc.SavedPath ?? _doc.ProjectPath;
+            if (p == null) return;
+            Flash("Opening folder");
+            Task.Run(() =>
+            {
+                try { LibraryNative.ShowInFolder(p); }
+                catch (Exception ex) { Log.Warn("Couldn't open the folder of " + p + ": " + ex.Message); Dispatcher.BeginInvoke(new Action(() => Flash("Couldn't open the folder"))); }
+            });
         }
 
         private void UpdateTitleAndPath()
@@ -1081,7 +1107,10 @@ namespace NoCap.Editor
         {
             if (RecentHeld) { _pendingRecent = items; return; } // never pull a button out from under a press or a drag
             _pendingRecent = null;
+            var previousFocus = Keyboard.FocusedElement as Button;
+            var previousPath = RecentButtons.Contains(previousFocus) ? RecentPathOf(previousFocus) : null;
             _recentPanel.Children.Clear();
+            _recentSelected.IntersectWith(items.Select(i => i.Path));
             if (items.Count == 0)
             {
                 var t = new TextBlock { Text = "Captures you save show up here.", VerticalAlignment = VerticalAlignment.Center };
@@ -1098,17 +1127,23 @@ namespace NoCap.Editor
                 var star = RecentStar(path);
                 picture.Children.Add(star);
                 var ring = new Border { Child = picture, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1), BorderBrush = Brushes.Transparent };
-                var b = new Button { Content = ring, Padding = new Thickness(1), Margin = new Thickness(0, 0, 6, 0), MinWidth = 0, MinHeight = 0, ToolTip = Path.GetFileName(path) + "\n" + Path.GetDirectoryName(path), Template = PopupMenu.FlatTemplate() };
+                var b = new Button { Content = ring, Padding = new Thickness(1), MinWidth = 0, MinHeight = 0, ToolTip = Path.GetFileName(path) + "\n" + Path.GetDirectoryName(path), Template = PopupMenu.FlatTemplate() };
                 AutomationName(b, "Open " + Path.GetFileName(path));
                 b.Click += (s, e) => { ClearRecentSelection(); OpenFileWithErrors(path); };
                 WireRecentItem(b, path);
                 b.MouseEnter += (s, e) => UpdateRecentStar(star);
                 b.MouseLeave += (s, e) => UpdateRecentStar(star);
-                _recentPanel.Children.Add(b);
+                var tile = new Grid { Margin = new Thickness(0, 0, 6, 0) };
+                var delete = CaptureFiles.MakeDeleteButton(() => DeleteRecent(new[] { path }));
+                CaptureFiles.NameDeleteButton(delete, Path.GetFileName(path));
+                tile.Children.Add(b);
+                tile.Children.Add(delete); // sibling of the open button: no selection, open or drag when clicked
+                _recentPanel.Children.Add(tile);
                 UpdateRecentStar(star);
             }
-            _recentSelected.IntersectWith(items.Select(i => i.Path));
             ShowRecentSelection();
+            if (previousPath != null)
+                RecentButtons.FirstOrDefault(b => string.Equals(RecentPathOf(b), previousPath, StringComparison.OrdinalIgnoreCase))?.Focus();
         }
 
         // ---------- output ----------

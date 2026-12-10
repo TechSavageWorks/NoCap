@@ -26,6 +26,7 @@ namespace NoCap
             TestPickerListView(View: "Details");
             TestPickerDesktopIcons();
             TestPickerSeveral();
+            TestPickerEditSeveral();
             TestPickerEscape();
             TestPickerMenu(settings);
         }
@@ -80,7 +81,109 @@ namespace NoCap
             catch (Exception ex) { Fail("picking several items: " + ex); }
         }
 
-        // ---------- v0.1.56: the first Esc drops a selection, the next cancels; Esc counts even out of the foreground ----------
+        private static void TestPickerEditSeveral()
+    {
+        try
+        {
+            const int down = 0x0201, up = 0x0202, move = 0x0200;
+            var size = new Size(520, 360);
+            var area = new Rectangle(System.Windows.Forms.Screen.PrimaryScreen.Bounds.Location, size);
+            var a = new Rectangle(30, 45, 100, 66);
+            var b = new Rectangle(245, 95, 80, 71);
+            var moved = new Rectangle(62, 165, 100, 66);
+            var resized = new Rectangle(62, 165, 122, 87);
+            var marker = new Point(resized.Right - 8, resized.Bottom - 8);
+            using (var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(bitmap))
+                {
+                    g.Clear(Color.FromArgb(80, 130, 170));
+                    g.FillRectangle(Brushes.Lime, b);
+                    g.FillRectangle(Brushes.Red, marker.X, marker.Y, 3, 3);
+                }
+                foreach (var mode in new[] { PickerMode.Multi, PickerMode.Region })
+                using (var picker = new RegionSelector(bitmap, area, false, look: new PickerLook { Handles = false })
+                { Mode = mode, UseAutomation = false, MultiTransparent = true })
+                {
+                    bool add = mode == PickerMode.Region;
+                    bool Open() => !picker.IsDisposed && picker.Visible && picker.DialogResult == System.Windows.Forms.DialogResult.None;
+                    void Add(Rectangle r) => picker.TestDrag(r.Location, new Point(r.Right - 1, r.Bottom - 1), add);
+                    void Press(Point p) => picker.TestPickerMouse(p, down, true);
+                    void Move(Point p) => picker.TestPickerMouse(p, move, true);
+                    void Release(Point p) => picker.TestPickerMouse(p, up, false);
+                    picker.Show();
+                    Pump();
+                    Add(a);
+                    Add(b);
+                    Check(Open() && picker.Picked.SequenceEqual(new[] { a, b }), mode + ": collect two picks without taking the screenshot");
+
+                    var origin = new Point(a.Left + 50, a.Top + 33);
+                    Press(origin); Release(origin);
+                    Check(Open() && picker.Picked.SequenceEqual(new[] { a, b }), mode + ": clicking a picked box selects it for editing without capturing");
+                    Press(origin);
+                    Move(new Point(origin.X + 32, origin.Y + 120));
+                    picker.TestPickerKey(System.Windows.Forms.Keys.Enter);
+                    Check(Open() && picker.Picked.SequenceEqual(new[] { a, b }), mode + ": moving previews and Enter during the drag cannot capture");
+                    Release(new Point(origin.X + 32, origin.Y + 120));
+                    Check(Open() && picker.Picked.SequenceEqual(new[] { moved, b }), mode + ": release keeps the moved box without cropping early");
+
+                    var grip = new Point(moved.Right - 1, moved.Bottom - 1);
+                    var end = new Point(grip.X + 22, grip.Y + 21);
+                    Press(grip); Move(end); Release(end);
+                    Check(Open() && picker.Picked.SequenceEqual(new[] { resized, b }), mode + ": corner handle works even with ordinary hover handles off");
+                    if (mode == PickerMode.Multi)
+                    {
+                        string images = Path.Combine(_dir, "images");
+                        Directory.CreateDirectory(images);
+                        picker.TestSavePickerFrame(Path.Combine(images, "multi-capture-edit.png")); // synthetic pixels only
+                    }
+
+                    var edge = new Point(resized.Left, resized.Top + resized.Height / 2);
+                    var far = new Point(edge.X - 90, edge.Y + 14);
+                    Press(edge); Move(far); picker.Escape(); Release(far);
+                    Check(Open() && picker.Picked.SequenceEqual(new[] { resized, b }), mode + ": Esc cancels just the edit, and release still cannot capture");
+
+                    var other = new Rectangle(350, 40, 55, 40);
+                    Add(other);
+                    picker.TestPickerKey(System.Windows.Forms.Keys.Delete);
+                    Check(Open() && picker.Picked.SequenceEqual(new[] { resized, b }), mode + ": Delete removes the active box without capturing");
+
+                    picker.TestPickerKey(System.Windows.Forms.Keys.Enter);
+                    var bounds = Rectangle.Union(resized, b);
+                    var ca = resized; ca.Offset(area.Location);
+                    var cb = b; cb.Offset(area.Location);
+                    Check(picker.DialogResult == System.Windows.Forms.DialogResult.OK && picker.SelectedRegions.SequenceEqual(new[] { ca, cb }),
+                        mode + ": only Enter captures the edited areas, preserving their order");
+                    using (var result = picker.SelectedImage)
+                    {
+                        Check(result != null && result.Size == bounds.Size &&
+                            result.GetPixel(marker.X - bounds.X, marker.Y - bounds.Y).ToArgb() == Color.Red.ToArgb() &&
+                            result.GetPixel(b.X + 5 - bounds.X, b.Y + 5 - bounds.Y).ToArgb() == Color.Lime.ToArgb() &&
+                            result.GetPixel(b.X + 5 - bounds.X, resized.Bottom - 5 - bounds.Y).A == 0,
+                            mode + ": edited geometry captures newly included pixels and keeps the other pick and transparent gap");
+                    }
+                }
+            }
+
+            var small = new Rectangle(40, 40, 3, 4);
+            var corner = SelectionGrip.Right | SelectionGrip.Bottom;
+            var target = MultiSelectionEdit.Handle(small, corner);
+            Check(!target.IsEmpty && MultiSelectionEdit.HitHandle(small, new Point(target.X + 3, target.Y + 3)) == corner,
+                "multi-area: a tiny pick has a separate, hittable corner grip");
+            Check(MultiSelectionEdit.HitHandle(small, new Point(small.X + 1, small.Y + 1)) == SelectionGrip.None,
+                "multi-area: the center of a tiny pick can still be moved");
+            var box = new Rectangle(50, 45, 30, 40);
+            Check(MultiSelectionEdit.Apply(box, SelectionGrip.Move, Point.Empty, new Point(-120, 500), size) ==
+                new Rectangle(0, 320, 30, 40), "multi-area: movement clamps to the screen without stretching");
+            Check(MultiSelectionEdit.Apply(box, SelectionGrip.Left, Point.Empty, new Point(-100, 40), size) ==
+                new Rectangle(0, 45, 80, 40), "multi-area: a side moves by one axis and clamps to the screen");
+            Check(MultiSelectionEdit.Apply(box, SelectionGrip.Bottom, Point.Empty, new Point(0, -100), size) ==
+                new Rectangle(50, 45, 30, 1), "multi-area: dragging past the opposite edge cannot invert the box");
+        }
+        catch (Exception ex) { Fail("editing multiple picked areas: " + ex); }
+    }
+
+    // ---------- v0.1.56: the first Esc drops a selection, the next cancels; Esc counts even out of the foreground ----------
 
         private static void TestPickerEscape()
         {

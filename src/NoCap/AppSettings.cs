@@ -183,6 +183,7 @@ namespace NoCap
         [DataMember(Order = 252)] public int LibraryTileSize { get; set; }
         [DataMember(Order = 253)] public string LibrarySort { get; set; }
         [DataMember(Order = 254)] public string OcrLanguage { get; set; }
+        [DataMember(Order = 255)] public string LibraryGroup { get; set; }
         // ---- end library ----
         // ---- recording (300-349); read through Recording.RecordingSettings, which clamps them ----
         [DataMember(Order = 300)] public int RecordFps { get; set; }
@@ -202,6 +203,7 @@ namespace NoCap
         [DataMember(Order = 350)] public bool GuideMarkPointer { get; set; }       // new steps get a click marker where the pointer was
         [DataMember(Order = 351)] public string GuideExportVariant { get; set; }   // "Engineering" or "Client"
         [DataMember(Order = 352)] public string GuideExportFolder { get; set; }    // last export folder, or empty for Documents
+        [DataMember(Order = 353)] public List<string> RemoteAppsKnown { get; set; } // the default remote apps this copy has offered: newer defaults join RemoteApps once
         // ---- end guides ----
 
         public ExtensionDataObject ExtensionData { get; set; }
@@ -265,6 +267,7 @@ namespace NoCap
             ScrollMode = "Mouse";
             ScrollArrows = true;
             RemoteApps = new List<string>(NoCap.Capture.RemoteKeyHook.DefaultApps);
+            RemoteAppsKnown = new List<string>(NoCap.Capture.RemoteKeyHook.DefaultApps);
             EditorPanelWidth = 236;
             EditorRecentHeight = 70;
             EditorSeamStyle = "Straight";
@@ -281,6 +284,7 @@ namespace NoCap
             LibraryReadText = true;
             LibraryTileSize = 180;
             LibrarySort = "Newest";
+            LibraryGroup = "None";
             OcrLanguage = "";
             // recording (300-349)
             RecordFps = Environment.OSVersion.Version < new Version(6, 2) ? 15 : 30; // Windows 7: lighter default
@@ -382,6 +386,20 @@ namespace NoCap
             if (EditorStroke <= 0) EditorStroke = 4;
             if (JpegQuality < 10 || JpegQuality > 100) JpegQuality = 90;
             if (string.IsNullOrWhiteSpace(EditorColor)) EditorColor = "#E53935";
+            AddNewRemoteApps();
+        }
+
+        /// <summary>
+        /// Remote-access programs added to the defaults since these settings were saved join the list once (GoToAssist and
+        /// LogMeIn Rescue in v0.1.103); one the user took out afterwards stays out.
+        /// </summary>
+        internal void AddNewRemoteApps()
+        {
+            if (RemoteApps == null) return;   // never set: the defaults apply anyway
+            var known = RemoteAppsKnown ?? new List<string>(NoCap.Capture.RemoteKeyHook.DefaultsBefore0103);
+            foreach (var app in NoCap.Capture.RemoteKeyHook.DefaultApps)
+                if (!known.Contains(app, StringComparer.OrdinalIgnoreCase) && !RemoteApps.Contains(app, StringComparer.OrdinalIgnoreCase)) RemoteApps.Add(app);
+            RemoteAppsKnown = new List<string>(NoCap.Capture.RemoteKeyHook.DefaultApps);
         }
 
         // ---- persistence ----

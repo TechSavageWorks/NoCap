@@ -7,13 +7,19 @@ using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using NoCap.Capture;
 using NoCap.Editor;
 using NoCap.Library;
 using NoCap.Text;
 using NoCap.Themes;
+using NoCap.Ui;
 
 namespace NoCap
 {
@@ -43,16 +49,18 @@ namespace NoCap
             TestCaptureHooks(settings);
             TestGrabTextWindow(settings);
             TestLibraryWindow(settings, query.Item1, query.Item2, work);
+            TestCaptureTileDeletion(settings, work);
             TestOcr();
         }
 
         private static void TestLibrarySettings()
         {
             var d = new AppSettings();
-            Check(d.GrabTextKeepLineBreaks && d.LibraryReadText && d.LibraryTileSize == 180 && d.LibrarySort == "Newest" && d.OcrLanguage == "", "library defaults: line breaks kept, text read while open, medium tiles, newest first");
-            d.OcrLanguage = "en-US"; d.LibraryTileSize = 240;
+            Check(d.GrabTextKeepLineBreaks && d.LibraryReadText && d.LibraryTileSize == 180 && d.LibrarySort == "Newest" && d.LibraryGroup == "None" && d.OcrLanguage == "", "library defaults: line breaks kept, text read while open, medium tiles, newest first");
+            d.OcrLanguage = "en-US"; d.LibraryTileSize = 240; d.LibraryGroup = "FileType";
             var c = d.Clone();
-            Check(c.OcrLanguage == "en-US" && c.LibraryTileSize == 240, "library settings survive Clone (serialised)");
+            Check(c.OcrLanguage == "en-US" && c.LibraryTileSize == 240 && c.LibraryGroup == "FileType", "library settings and Group by survive Clone (serialised)");
+            Check(AppSettings.FromJson("{\"LibrarySort\":\"Largest\"}").LibraryGroup == "None", "older library settings default to no grouping");
             Check(d.GetHotkey(CaptureAction.OpenLibrary) == "" && d.GetHotkey(CaptureAction.GrabText) == "", "library and grab text have no default hotkey");
             var app = (NoCapApp)Application.Current;
             Check(app.ActionHandlers.ContainsKey(CaptureAction.OpenLibrary), "Open library action is registered");
@@ -292,6 +300,24 @@ namespace NoCap
             Check(newest.SequenceEqual(new[] { "shot1.png", "anim.gif", "shot2.png", "clip.mp4", "proj.nocap", "shot3.png" }), "sorted newest first: " + string.Join(", ", newest));
             var byName = index.Query(new LibraryQuery { Sort = LibrarySort.Name }, now).Select(i => i.Name).ToList();
             Check(byName.SequenceEqual(new[] { "anim.gif", "clip.mp4", "proj.nocap", "shot1.png", "shot2.png", "shot3.png" }), "sorted by name");
+            var byApp = LibraryGrouping.Partition(index.Query(new LibraryQuery { Sort = LibrarySort.Oldest }, now), LibraryGroupBy.App, now, DayOfWeek.Monday);
+            Check(byApp.Select(g => g.Heading).SequenceEqual(new[] { "Microsoft Edge", "Windows Terminal", "Unknown app" })
+                && byApp[0].Items.Select(i => i.Name).SequenceEqual(new[] { "shot3.png", "shot1.png" }),
+                "library groups by app without changing the selected order inside a group");
+            File.SetLastWriteTimeUtc(shot3.Path, now.ToUniversalTime());
+            index.Rescan(root);
+            var byDate = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.Date, now, DayOfWeek.Monday);
+            Check(byDate.Select(g => g.Heading).SequenceEqual(new[] { "Today", "Yesterday", "Earlier this week", "Last week", "Earlier this year" })
+                && byDate[0].Items.SequenceEqual(new[] { shot1 })
+                && byDate.Single(g => g.Heading == "Earlier this year").Items.Contains(shot3)
+                && shot3.ModifiedUtcTicks != shot3.CapturedUtcTicks,
+                "library date grouping handles day and week boundaries and prefers capture time to a newer edit");
+            var byInitial = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.Name, now, DayOfWeek.Monday);
+            Check(byInitial.Select(g => g.Heading).SequenceEqual(new[] { "A", "C", "P", "S" }) && byInitial.Last().Items.Count == 3,
+                "library name grouping uses the capture filename's initial");
+            var byExtension = LibraryGrouping.Partition(index.Query(new LibraryQuery(), now), LibraryGroupBy.FileType, now, DayOfWeek.Monday);
+            Check(byExtension.Select(g => g.Heading).SequenceEqual(new[] { "GIF", "MP4", "NOCAP", "PNG" }) && byExtension.Last().Items.Count == 3,
+                "library file type grouping uses the actual extension");
             var tags = index.TagCounts();
             Check(tags.Count == 2 && tags[0].Key == "network" && tags[0].Value == 2 && tags[1].Key == "ssh" && tags[1].Value == 1, "tag cloud counts: network 2, ssh 1");
             Check(index.Apps().SequenceEqual(new[] { "Microsoft Edge", "Windows Terminal" }), "app filter lists each app once");
@@ -454,7 +480,88 @@ namespace NoCap
                 while (sw.ElapsedMilliseconds < 3000) { Pump(); Thread.Sleep(15); }
                 var shot = Render(w);
                 Check(shot.PixelWidth >= 1000, theme + " library window renders");
-                if (theme == ThemeManager.Dark) Save(shot, Path.Combine(ImagesDir(), "library.png"));
+                var group = CaptureDeleteVisuals(w).OfType<ComboBox>().SingleOrDefault(cb => AutomationProperties.GetName(cb) == "Group by");
+                Check(group != null && group.IsVisible && ((group.SelectedItem as ComboBoxItem)?.Content as string) == "None",
+                    theme + " Library has a visible Group by control, initially None");
+                if (group != null)
+                {
+                    var selected = w.Results[0];
+                    group.SelectedItem = group.Items.OfType<ComboBoxItem>().Single(i => (LibraryGroupBy)i.Tag == LibraryGroupBy.FileType);
+                    Pump();
+                    Check(w.GroupHeadings.SequenceEqual(new[] { "GIF", "MP4", "NOCAP", "PNG" })
+                        && w.Selection.Contains(selected) && s.LibraryGroup == "FileType", theme + " group headers render and a change keeps selection");
+                    var first = w.Results[0];
+                    var second = w.Results[1];
+                    w.Select(first, false, false);
+                    w.MoveRows(1, true);
+                    Check(w.Selection.Count == 2 && w.Selection.Contains(first) && w.Selection.Contains(second),
+                        theme + " Shift+Down extends to the next group, not an invisible blank cell");
+                    w.SetSearch("edge");
+                    Check(w.GroupHeadings.SequenceEqual(new[] { "PNG" }) && w.Results.Count == 2, theme + " search hides empty group sections");
+                    w.SetSearch("");
+                    w.MoveRows(-w.RowCount, false);
+                    Pump();
+                    var gif = w.Results[0];
+                    var mp4 = w.Results[1];
+                    w.Select(gif, false, false);
+                    w.Select(mp4, true, false);
+                    var gifButton = GroupHeader(w, "Collapse GIF (1)");
+                    Check(gifButton != null && gifButton.Focusable && gifButton.IsTabStop,
+                        theme + " group heading is a keyboard-accessible button with a count");
+                    gifButton?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(w.Results.Count == 5 && !w.Results.Contains(gif) && w.Selection.SequenceEqual(new[] { mp4 })
+                        && GroupHeader(w, "Expand GIF (1)") != null, theme + " clicking a heading folds its own items and removes hidden selections");
+                    w.SetSearch("edge");
+                    w.SetSearch("");
+                    Check(!w.Results.Contains(gif), theme + " a folded group stays folded through search");
+                    RevealGroupHeader(w, "GIF")?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(w.Results.Count == 6 && w.Results[0] == gif && !w.Selection.Contains(gif),
+                        theme + " expanding restores captures in order without reselecting them");
+                    var nextVisible = w.Results.FirstOrDefault(i => i.Extension.Equals(".nocap", StringComparison.OrdinalIgnoreCase));
+                    var mp4Button = RevealGroupHeader(w, "MP4");
+                    mp4Button?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(mp4Button != null && !w.Results.Contains(mp4), theme + " second group's button collapses its row");
+                    w.Select(gif, false, false);
+                    w.MoveRows(1, false);
+                    Check(nextVisible != null && w.Selection.Contains(nextVisible) && !w.Selection.Contains(mp4),
+                        theme + " Down moves across a folded group to the next visible capture");
+                    if (theme == ThemeManager.Dark)
+                    {
+                        RevealGroupHeader(w, "GIF"); // keep the folded MP4 header visible in the screenshot
+                        Save(Render(w), Path.Combine(ImagesDir(), "library.png"));
+                    }
+                    RevealGroupHeader(w, "MP4")?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(w.Results.Count == 6 && w.Results[1] == mp4, theme + " second group expands in place");
+                    w.Width = w.MinWidth;
+                    Pump();
+                    var search = CaptureDeleteVisuals(w).OfType<TextBox>().Single(tb => AutomationProperties.GetName(tb) == "Search captures");
+                    var groupPoint = group.TranslatePoint(new Point(0, 0), w);
+                    var searchPoint = search.TranslatePoint(new Point(0, 0), w);
+                    Check(search.ActualWidth >= 100 && groupPoint.X + group.ActualWidth <= w.ActualWidth
+                        && groupPoint.Y >= searchPoint.Y + search.ActualHeight, theme + " minimum width keeps search and Group by visible on separate rows");
+                    bool stable = true;
+                    bool sawStacked = false;
+                    for (int width = 1070; width <= 1200; width += 13)
+                    {
+                        w.Width = width;
+                        w.UpdateLayout(); Pump();
+                        double y = group.TranslatePoint(new Point(0, 0), w).Y;
+                        double searchY = search.TranslatePoint(new Point(0, 0), w).Y;
+                        sawStacked |= y > searchY + search.ActualHeight;
+                        w.UpdateLayout(); Pump();
+                        stable &= Math.Abs(group.TranslatePoint(new Point(0, 0), w).Y - y) < 1;
+                    }
+                    Check(stable && sawStacked, theme + " resized toolbar layout settles without oscillation");
+                    Check(LibraryWindow.StackOrdering(554, 275, 84) && !LibraryWindow.StackOrdering(555, 275, 84),
+                        theme + " toolbar switches at a fixed width independent of the runner's monitor");
+                    group.SelectedIndex = 0;
+                    Pump();
+                    Check(!w.GroupHeadings.Any() && s.LibraryGroup == "None", theme + " choosing None restores the original grid");
+                }
                 w.Close(); Pump();
                 Check(LibraryWindow.Instance == null, theme + " library window closes");
             }
@@ -467,6 +574,259 @@ namespace NoCap
             Pump();
             Check(Render(sw2).PixelWidth > 400, "settings page 'library' renders");
             sw2.Close();
+        }
+
+        private static Button GroupHeader(LibraryWindow window, string name) =>
+            CaptureDeleteVisuals(window).OfType<Button>().FirstOrDefault(b =>
+                b.IsVisible && AutomationProperties.GetAutomationId(b) == "LibraryGroupHeader" && AutomationProperties.GetName(b) == name);
+
+        private static Button RevealGroupHeader(LibraryWindow window, string heading)
+        {
+            var list = CaptureDeleteVisuals(window).OfType<ListBox>()
+                .FirstOrDefault(box => AutomationProperties.GetName(box) == "Captures");
+            var row = list?.Items.OfType<LibraryRow>().FirstOrDefault(r => r.Heading == heading);
+            if (row == null) return null;
+            list.ScrollIntoView(row);
+            window.UpdateLayout();
+            Pump();
+            var container = list.ItemContainerGenerator.ContainerFromItem(row);
+            return container == null ? null : CaptureDeleteVisuals(container).OfType<LibraryRowView>().FirstOrDefault()?.GroupButton;
+        }
+
+        private static void TestCaptureTileDeletion(AppSettings settings, string work)
+        {
+            var s = settings.Clone();
+            s.LibraryReadText = false;
+            s.LibraryTileSize = 120;
+            s.EditorShowRecent = true;
+            s.EditorRecentHeight = 64;
+            CloseScreenSnipping();
+            foreach (var theme in new[] { ThemeManager.Dark, ThemeManager.Light })
+            {
+                ThemeManager.Apply(theme);
+                var folder = Path.Combine(work, "discardable-" + theme);
+                Directory.CreateDirectory(folder);
+                s.CaptureFolder = folder;
+                var paths = Enumerable.Range(0, 5).Select(i => Path.Combine(folder, "delete-fixture-" + i + ".png")).ToArray();
+                foreach (var path in paths) Save(SampleImage(160, 90), path);
+                var editor = new EditorWindow(SampleImage(400, 250), null, "Capture deletion fixture", s, null)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = 30, Top = 30, Width = 560, Height = 505,
+                };
+                try
+                {
+                    editor.Show(); editor.Activate(); Pump();
+                    editor.ReloadRecent();
+                    // Recents also legitimately shows saved edit history from earlier self-test sections.
+                    // Select only our generated paths and verify them before approving any test deletion.
+                    var expected = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+                    var byPath = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+                    bool ready = ScPumpUntil(() =>
+                    {
+                        byPath = editor.RecentButtons
+                            .Where(b => expected.Contains(EditorWindow.RecentPathOf(b)))
+                            .ToDictionary(EditorWindow.RecentPathOf, StringComparer.OrdinalIgnoreCase);
+                        return expected.SetEquals(byPath.Keys);
+                    }, 7000);
+                    Check(ready, theme + " compact editor shows all five synthetic Recents (" + byPath.Count
+                        + " fixtures among " + editor.RecentButtons.Count + " visible Recents)");
+                    if (!ready) continue;
+                    byPath[paths[1]].BringIntoView(); byPath[paths[1]].Focus(); Pump();
+                    editor.SelectRecent(paths[0], true, false);
+                    editor.SelectRecent(paths[1], true, false);
+                    var intendedSelection = new HashSet<string>(new[] { paths[0], paths[1] }, StringComparer.OrdinalIgnoreCase);
+                    bool onlyFixtures = intendedSelection.SetEquals(editor.RecentSelection);
+                    Check(onlyFixtures, theme + " the active Recents selection contains only the intended test captures");
+                    if (!onlyFixtures) continue;
+                    // Activated() can rebuild Recents, detaching the Button we validated earlier.
+                    // Resolve the same fixture in the current editor visual tree after any activation.
+                    Button LiveRecent(string path, bool focus)
+                    {
+                        var source = PresentationSource.FromVisual(editor);
+                        Button live = null;
+                        bool found = source != null && ScPumpUntil(() =>
+                        {
+                            live = editor.RecentButtons.FirstOrDefault(b =>
+                                StringComparer.OrdinalIgnoreCase.Equals(EditorWindow.RecentPathOf(b), path)
+                                && PresentationSource.FromVisual(b) == source);
+                            if (live == null) return false;
+                            live.BringIntoView();
+                            editor.UpdateLayout();
+                            return PresentationSource.FromVisual(live) == source
+                                && live.IsVisible && live.ActualWidth > 0 && live.ActualHeight > 0
+                                && (!focus || (live.Focus() && live.IsKeyboardFocusWithin));
+                        }, 5000);
+                        return found ? live : null;
+                    }
+                    string batchTitle = "Move 2 captures to the Recycle Bin?";
+                    // Exercise popup Delete before opening a confirmation from the owner window.
+                    // Otherwise the previous modal can retain the hosted desktop's popup input grab.
+                    if (theme == ThemeManager.Dark)
+                    {
+                        // Drive the same native mouse route a person uses; do not synthesize
+                        // a menu that may never acquire a WindowSource keyboard grab.
+                        var handle = new System.Windows.Interop.WindowInteropHelper(editor).Handle;
+                        editor.Activate(); DoSetForeground(handle);
+                        if (GetWindowRect(handle, out var frame))
+                            RealCtrlClick(new Point((frame.Left + frame.Right) / 2, frame.Top + 14), ctrl: false);
+                        Pump();
+                        var thumbnail = LiveRecent(paths[1], focus: false);
+                        Check(thumbnail != null && intendedSelection.SetEquals(editor.RecentSelection),
+                            "Recents still has the connected native target and exact fixture selection after activation");
+                        if (thumbnail == null || !intendedSelection.SetEquals(editor.RecentSelection)) continue;
+                        var at = ScreenCentre(thumbnail);
+                        var pixel = new System.Drawing.Point((int)Math.Round(at.X), (int)Math.Round(at.Y));
+                        var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
+                        int nx = (int)Math.Round((pixel.X - vs.Left) * 65535.0 / Math.Max(1, vs.Width - 1));
+                        int ny = (int)Math.Round((pixel.Y - vs.Top) * 65535.0 / Math.Max(1, vs.Height - 1));
+                        bool ownerHit = CaptureNative.GetAncestor(CaptureNative.WindowFromPoint(ToPoint(pixel)), 2 /* GA_ROOT */) == handle;
+                        ContextMenu menu = null;
+                        if (ownerHit)
+                        {
+                            const uint move = 0x0001, rightDown = 0x0008, rightUp = 0x0010, abs = 0x8000, desk = 0x4000;
+                            ScMouseEvent(move | abs | desk | rightDown, nx, ny, 0, UIntPtr.Zero);
+                            ScPumpFor(40);
+                            ScMouseEvent(move | abs | desk | rightUp, nx, ny, 0, UIntPtr.Zero);
+                        }
+                        bool menuOpened = ownerHit && ScPumpUntil(() =>
+                        {
+                            menu = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>()
+                                .Where(source => source.RootVisual != null)
+                                .SelectMany(source => CaptureDeleteVisuals(source.RootVisual).OfType<ContextMenu>())
+                                .FirstOrDefault(candidate => candidate.IsOpen && ReferenceEquals(candidate.PlacementTarget, thumbnail));
+                            return menu != null;
+                        }, 3000);
+                        bool menuFocused = menuOpened && ScPumpUntil(() =>
+                        {
+                            if (menu.IsKeyboardFocusWithin) return true;
+                            var first = NcMenu.Find(menu, "open");
+                            return first != null && ReferenceEquals(Keyboard.Focus(first), first);
+                        }, 3000);
+                        bool popupDelete = menuFocused && intendedSelection.SetEquals(editor.RecentSelection)
+                            && AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false);
+                        Check(popupDelete && !menu.IsOpen && paths.All(File.Exists),
+                            "Delete works while the advertised Recents context menu is open (owner hit="
+                            + ownerHit + ", menu opened=" + menuOpened + ", menu focused=" + menuFocused
+                            + ", dialog=" + popupDelete + ")");
+                        if (menu?.IsOpen == true) { menu.IsOpen = false; Pump(); }
+                    }
+                    editor.Activate(); Pump();
+                    var focusedRecent = LiveRecent(paths[1], focus: true);
+                    Check(focusedRecent != null && intendedSelection.SetEquals(editor.RecentSelection),
+                        theme + " live Recents tile has focus with the original selection");
+                    if (focusedRecent == null || !intendedSelection.SetEquals(editor.RecentSelection)) continue;
+                    Check(AnswerCaptureDelete(editor, () => DoKey(0x2E), batchTitle, false)
+                        && paths.All(File.Exists) && editor.RecentSelection.Count == 2,
+                        theme + " focused Recents Delete prompts for the selection; cancel changes nothing");
+                    // The canvas is not a tab stop: a real click must still move focus away from Recents.
+                    var recentBeforeCanvas = LiveRecent(paths[1], focus: true);
+                    Check(recentBeforeCanvas != null, theme + " live thumbnail has focus before the canvas click");
+                    if (recentBeforeCanvas == null) continue;
+                    RealCtrlClick(ScreenCentre(editor.CanvasFocusTarget), ctrl: false); Pump();
+                    Check(editor.CanvasFocusTarget.IsKeyboardFocusWithin
+                        && !AnswerCaptureDelete(editor, () => DoKey(0x2E), null, false)
+                        && editor.RecentSelection.Count == 2 && paths.All(File.Exists),
+                        theme + " clicking the editor canvas releases Recents focus; Delete leaves the files alone");
+                    var delete = editor.RecentDeleteButtons.First(b => AutomationProperties.GetName(b) == "Delete " + Path.GetFileName(paths[0]));
+                    delete.BringIntoView(); delete.Focus(); Pump();
+                    Check(delete.ActualWidth >= 22 && delete.ActualHeight >= 22 && delete.ToolTip is string,
+                        theme + " compact Recents trash button fits and has a tooltip");
+                    Check(!AnswerCaptureDelete(editor, () => DoKey(0x2E), null, false) && paths.All(File.Exists),
+                        theme + " Delete with the Recents trash button focused does not act on the selection");
+                    Check(AnswerCaptureDelete(editor, () => DoKey(0x20), "Move " + Path.GetFileName(paths[0]) + " to the Recycle Bin?", true)
+                        && !File.Exists(paths[0]) && paths.Skip(1).All(File.Exists)
+                        && editor.RecentSelection.SequenceEqual(new[] { paths[1] }),
+                        theme + " keyboard activation of Recents trash deletes one capture and keeps the other selected");
+                }
+                finally { editor.Close(); Pump(); }
+
+                var index = new LibraryIndex(new LibraryStore(Path.Combine(work, "discardable-index-" + theme)));
+                index.Rescan(folder);
+                var thumbs = new ThumbnailCache(Path.Combine(work, "discardable-thumbs-" + theme));
+                var library = new LibraryWindow(s, null, index, thumbs, () => folder, false)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = 30, Top = 30, Width = 880, Height = 570,
+                };
+                try
+                {
+                    library.Show(); library.Activate(); Wait(library.Ready); Pump();
+                    var first = index.Find(paths[1]);
+                    var second = index.Find(paths[2]);
+                    var third = index.Find(paths[3]);
+                    Check(first != null && second != null && third != null, theme + " compact Library lists fixture files");
+                    if (first == null || second == null || third == null) continue;
+                    library.Select(first, false, false); library.Select(second, true, false); library.Select(third, true, false);
+                    var search = CaptureDeleteVisuals(library).OfType<TextBox>().First(b => AutomationProperties.GetName(b) == "Search captures");
+                    search.Focus(); Pump();
+                    Check(!AnswerCaptureDelete(library, () => DoKey(0x2E), null, false) && File.Exists(paths[1]) && File.Exists(paths[2]),
+                        theme + " Delete in Library search never deletes captures");
+                    var tile = library.TileFor(first);
+                    Check(tile != null && tile.DeleteButton.ActualWidth >= 22 && AutomationProperties.GetName(tile.DeleteButton) == "Delete " + first.Name,
+                        theme + " compact Library trash button fits and has a per-item accessible name");
+                    if (tile == null) continue;
+                    tile.DeleteButton.BringIntoView();
+                    library.Activate(); Pump(); library.UpdateLayout();
+                    var at = ScreenCentre(tile.DeleteButton);
+                    var hit = library.InputHitTest(library.PointFromScreen(at)) as DependencyObject;
+                    bool clicked = AnswerCaptureDelete(library, () => RealCtrlClick(at, ctrl: false),
+                        "Move " + first.Name + " to the Recycle Bin?", true);
+                    Check(clicked && !File.Exists(paths[1]) && File.Exists(paths[2]) && library.Selection.Count == 2 && library.Selection.Contains(second) && library.Selection.Contains(third),
+                        theme + " pointer click on Library trash does not expand deletion or change unaffected selection"
+                        + " (dialog=" + clicked + ", target=" + File.Exists(paths[1]) + ", selection=" + library.Selection.Count
+                        + ", hit=" + hit?.GetType().Name + ", active=" + library.IsActive + ")");
+                    // The Windows shell operation can take foreground from a hosted window after recycling.
+                    // Restore it as a user would before sending the next physical key.
+                    library.Activate();
+                    var handle = new WindowInteropHelper(library).Handle;
+                    DoSetForeground(handle);
+                    if (!ScPumpUntil(() => library.IsActive, 750) && GetWindowRect(handle, out var rect))
+                        RealCtrlClick(new Point((rect.Left + rect.Right) / 2, rect.Top + 14), ctrl: false);
+                    library.FocusGrid(); Pump();
+                    bool active = library.IsActive && Keyboard.FocusedElement is ListBox;
+                    bool batch = active && AnswerCaptureDelete(library, () => DoKey(0x2E), "Move 2 captures to the Recycle Bin?", true);
+                    Check(batch && !File.Exists(paths[2]) && !File.Exists(paths[3]) && File.Exists(paths[4]) && library.Selection.Count == 0,
+                        theme + " focused Library Delete recycles the remaining selection only (active grid=" + active + ", dialog=" + batch + ")");
+                }
+                finally { library.Close(); thumbs.Dispose(); Pump(); }
+            }
+            // Do not leave the pointer over the thumbnails in the next editor-window test.
+            DoMoveTo(new Point(0, 0)); Pump();
+            ThemeManager.Apply(ThemeManager.Dark);
+        }
+
+        private static IEnumerable<DependencyObject> CaptureDeleteVisuals(DependencyObject parent)
+        {
+            yield return parent;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                foreach (var x in CaptureDeleteVisuals(VisualTreeHelper.GetChild(parent, i))) yield return x;
+        }
+
+        private static bool AnswerCaptureDelete(Window owner, Action trigger, string title, bool approve)
+        {
+            int confirmations = 0;
+            bool matched = false;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+            timer.Tick += (s, e) =>
+            {
+                foreach (var dialog in Application.Current.Windows.OfType<NcDialog>().Where(d => d.Owner == owner && d.IsVisible).ToList())
+                {
+                    confirmations++;
+                    if (dialog.Title != title || confirmations != 1)
+                    {
+                        Line("  info capture deletion dialog: " + dialog.Title + "; expected " + (title ?? "none"));
+                        dialog.Close(); continue;
+                    }
+                    var answer = CaptureDeleteVisuals(dialog).OfType<Button>()
+                        .FirstOrDefault(b => Equals(b.Content, approve ? "Move to Recycle Bin" : "Cancel"));
+                    if (answer == null) { dialog.Close(); continue; }
+                    matched = true;
+                    answer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+            };
+            timer.Start();
+            try { trigger(); ScPumpUntil(() => confirmations > 0, title == null ? 300 : 3000); Pump(); }
+            finally { timer.Stop(); }
+            return title == null ? confirmations > 0 : confirmations == 1 && matched;
         }
 
         // ---------------- text recognition ----------------

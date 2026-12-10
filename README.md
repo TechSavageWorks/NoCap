@@ -8,10 +8,8 @@
 
 <p align="center">
   <a href="https://github.com/TechSavageWorks/NoCap/releases/latest"><img src="https://img.shields.io/github/v/release/TechSavageWorks/NoCap?label=latest&color=1765c5" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Windows-7%20SP1%20to%2011-0b1f43" alt="Windows 7 SP1 to 11">
-  <img src="https://img.shields.io/badge/.NET%20Framework-4.8-0b1f43" alt=".NET Framework 4.8">
-  <img src="https://img.shields.io/badge/price-free-ff8b17" alt="Free">
-  <img src="https://img.shields.io/badge/code-signed-08b9f2" alt="Code-signed">
+  <br>
+  Windows 7 SP1 to 11 · .NET Framework 4.8 · Free · Code-signed
 </p>
 
 <p align="center">
@@ -42,11 +40,11 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 ### Capture
 
 - **Every kind of capture:** region with a magnifier and arrow-key nudge, the last region, a window or control, full screen, a fixed-size region, a delayed capture, several regions at once, or a scrolling capture of a long or wide page. You scroll with the mouse wheel and NoCap joins the pieces, or NoCap scrolls for you.
-- **Point and click:** while you pick a region, pointing at a title bar highlights the whole window and pointing inside highlights just its content. Click once to take it, or turn the mouse wheel to step out to the screen or in to a single panel or button. Hold Ctrl or Shift to pick several icons, buttons or areas in one capture. Drag inside a numbered area to move it, or drag an edge or corner to resize it. Press Enter to finish.
+- **Point and click:** while you pick a region, pointing at a title bar highlights the whole window and pointing inside highlights just its content. Click once to take it, or turn the mouse wheel to step out to the screen or in to a single panel or button. Inside Remote Desktop, ScreenConnect, GoToAssist and other remote sessions, NoCap finds the remote windows, dialogs, panels and buttons in the picture, so pointing works there too. Hold Ctrl or Shift to pick several icons, buttons or areas in one capture.
 - **Capture widget:** a small window to set up a capture and take it with one big Capture button: picture, video or all-in-one (pick an area, then choose picture, video or GIF), what to capture, an effect such as a border or shadow, where to send it, a delay and your presets.
 - **Capture bar:** a small tab at the top of the screen opens into a bar of capture buttons when you point at it: region, window, full screen, scrolling, video, GIF, a delay, your recent captures, the editor and the library. Drag it to any edge of any screen. **Settings > Capture** lets you show or hide the bar.
 - **Your look for the selector:** in **Settings > Capture > Capture look**, set the outline's colour, thickness and line (solid, dashed, dotted), handles, the crosshair, the dimming, the size label, the magnifier and the pointer, or pick one of nine themes (High contrast, Neon, Light and more) and save your own.
-- **Hotkeys you choose:** press a combination to record it. NoCap warns when another app already owns it, including Windows 11's Snipping Tool on PrtScn. Hold the region shortcut for a scrolling capture (or another capture you choose). Your shortcuts keep working inside ScreenConnect, Remote Desktop and other remote-access windows.
+- **Hotkeys you choose:** press a combination to record it. NoCap warns when another app already owns it, including Windows 11's Snipping Tool on PrtScn. Hold the region shortcut for a scrolling capture (or another capture you choose). Your shortcuts keep working inside ScreenConnect, Remote Desktop, GoToAssist and other remote-access windows.
 - **Grab text:** copy the text out of any part of the screen (Windows 10 and newer).
 
 ### Edit and mark up
@@ -77,7 +75,7 @@ Expand a screenshot to view it here without leaving the README.
 <details>
 <summary>Library: every capture with where it came from</summary>
 
-<img src="docs/images/library.png" alt="NoCap library window, dark theme, a grid of captures with details and tags">
+<img src="docs/images/library.png" alt="NoCap Library in dark mode with Group by File type, capture thumbnails and details">
 
 </details>
 
@@ -132,10 +130,10 @@ Expand a screenshot to view it here without leaving the README.
 
 ### Taking a capture
 
-The region magnifier switches sides near the edges of the monitor under your pointer so the full zoom panel and colour readout stay visible.
+The region magnifier sits outside the capture frame and its size label whenever there is room, and switches sides near the edges of the monitor under your pointer so the full zoom panel and colour readout stay visible. It only covers the frame when there is nowhere else to put it.
 
-- **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in.
-- **Several things at once:** while you pick a region, Ctrl+click or Shift+click each icon, button or window you want (or Ctrl/Shift+drag boxes). Ctrl+click a picked one again to drop it. A plain click adds the last one and captures them all together; Enter finishes too.
+- **Region:** drag a box, or click once to take what's highlighted: the title bar takes the whole window, inside takes its content. The mouse wheel steps out and back in. In a remote session the remote window or dialog under the pointer is highlighted first, and the wheel steps in to its panels and buttons.
+- **Several things at once:** in the Capture widget, choose **Picture → What to capture → Several areas**. Click items or draw boxes, then drag inside a picked box to move it or drag its edge or a handle to resize it. Click a different box to show its handles. Release to keep the edit; Esc during a drag restores that box. Delete removes the active box, Backspace removes the last pick, and **Enter** takes the screenshot. In regular Region mode, Ctrl/Shift+click or drag still collects picks and lets you edit them without holding a modifier; a plain new pick outside those boxes adds the last area and captures. Each area remains a separate image piece in the editor.
 - **Hold for scrolling:** hold PrtScn instead of tapping it for a scrolling capture of the window under the pointer. Change what holding does in **Settings > Hotkeys > Hold to capture**.
 - **Capture widget:** pick **Picture**, **Video** or **All-in-one** on the left, set what to capture, an effect and where to share it, flip the switches, then press **Capture** (or **Record**). The widget steps aside while you capture and comes back after. Open it on demand from the tray, **Settings > Capture**, or the editor's **Capture** menu.
 - **Capture bar:** point at the small tab at the top of the screen and the bar opens. Click a capture, or the clock first to wait 3, 5 or 10 seconds. **Recent** shows your latest captures (click one to edit it), and **More** has the other captures, **Dock at**, **Keep it open** and **Hide the capture bar**. Drag it by its dots to another edge or screen. It never takes the focus from the window you're working in, so **Window** captures that window, and it stays out of your captures.
@@ -202,6 +200,8 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 </details>
 
 ### Recent captures and the library
+
+- **Group by:** In the Library toolbar, choose **Date captured**, **Name**, **App** or **File type** to put matching captures into labeled sections. The existing sort applies within each section. Click a group heading (or use **Tab** and **Enter**) to collapse or expand it. The heading keeps its capture count visible, and hidden captures aren’t selected by grid shortcuts. Choose **None** for the original grid. Your Group by choice is remembered.
 
 - **Before and after** - Select two screenshots in Library, right-click, and choose **Before and after > Side by side** or **Stacked**. The older capture goes first. Edit the labels in the editor, then save or copy the comparison.
 

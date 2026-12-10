@@ -176,10 +176,18 @@ namespace NoCap.Editor
             return item;
         }
 
-        private Annotation NewPiece(BitmapSource piece, Point at) => new Annotation
+        private Annotation NewPiece(BitmapSource piece, Point at)
+        {
+            var item = PieceItem(piece, at);
+            item.Colour = _colour; item.Stroke = _stroke;
+            return item;
+        }
+
+        /// <summary>A picture piece at its real pixel size with its top-left at the given point (also each area of a multi-area capture).</summary>
+        internal static Annotation PieceItem(BitmapSource piece, Point at) => new Annotation
         {
             Kind = Tool.Stamp, StampId = PieceId, StampData = PixelArea.Png(piece),
-            A = at, B = at + new Vector(piece.PixelWidth, piece.PixelHeight), Colour = _colour, Stroke = _stroke,
+            A = at, B = at + new Vector(piece.PixelWidth, piece.PixelHeight), Colour = Color.FromRgb(0xE5, 0x39, 0x35), Stroke = 3,
         };
 
         /// <summary>The area as it looks (markup included), cut to its bounds; outside an ellipse or outline is see-through.</summary>

@@ -24,7 +24,6 @@ namespace NoCap
         {
             TestStitching();
             TestMultiArea();
-            TestEditPickedAreas();
             TestFixedClamp();
             TestDelays(settings);
             TestPresets();
@@ -223,34 +222,42 @@ namespace NoCap
                     var source = CaptureGeometry.ToBgraSource(clear);
                     var back = ReadPixels(source);
                     Check(source.PixelWidth == 35 && (back[20] >> 24) == 0 && back[0] == src[5 * W + 5], "multi-area: transparency survives into the editor image");
+
+                    // each area stays its own piece in the editor; screen coordinates (offset by 100) map onto the picture
+                    var onScreen = areas.Select(a => new DRect(a.X + 100, a.Y + 100, a.Width, a.Height)).ToList();
+                    var bounds = new DRect(105, 105, 35, 30);
+                    var split = MultiPieces.Split(clear, bounds, onScreen, transparent: true);
+                    Check(split != null && split.Value.Pieces.Count == 3 && split.Value.Pieces.All(p => p.IsPiece), "multi-area: each area opens as its own piece");
+                    if (split != null)
+                    {
+                        var second = split.Value.Pieces[1].Box;
+                        Check(Math.Abs(second.X - 25) < 0.01 && Math.Abs(second.Y - 15) < 0.01 && Math.Abs(second.Width - 10) < 0.01 && Math.Abs(second.Height - 15) < 0.01,
+                            "multi-area: a piece sits where its area was, at its own size (" + second + ")");
+                        var canvas = ReadPixels(split.Value.Canvas);
+                        Check(split.Value.Canvas.PixelWidth == 35 && split.Value.Canvas.PixelHeight == 30 && canvas.All(px => px == 0), "multi-area: the pieces lie on a blank see-through canvas");
+                        var doc = new NoCap.Editor.EditorDocument { Image = split.Value.Canvas };
+                        doc.Items.AddRange(split.Value.Pieces);
+                        var flat = ReadPixels(NoCap.Editor.EditorWindow.RenderDocument(doc));
+                        bool same = true;
+                        foreach (var (x, y) in new[] { (0, 0), (34, 29), (12, 3), (25, 15), (20, 0), (2, 25) }) same &= flat[y * 35 + x] == back[y * 35 + x];
+                        Check(same, "multi-area: the saved picture of the pieces matches the flat capture");
+                        // a pixelate over a piece works on the piece, not the blank canvas under it
+                        doc.Items.Add(new NoCap.Editor.Annotation { Kind = NoCap.Editor.Tool.Pixelate, A = new Point(25, 15), B = new Point(35, 30), Stroke = 4 });
+                        var hidden = ReadPixels(NoCap.Editor.EditorWindow.RenderDocument(doc));
+                        bool opaque = true; int changed = 0;
+                        for (int y = 15; y < 30; y++) for (int x = 25; x < 35; x++) { opaque &= ((uint)hidden[y * 35 + x] >> 24) == 255; if (hidden[y * 35 + x] != back[y * 35 + x]) changed++; }
+                        Check(opaque && changed > 0, "multi-area: pixelate over a piece pixelates the piece, not the empty canvas under it (" + changed + " pixels changed)");
+                        var result = new CaptureResult { Image = source, Pointer = new NoCap.Editor.Annotation { Kind = NoCap.Editor.Tool.Rectangle } };
+                        MultiPieces.Apply(result, clear, bounds, onScreen, transparent: true);
+                        var items = CapturePipeline.EditableItems(result);
+                        Check(items.Count == 4 && items.Take(3).All(p => p.IsPiece) && items[3] == result.Pointer, "multi-area: the pointer stays on top of the pieces");
+                    }
+                    var white2 = MultiPieces.Split(white, bounds, onScreen, transparent: false);
+                    Check(white2 != null && ReadPixels(white2.Value.Canvas).All(px => px == unchecked((int)0xFFFFFFFF)), "multi-area: a white canvas when transparency is off");
+                    Check(MultiPieces.Split(clear, bounds, onScreen.Take(1).ToList(), true) == null, "multi-area: a single area stays one flat picture");
                 }
             }
             Throws(() => { using (var b = CaptureGeometry.ToBitmap(src, W, H)) CaptureGeometry.ComposeMulti(b, new[] { new DRect(100, 100, 5, 5) }, true); }, "No area", "multi-area: nothing selected is refused");
-        }
-
-        private static void TestEditPickedAreas()
-        {
-            var bounds = new DRect(0, 0, 200, 150);
-            using (var bitmap = CaptureGeometry.ToBitmap(ScrollPage(bounds.Width, bounds.Height), bounds.Width, bounds.Height))
-            using (var picker = new RegionSelector(bitmap, bounds, showMagnifier: false) { Mode = PickerMode.Multi })
-            {
-                picker.TestDrag(new DPoint(20, 20), new DPoint(59, 49), add: true);
-                picker.TestDrag(new DPoint(120, 90), new DPoint(154, 119), add: true);
-                var untouched = new DRect(120, 90, 35, 30);
-                picker.TestEditPicked(new DPoint(40, 35), new DPoint(50, 55));
-                Check(picker.Picked.SequenceEqual(new[] { new DRect(30, 40, 40, 30), untouched }),
-                    "multi-area: interior drag moves the first area without changing pick order");
-                picker.TestEditPicked(new DPoint(69, 69), new DPoint(79, 84));
-                var resized = new DRect(30, 40, 50, 45);
-                Check(picker.Picked.SequenceEqual(new[] { resized, untouched }),
-                    "multi-area: a corner drag resizes both sides");
-                picker.TestEditPicked(new DPoint(55, 40), new DPoint(55, 20), cancel: true);
-                Check(picker.Picked.SequenceEqual(new[] { resized, untouched }),
-                    "multi-area: Escape cancels the drag and keeps all picks");
-                picker.TestEditPicked(new DPoint(30, 60), new DPoint(-30, 70));
-                Check(picker.Picked.SequenceEqual(new[] { new DRect(0, 40, 80, 45), untouched }),
-                    "multi-area: edge resize clamps to the capture bounds and leaves the other sides fixed");
-            }
         }
 
         // ---------------- fixed-size frame ----------------
@@ -288,6 +295,29 @@ namespace NoCap
             var reduced = CaptureGeometry.PlaceMagnifier(new DPoint(35, 80), lens, small);
             Check(small.Contains(reduced) && reduced.Width > 0 && reduced.Height < lens.Height,
                 "capture magnifier: the entire panel fits a viewport smaller than the readout");
+
+            // James, Dec 9 2026: the lens sits outside the capture frame whenever the screen has room for it
+            var desk = new DRect(0, 0, 1920, 1080);
+            var upLeft = new DRect(40, 40, 260, 540);   // dragged from the bottom right up to the top left
+            var lensUp = CaptureGeometry.PlaceMagnifier(new DPoint(40, 40), lens, desk, upLeft);
+            Check(desk.Contains(lensUp) && !lensUp.IntersectsWith(upLeft) && lensUp.Size == lens,
+                "capture magnifier: dragging up to the top-left corner keeps the lens outside the frame (" + lensUp + ")");
+            var downRight = new DRect(300, 200, 400, 300);
+            var plain = CaptureGeometry.PlaceMagnifier(new DPoint(700, 500), lens, desk);
+            Check(CaptureGeometry.PlaceMagnifier(new DPoint(700, 500), lens, desk, downRight) == plain && !plain.IntersectsWith(downRight),
+                "capture magnifier: a drag down and right keeps the usual spot beside the pointer");
+            var upRight = new DRect(300, 200, 400, 300);   // pointer at its top-right corner
+            var lensUr = CaptureGeometry.PlaceMagnifier(new DPoint(699, 200), lens, desk, upRight);
+            Check(!lensUr.IntersectsWith(upRight) && desk.Contains(lensUr), "capture magnifier: top-right corner drag stays outside the frame");
+            var hovered = new DRect(800, 400, 200, 150);   // a hovered item with the pointer inside it
+            var lensIn = CaptureGeometry.PlaceMagnifier(new DPoint(850, 450), lens, desk, hovered);
+            Check(!lensIn.IntersectsWith(hovered) && desk.Contains(lensIn), "capture magnifier: a hovered item's frame stays clear");
+            var label = new DRect(40, 10, 300, 24);
+            var lensLabel = CaptureGeometry.PlaceMagnifier(new DPoint(40, 40), lens, desk, upLeft, label);
+            Check(!lensLabel.IntersectsWith(upLeft) && !lensLabel.IntersectsWith(label), "capture magnifier: keeps off the size label too");
+            var whole = CaptureGeometry.PlaceMagnifier(new DPoint(960, 540), lens, desk, desk);
+            Check(whole == CaptureGeometry.PlaceMagnifier(new DPoint(960, 540), lens, desk),
+                "capture magnifier: a frame with no room around it keeps the lens beside the pointer");
         }
 
         private static void TestDelays(AppSettings settings)

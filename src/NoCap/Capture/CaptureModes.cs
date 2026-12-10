@@ -107,6 +107,7 @@ namespace NoCap.Capture
                         Pointer = pointer?.InCapture(img, picker.SelectedRegion, picker.SelectedRegions),
                     };
                     result.Info = CaptureInfoBuilder.ForWindow(picker.SelectedWindow, picker.SelectedRegion, action.ToString(), picker.SelectedTitle);
+                    MultiPieces.Apply(result, img, picker.SelectedRegion, picker.SelectedRegions, picker.MultiTransparent);
                     if (action == CaptureAction.FixedRegion) // "Capture last region" repeats the frame
                         s.LastRegion = new[] { result.Region.X, result.Region.Y, result.Region.Width, result.Region.Height };
                     return result;

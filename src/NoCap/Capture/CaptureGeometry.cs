@@ -43,8 +43,14 @@ namespace NoCap.Capture
             return monitors.OrderBy(m => DistanceSquared(p, m)).First();
         }
 
-        /// <summary>Place the entire lens and its readout beside the pointer on one physical monitor.</summary>
-        public static Rectangle PlaceMagnifier(Point pointer, Size natural, Rectangle screen)
+        /// <summary>
+        /// Place the entire lens and its readout beside the pointer on one physical monitor. When it would cover the
+        /// capture frame (<paramref name="avoid"/>[0], plus any further parts such as the size label), it moves to
+        /// the nearest spot on that monitor clear of them: another corner of the pointer, or just outside an edge of
+        /// the frame. Only when nothing fits (a frame that fills the screen, a screen edge) does it stay beside the
+        /// pointer over the frame.
+        /// </summary>
+        public static Rectangle PlaceMagnifier(Point pointer, Size natural, Rectangle screen, params Rectangle[] avoid)
         {
             if (natural.Width <= 0 || natural.Height <= 0 || screen.Width <= 0 || screen.Height <= 0) return Rectangle.Empty;
             int margin = Math.Min(4, (Math.Min(screen.Width, screen.Height) - 1) / 2);
@@ -52,16 +58,49 @@ namespace NoCap.Capture
             double scale = Math.Min(1, Math.Min((double)screen.Width / natural.Width, (double)screen.Height / natural.Height));
             int w = Math.Max(1, (int)Math.Floor(natural.Width * scale));
             int h = Math.Max(1, (int)Math.Floor(natural.Height * scale));
+            const int gap = 24, edgeGap = 8;
             int Position(int p, int start, int end, int length)
             {
-                const int gap = 24;
                 int after = p + gap, before = p - gap - length;
                 if (after + length <= end) return Math.Max(start, after);
                 if (before >= start) return Math.Min(end - length, before);
                 return end - p >= p - start ? end - length : start;
             }
-            return new Rectangle(Position(pointer.X, screen.Left, screen.Right, w),
+            var beside = new Rectangle(Position(pointer.X, screen.Left, screen.Right, w),
                 Position(pointer.Y, screen.Top, screen.Bottom, h), w, h);
+            var clear = avoid == null ? new Rectangle[0] : avoid.Where(a => a.Width > 0 && a.Height > 0).ToArray();
+            if (clear.Length == 0 || !clear.Any(a => a.IntersectsWith(beside))) return beside;
+
+            var frame = avoid[0];
+            var spots = new List<Rectangle>
+            {
+                // the pointer's other corners first, then just outside each edge of the frame
+                new Rectangle(pointer.X + gap, pointer.Y + gap, w, h),
+                new Rectangle(pointer.X - gap - w, pointer.Y + gap, w, h),
+                new Rectangle(pointer.X + gap, pointer.Y - gap - h, w, h),
+                new Rectangle(pointer.X - gap - w, pointer.Y - gap - h, w, h),
+            };
+            if (frame.Width > 0 && frame.Height > 0)
+            {
+                spots.Add(new Rectangle(frame.Right + edgeGap, beside.Y, w, h));
+                spots.Add(new Rectangle(frame.Left - edgeGap - w, beside.Y, w, h));
+                spots.Add(new Rectangle(beside.X, frame.Bottom + edgeGap, w, h));
+                spots.Add(new Rectangle(beside.X, frame.Top - edgeGap - h, w, h));
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var keepOff = pass == 0 ? clear : new[] { frame };
+                Rectangle best = Rectangle.Empty;
+                long bestDistance = long.MaxValue;
+                foreach (var spot in spots)
+                {
+                    if (!screen.Contains(spot) || spot.Contains(pointer) || keepOff.Any(a => a.Width > 0 && a.IntersectsWith(spot))) continue;
+                    long d = DistanceSquared(pointer, spot);
+                    if (d < bestDistance) { best = spot; bestDistance = d; }
+                }
+                if (!best.IsEmpty) return best;
+            }
+            return beside;
         }
 
         private static long DistanceSquared(Point p, Rectangle r)

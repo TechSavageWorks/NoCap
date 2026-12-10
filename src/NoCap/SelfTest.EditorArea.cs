@@ -127,6 +127,15 @@ namespace NoCap
                 Check(dup != null && dup.IsPiece && Near(At(flat, 41, 31), red, 2) && Near(At(flat, 111, 81), red, 2) && Near(At(flat, 112, 82), Colors.White, 2), "duplicating an area keeps the original and adds a copy beside it");
                 editor.Undo();
 
+                // flipping the picture mirrors a piece's own pixels too (white strip left of the red square ends up on its right)
+                editor.SetArea(PixelArea.Rectangle(new Rect(30, 30, 70, 40)));
+                var strip = editor.LiftArea(false);
+                editor.Flip(true);
+                flat = editor.RenderFinal();
+                Check(strip != null && Near(At(flat, 145, 50), red, 2) && Near(At(flat, 205, 50), Colors.White, 2), "flipping the picture mirrors a piece's pixels as well as its place");
+                editor.Undo(); editor.Undo();
+                editor.SelectTool(Tool.Area);
+
                 // a copied area pastes back into NoCap as a piece
                 editor.SetArea(PixelArea.Rectangle(square));
                 editor.CopyArea();

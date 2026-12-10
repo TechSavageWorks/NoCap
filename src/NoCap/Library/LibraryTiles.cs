@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -14,18 +15,37 @@ namespace NoCap.Library
     {
         public LibraryItem[] Items;
         public int Index;
+        public string GroupKey, Heading;
+        public int GroupCount;
+        public bool Collapsed;
+        public int Start;
     }
 
     /// <summary>A row's visual: reuses its tiles when the list recycles it for another row.</summary>
     internal sealed class LibraryRowView : StackPanel
     {
         private readonly List<LibraryTile> _tiles = new List<LibraryTile>();
+        private readonly StackPanel _cards = new StackPanel { Orientation = Orientation.Horizontal };
+        private readonly TextBlock _heading = new TextBlock
+        {
+            FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        internal Button GroupButton { get; } = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(6, 12, 6, 4),
+            MinHeight = 30, Padding = new Thickness(10, 0, 10, 0), Visibility = Visibility.Collapsed,
+        };
         private LibraryWindow _owner;
 
         public LibraryRowView()
         {
-            Orientation = Orientation.Horizontal;
             Margin = new Thickness(8, 0, 8, 0);
+            _heading.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
+            GroupButton.Content = _heading;
+            AutomationProperties.SetAutomationId(GroupButton, "LibraryGroupHeader");
+            GroupButton.Click += (s, e) => _owner?.ToggleGroup(DataContext as LibraryRow, GroupButton.IsKeyboardFocusWithin);
+            Children.Add(GroupButton);
+            Children.Add(_cards);
             DataContextChanged += (s, e) => Bind(e.NewValue as LibraryRow);
             Loaded += (s, e) => Bind(DataContext as LibraryRow);
         }
@@ -34,12 +54,18 @@ namespace NoCap.Library
         {
             _owner = _owner ?? Window.GetWindow(this) as LibraryWindow ?? LibraryWindow.Instance;
             if (_owner == null) return;
+            bool hasHeading = row?.Heading != null;
+            GroupButton.Visibility = hasHeading ? Visibility.Visible : Visibility.Collapsed;
+            _heading.Text = hasHeading ? (row.Collapsed ? "▸  " : "▾  ") + row.Heading + "  (" + row.GroupCount.ToString("N0") + ")" : "";
+            string action = hasHeading ? (row.Collapsed ? "Expand " : "Collapse ") + row.Heading + " (" + row.GroupCount.ToString("N0") + ")" : "";
+            GroupButton.ToolTip = hasHeading ? action : null;
+            AutomationProperties.SetName(GroupButton, action);
             int n = row?.Items?.Length ?? 0;
             while (_tiles.Count < n)
             {
                 var t = new LibraryTile(_owner);
                 _tiles.Add(t);
-                Children.Add(t);
+                _cards.Children.Add(t);
             }
             for (int i = 0; i < _tiles.Count; i++)
             {
@@ -60,6 +86,7 @@ namespace NoCap.Library
         private readonly Border _starHost; // the click target for the star: bigger than the glyph, never starts a drag
         private readonly TextBlock _badge = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, Padding = new Thickness(5, 1, 5, 1) };
         private readonly Border _badgeHost;
+        internal Button DeleteButton { get; }
         private Point? _pressAt;
         private bool _hover;
         private bool _selectOnRelease;
@@ -104,6 +131,8 @@ namespace NoCap.Library
             picture.Children.Add(frame);
             picture.Children.Add(_starHost);
             picture.Children.Add(_badgeHost);
+            DeleteButton = CaptureFiles.MakeDeleteButton(() => { if (Item != null) _owner.DeleteTile(Item); });
+            picture.Children.Add(DeleteButton);
             var stack = new DockPanel();
             var text = new StackPanel { Margin = new Thickness(2, 6, 2, 0) };
             text.Children.Add(_name);
@@ -141,6 +170,7 @@ namespace NoCap.Library
             Item = item;
             if (item == null) { _image.Source = null; return; }
             if (Math.Abs(Width - (_owner.TileWidth + 16)) > 0.5) ApplySize();
+            CaptureFiles.NameDeleteButton(DeleteButton, item.Name);
             _name.Text = item.Name;
             _meta.Text = item.Time.ToString("g") + (string.IsNullOrEmpty(item.App) ? "" : " · " + item.App);
             ToolTip = item.Name + (string.IsNullOrEmpty(item.WindowTitle) ? "" : "\n" + item.WindowTitle);
