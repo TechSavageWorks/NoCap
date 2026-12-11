@@ -451,7 +451,7 @@ namespace NoCap.Capture
         /// <summary>
         /// What the fixed columns beside the band show below the first view. When the bottom of a fixed strip is quiet
         /// (its last rows are the same, like a sidebar's background and its edge line), each column carries on in its own
-        /// colour, as a taller window would look. Otherwise the strip's most common colour fills it. Nothing is repeated.
+        /// colour, as a taller window would look. Otherwise each column uses its own most common colour. Nothing is repeated.
         /// </summary>
         private int[] SideFill(int[] frame, int top, int bottom)
         {
@@ -470,16 +470,23 @@ namespace NoCap.Capture
                 }
                 if (quiet) { for (int x = from; x < to; x++) fill[x] = frame[last * _w + x]; continue; }
                 var counts = new Dictionary<int, int>();
-                int bestColour = frame[last * _w + from], bestCount = 0;
-                for (int y = top; y < bottom; y += 2)
-                    for (int x = from; x < to; x += 2)
+                for (int x = from; x < to; x++)
+                {
+                    counts.Clear();
+                    int bestColour = frame[last * _w + x], bestCount = 0;
+                    for (int y = top; y < bottom; y++)
                     {
-                        int c = frame[y * _w + x];
-                        counts.TryGetValue(c, out int n);
-                        counts[c] = ++n;
-                        if (n > bestCount) { bestCount = n; bestColour = c; }
+                        int colour = frame[y * _w + x];
+                        counts.TryGetValue(colour, out int count);
+                        counts[colour] = ++count;
+                        if (count > bestCount)
+                        {
+                            bestCount = count;
+                            bestColour = colour;
+                        }
                     }
-                for (int x = from; x < to; x++) fill[x] = bestColour;
+                    fill[x] = bestColour;
+                }
             }
             return fill;
         }
