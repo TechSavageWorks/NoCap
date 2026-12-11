@@ -115,6 +115,25 @@ namespace NoCap
                     if (r.Pixels[y * SfW + x] != (x == SfSide - 1 ? SfLine : SfPanel)) { sideOk = false; break; }
             Check(sideOk, "scroll frames: the sidebar keeps its own height; below it only its background and edge line carry on");
 
+            // A control at the seam makes the last rows noisy. Its wider grey panel must not cover the dark strip.
+            const int grey = unchecked((int)0xFF494949);
+            var twoTone = offsets.Select(offset =>
+            {
+                var frame = SfWindow(offset);
+                for (int y = SfHeader; y < SfH - SfFooter; y++)
+                    for (int x = 0; x < SfSide; x++)
+                        frame[y * SfW + x] = x == 8 ? SfLine : x < 8 ? SfPanel :
+                            y == SfH - SfFooter - 2 && x >= 12 && x <= 20 ? SfButton : grey;
+                return frame;
+            }).ToList();
+            var twoToneResult = ScrollStitcher.Stitch(twoTone, SfW, SfH, SfOptions());
+            Check(twoToneResult.Height == expectH && twoToneResult.BandLeft == SfSide &&
+                Enumerable.Range(0, SfH - SfFooter).All(y => Enumerable.Range(0, SfSide)
+                    .All(x => twoToneResult.Pixels[y * SfW + x] == twoTone[0][y * SfW + x])) &&
+                Enumerable.Range(SfH - SfFooter, expectH - SfH).All(y => Enumerable.Range(0, SfSide)
+                    .All(x => twoToneResult.Pixels[y * SfW + x] == (x == 8 ? SfLine : x < 8 ? SfPanel : grey))),
+                "scroll frames: a mixed-color sidebar extends each background and divider without repeating the control");
+
             // ---- each card's text rows occur once: nothing repeated to fill space ----
             var hashes = new Dictionary<string, int>();
             for (int y = SfHeader; y < r.Height - SfFooter; y++)
