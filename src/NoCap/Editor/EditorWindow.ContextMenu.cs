@@ -195,9 +195,9 @@ namespace NoCap.Editor
             NcMenu.Item(m, "front", "Bring to _front", BringToFront, "Ctrl+Shift+]", EditorIcons.Front, any && !onTop);
             NcMenu.Item(m, "back", "Send to _back", SendToBack, "Ctrl+Shift+[", EditorIcons.Back, any && !atBottom);
             NcMenu.Separator(m);
-            NcMenu.Item(m, "style", "Edit _styleâ€¦", EditStyle, null, EditorIcons.Styles, any);
+            NcMenu.Item(m, "style", "Edit _style…", EditStyle, null, EditorIcons.Styles, any);
             bool presetable = any && !_selection.All(a => a.Kind == Tool.Crop || a.Kind == Tool.CutOut);
-            NcMenu.Item(m, "preset", "Save as pr_esetâ€¦", SaveSelectionAsPreset, null, null, presetable);
+            NcMenu.Item(m, "preset", "Save as pr_eset…", SaveSelectionAsPreset, null, null, presetable);
             NcMenu.Separator(m);
             NcMenu.Item(m, "openclipboard", "_Open image from clipboard", () => PasteAsTab(), null, EditorIcons.FromClipboard, CaptureModes.ClipboardHasImage());
             return m;
@@ -686,7 +686,7 @@ namespace NoCap.Editor
             bool show = fav || host.IsMouseOver || (button != null && button.IsMouseOver);
             host.Visibility = show ? Visibility.Visible : Visibility.Hidden;
             var glyph = (TextBlock)host.Child;
-            glyph.Text = fav ? "â˜…" : "â˜†";
+            glyph.Text = fav ? "★" : "☆";
             glyph.SetResourceReference(TextBlock.ForegroundProperty, fav ? "Nc.Warning" : "Nc.Text");
             host.SetResourceReference(Border.BackgroundProperty, host.IsMouseOver ? "Nc.Hover" : "Nc.Panel");
             host.ToolTip = fav ? "Remove from favourites" : "Add to favourites";

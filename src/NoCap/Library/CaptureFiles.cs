@@ -443,7 +443,7 @@ namespace NoCap.Library
             if (paths == null || paths.Count == 0) return false;
             var names = paths.Select(Path.GetFileName).ToList();
             string what = names.Count == 1 ? names[0] : names.Count + " captures";
-            string list = names.Count == 1 ? null : string.Join("\n", names.Take(12)) + (names.Count > 12 ? "\nâ€¦ and " + (names.Count - 12) + " more" : "");
+            string list = names.Count == 1 ? null : string.Join("\n", names.Take(12)) + (names.Count > 12 ? "\n… and " + (names.Count - 12) + " more" : "");
             return NcDialog.Ask(owner, "Move " + what + " to the Recycle Bin?", "You can restore " + (names.Count == 1 ? "it" : "them") + " from the Recycle Bin. Tags and favourites for " + (names.Count == 1 ? "it" : "them") + " are removed from the library.", list, "Move to Recycle Bin", "Cancel", true, DialogKind.Confirm) == true;
         }
 
@@ -515,7 +515,7 @@ namespace NoCap.Library
             }
             NcMenu.Item(m, "folder", "Show in _folder", t.ShowInFolder, null, Icons.Folder, one && t.ShowInFolder != null);
             NcMenu.Separator(m);
-            NcMenu.Item(m, "rename", "_Renameâ€¦", t.Rename, "F2", null, one && t.Rename != null);
+            NcMenu.Item(m, "rename", "_Rename…", t.Rename, "F2", null, one && t.Rename != null);
             if (t.SetFavourite != null)
             {
                 bool fav = t.Favourite;

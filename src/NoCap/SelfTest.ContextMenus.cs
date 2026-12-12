@@ -456,7 +456,7 @@ namespace NoCap
                 "a recent capture that isn't a favourite offers Add to favourites, and its star stays out of sight until the pointer is over it");
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
             Pump();
-            Check(Fav(newest) && editor.IsRecentFavourite(newest) && EditorWindow.RecentStarShown(StarOf(newest)) && ((TextBlock)StarOf(newest).Child).Text == "â˜…",
+            Check(Fav(newest) && editor.IsRecentFavourite(newest) && EditorWindow.RecentStarShown(StarOf(newest)) && ((TextBlock)StarOf(newest).Child).Text == "★",
                 "Add to favourites marks it in the library and shows a filled star on its thumbnail");
             m = editor.BuildRecentMenu(newest);
             Check((string)NcMenu.Find(m, "favourite").Header == "Remove from fa_vourites", "the menu then offers Remove from favourites");
