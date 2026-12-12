@@ -38,7 +38,7 @@ namespace NoCap.Editor
         public static Func<BitmapSource, Task<IList<Rect>>> SmartRedact { get; set; }
 
         /// <summary>Recognises the text in an image. Null when not available.</summary>
-        public static Func<BitmapSource, Task<string>> GrabText { get; set; }
+        public static Func<BitmapSource, Task<NoCap.Text.OcrResult>> GrabText { get; set; }
 
         public static Func<string, Window, Task<bool>> EditGif { get; set; }
 

@@ -103,8 +103,9 @@ namespace NoCap.Editor
         internal ContextMenu SelectionBoxMenu(Point p)
         {
             if (_tool != Tool.Select || !_band.HasValue) return null;
+            bool inside = _band.Value.Contains(p);
             if (_mode == DragMode.Band) OnUp(_surface, null);
-            return _band.HasValue && _band.Value.Contains(p) ? BuildAreaMenu(_band) : null;
+            return _band.HasValue && inside ? BuildAreaMenu(_band) : null;
         }
 
         internal void TestSelectionBox(Point a, Point b, bool release)

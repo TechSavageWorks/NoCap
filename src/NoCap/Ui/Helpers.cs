@@ -150,12 +150,12 @@ namespace NoCap.Ui
     internal static class ClipboardHelper
     {
         public static bool TrySetText(string text) => TextClipboard.Write(text ?? "");
-        public static Task<bool> TrySetTextAsync(string text)
+        public static Task<bool> TrySetTextAsync(string text, byte[] richText = null)
         {
             var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var worker = new Thread(() =>
             {
-                try { result.SetResult(TrySetText(text)); }
+                try { result.SetResult(TextClipboard.Write(text ?? "", richText)); }
                 catch (Exception ex) { Log.Warn("Clipboard text copy failed: " + ex.Message); result.SetResult(false); }
             }) { IsBackground = true, Name = "NoCap text clipboard" };
             worker.SetApartmentState(ApartmentState.STA);

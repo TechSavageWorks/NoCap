@@ -28,7 +28,7 @@ namespace NoCap
             if (TextRecognizer.IsAvailable)
             {
                 ActionHandlers[CaptureAction.GrabText] = () => GrabTextAction.Run(this);
-                EditorExtensions.GrabText = image => TextRecognizer.GrabTextAsync(image, Settings.GrabTextKeepLineBreaks);
+                EditorExtensions.GrabText = TextRecognizer.RecognizeAsync;
                 EditorExtensions.SmartRedact = async image =>
                 {
                     var result = await TextRecognizer.RecognizeAsync(image);

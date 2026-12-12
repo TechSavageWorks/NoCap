@@ -18,11 +18,13 @@ namespace NoCap.Ui
         [DllImport("kernel32.dll")] private static extern bool GlobalUnlock(IntPtr handle);
         [DllImport("kernel32.dll")] private static extern IntPtr GlobalFree(IntPtr handle);
 
-        internal static bool Write(string text)
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormat(string format);
+
+        internal static bool Write(string text, byte[] richText = null)
         {
             const uint movableZeroed = 0x42, unicodeText = 13;
             var owner = new NativeWindow();
-            IntPtr memory = IntPtr.Zero;
+            IntPtr memory = IntPtr.Zero, rich = IntPtr.Zero;
             try
             {
                 owner.CreateHandle(new CreateParams { Parent = new IntPtr(-3) }); // HWND_MESSAGE
@@ -33,6 +35,18 @@ namespace NoCap.Ui
                 try { Marshal.Copy(text.ToCharArray(), 0, address, text.Length); }
                 finally { GlobalUnlock(memory); }
 
+                uint format = 0;
+                if (richText != null)
+                {
+                    format = RegisterClipboardFormat("Rich Text Format");
+                    if (format == 0) return false;
+                    rich = GlobalAlloc(movableZeroed, (UIntPtr)checked((uint)richText.Length + 1));
+                    if (rich == IntPtr.Zero) return false;
+                    var data = GlobalLock(rich);
+                    if (data == IntPtr.Zero) return false;
+                    try { Marshal.Copy(richText, 0, data, richText.Length); }
+                    finally { GlobalUnlock(rich); }
+                }
                 for (int attempt = 0; attempt < 41; attempt++)
                 {
                     if (attempt != 0) Thread.Sleep(50);
@@ -40,6 +54,11 @@ namespace NoCap.Ui
                     try
                     {
                         if (!EmptyClipboard()) continue;
+                        if (rich != IntPtr.Zero)
+                        {
+                            if (SetClipboardData(format, rich) == IntPtr.Zero) break;
+                            rich = IntPtr.Zero;
+                        }
                         if (SetClipboardData(unicodeText, memory) == IntPtr.Zero) break;
                         memory = IntPtr.Zero; // Windows now owns the allocation.
                         return true;
@@ -53,6 +72,7 @@ namespace NoCap.Ui
             finally
             {
                 if (memory != IntPtr.Zero) GlobalFree(memory);
+                if (rich != IntPtr.Zero) GlobalFree(rich);
                 if (owner.Handle != IntPtr.Zero) owner.DestroyHandle();
             }
         }

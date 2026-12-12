@@ -56,7 +56,7 @@ namespace NoCap
                     EditorExtensions.GrabText = image =>
                     {
                         received = image;
-                        return Task.FromResult("");
+                        return Task.FromResult(new NoCap.Text.OcrResult());
                     };
                     foreach (bool release in new[] { false, true })
                     {
