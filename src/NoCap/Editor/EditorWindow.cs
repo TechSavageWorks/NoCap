@@ -148,7 +148,14 @@ namespace NoCap.Editor
             _surface.VerticalAlignment = VerticalAlignment.Center;
             _surface.Background = Checkerboard();
             _surface.Cursor = Cursors.Cross;
-            RenderOptions.SetBitmapScalingMode(_imageView, BitmapScalingMode.HighQuality);
+            _imageView.SnapsToDevicePixels = true;
+            _zoomText.Cursor = Cursors.Hand;
+            _zoomText.MouseLeftButtonUp += (s, e) =>
+            {
+                if (_zoom == 1 && !_doc.FitMode) FitToWindow();
+                else SetZoom(1);
+                e.Handled = true;
+            };
             var canvasHost = new Border { Padding = new Thickness(12), Child = _surface };
             canvasHost.SetResourceReference(Border.BackgroundProperty, "Nc.Canvas");
             // Only the canvas: the Recents strip, properties and other scroll viewers keep their normal rails.
@@ -543,6 +550,7 @@ namespace NoCap.Editor
             if (Math.Abs(z - _zoom) > 0.002) SetZoom(z, true);
         }
 
+        internal Image CanvasImage => _imageView;
         public double Zoom => _zoom;
         internal void ZoomTo(double z) => SetZoom(z);
         public bool FollowsWindow => _doc != null && _doc.FitMode;
@@ -552,7 +560,13 @@ namespace NoCap.Editor
             // 1 image pixel = 1 DIP inside the surface; dividing by the DPI scale makes zoom 1 show true pixels.
             double s = _zoom / DpiScale;
             _scale.ScaleX = s; _scale.ScaleY = s;
-            _zoomText.Text = Math.Round(_zoom * 100) + "%";
+            // Never blend neighboring screenshot pixels at actual size or when magnifying.
+            RenderOptions.SetBitmapScalingMode(_imageView, _zoom >= 1
+                ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+            double percent = Math.Round(_zoom * 100);
+            _zoomText.Text = (_zoom < 1 && percent == 100 ? "<100" : percent.ToString()) + "%";
+            _zoomText.ToolTip = _zoom == 1 && !_doc.FitMode ? "Actual pixels. Click to fit the window."
+                : "Click for actual pixels (Ctrl+1). Zoom only changes the preview.";
         }
 
         private double? _pendingShiftWheelOffset;
@@ -1229,6 +1243,8 @@ namespace NoCap.Editor
 
         internal static BitmapSource RenderDocument(EditorDocument d)
         {
+            // An unannotated export needs no composition or alpha conversion.
+            if (d.Items.Count == 0 && d.Image.IsFrozen) return d.Image;
             int w = d.Image.PixelWidth, h = d.Image.PixelHeight;
             var g = new Grid { Width = w, Height = h };
             var img = new Image { Source = d.Image, Width = w, Height = h, Stretch = Stretch.Fill };
