@@ -20,29 +20,27 @@ namespace NoCap.Ui
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormat(string format);
 
-        // Publish a 32-bit top-down Windows DIB directly. CopyPixels writes into the
-        // allocation Windows takes ownership of, with no intermediate encoder or OLE flush.
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateDIBSection(IntPtr dc, [In] int[] info, uint usage,
+            out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr handle);
+
+        // Supply CF_BITMAP directly so WPF and WinForms do not have to synthesize
+        // a bitmap handle from a top-down CF_DIB. Windows owns the handle on success.
         internal static bool WriteImage(System.Windows.Media.Imaging.BitmapSource image)
         {
-            const uint moveable = 2, dib = 8;
-            const int header = 40;
+            const uint bitmapFormat = 2;
             var owner = new NativeWindow();
-            IntPtr memory = IntPtr.Zero;
+            IntPtr bitmap = IntPtr.Zero;
             try
             {
                 int width = image.PixelWidth, height = image.PixelHeight;
                 int stride = checked(width * 4), size = checked(height * stride);
-                memory = GlobalAlloc(moveable, (UIntPtr)checked((uint)(size + header)));
-                if (memory == IntPtr.Zero) return false;
-                var address = GlobalLock(memory);
-                if (address == IntPtr.Zero) return false;
-                try
-                {
-                    // BITMAPINFOHEADER: one plane, 32 bits per pixel, BI_RGB.
-                    Marshal.Copy(new[] { header, width, -height, (32 << 16) | 1, 0, size, 0, 0, 0, 0 }, 0, address, 10);
-                    image.CopyPixels(System.Windows.Int32Rect.Empty, IntPtr.Add(address, header), size, stride);
-                }
-                finally { GlobalUnlock(memory); }
+                var header = new[] { 40, width, -height, (32 << 16) | 1, 0, size, 0, 0, 0, 0 };
+                bitmap = CreateDIBSection(IntPtr.Zero, header, 0, out var address, IntPtr.Zero, 0);
+                if (bitmap == IntPtr.Zero || address == IntPtr.Zero) return false;
+                image.CopyPixels(System.Windows.Int32Rect.Empty, address, size, stride);
 
                 owner.CreateHandle(new CreateParams { Parent = new IntPtr(-3) });
                 for (int attempt = 0; attempt < 5; attempt++)
@@ -51,8 +49,8 @@ namespace NoCap.Ui
                     if (!OpenClipboard(owner.Handle)) continue;
                     try
                     {
-                        if (!EmptyClipboard() || SetClipboardData(dib, memory) == IntPtr.Zero) return false;
-                        memory = IntPtr.Zero;
+                        if (!EmptyClipboard() || SetClipboardData(bitmapFormat, bitmap) == IntPtr.Zero) return false;
+                        bitmap = IntPtr.Zero;
                         return true;
                     }
                     finally { CloseClipboard(); }
@@ -62,7 +60,7 @@ namespace NoCap.Ui
             catch (Exception ex) { Log.Warn("Image clipboard: " + ex.Message); return false; }
             finally
             {
-                if (memory != IntPtr.Zero) GlobalFree(memory);
+                if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
                 if (owner.Handle != IntPtr.Zero) owner.DestroyHandle();
             }
         }
