@@ -715,8 +715,38 @@ namespace NoCap.Library
             OnSelectionChanged();
         }
 
+        private int _copyVersion;
+        private readonly SemaphoreSlim _copyGate = new SemaphoreSlim(1);
+
+        internal async void CopyPickedImage(LibraryItem item)
+        {
+            if (!CaptureFiles.IsPicture(item.Path) || _selected.Count != 1 || !IsSelected(item)) return;
+            int version = ++_copyVersion;
+            await _copyGate.WaitAsync();
+            try
+            {
+                if (!_open || version != _copyVersion) return;
+                var doc = EditorWindow.FindOpenDocument(item.Path);
+                var image = doc != null ? (doc.Items.Count == 0 ? doc.Image : EditorWindow.RenderDocument(doc))
+                    : ProjectFile.IsProject(item.Path) ? CaptureFiles.CurrentImage(item.Path, out _)
+                    : await Task.Run(() => EditorWindow.LoadImageFile(item.Path));
+                if (!_open || version != _copyVersion) return;
+                if (!image.IsFrozen) image = (BitmapSource)image.GetAsFrozen();
+                var result = await CapturePipeline.StartClipboardCopy(image);
+                if (_open && version == _copyVersion)
+                    _work.Text = result.Copied ? "Copied to clipboard" : "Could not copy the image. Try again.";
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Library selection copy: " + ex.Message);
+                if (_open && version == _copyVersion) _work.Text = "Could not copy the image.";
+            }
+            finally { _copyGate.Release(); }
+        }
+
         private void OnSelectionChanged()
         {
+            ++_copyVersion;
             foreach (var t in _tiles) t.UpdateLook();
             ShowDetails();
         }
@@ -804,6 +834,7 @@ namespace NoCap.Library
             if (index < 0 || index >= _results.Count) return;
             Select(_results[index], false, extend);
             ScrollToItem(_results[index]);
+            if (!extend) CopyPickedImage(_results[index]);
         }
 
         // ---------------- actions ----------------
@@ -850,6 +881,7 @@ namespace NoCap.Library
         /// <summary>Copies the selected files, the same way a drag carries them (files plus, for one picture, the picture as it looks now).</summary>
         private void CopySelected()
         {
+            ++_copyVersion;
             var items = SelectedItems().Where(i => File.Exists(i.Path)).ToList();
             if (items.Count == 0) return;
             bool ok = CaptureFiles.Copy(items.Select(i => i.Path).ToList());
