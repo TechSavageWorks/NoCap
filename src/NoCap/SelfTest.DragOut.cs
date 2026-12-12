@@ -317,7 +317,7 @@ namespace NoCap
             Check(f.Contains(DataFormats.FileDrop) && f.Contains("FileNameW") && f.Contains("FileName") && f.Contains(CaptureFiles.PreferredDropEffect),
                 where + ": FileDrop (CF_HDROP), FileName, FileNameW and Preferred DropEffect for Explorer, the desktop and upload boxes (" + string.Join(", ", drop.Formats) + ")");
             if (expected.Length == 1)
-                Check(drop.Png && f.Contains(DataFormats.Bitmap) && f.Contains(DataFormats.Dib), where + ": and the picture as PNG, Bitmap and DIB for boxes that take pasted pictures");
+                Check(!drop.Png && !f.Contains("PNG") && !f.Contains(DataFormats.Bitmap) && !f.Contains(DataFormats.Dib), where + ": file drop without competing clipboard image formats");
         }
 
         private static Point ScreenCentre(FrameworkElement e) => e.PointToScreen(new Point(e.ActualWidth / 2, e.ActualHeight / 2));

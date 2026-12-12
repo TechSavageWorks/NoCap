@@ -456,7 +456,7 @@ namespace NoCap
                 "a recent capture that isn't a favourite offers Add to favourites, and its star stays out of sight until the pointer is over it");
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
             Pump();
-            Check(Fav(newest) && editor.IsRecentFavourite(newest) && EditorWindow.RecentStarShown(StarOf(newest)) && ((TextBlock)StarOf(newest).Child).Text == "★",
+            Check(Fav(newest) && editor.IsRecentFavourite(newest) && EditorWindow.RecentStarShown(StarOf(newest)) && ((TextBlock)StarOf(newest).Child).Text == "â˜…",
                 "Add to favourites marks it in the library and shows a filled star on its thumbnail");
             m = editor.BuildRecentMenu(newest);
             Check((string)NcMenu.Find(m, "favourite").Header == "Remove from fa_vourites", "the menu then offers Remove from favourites");
@@ -497,7 +497,9 @@ namespace NoCap
             Pump();
             Check(!editor.IsRecentFavourite(newest) && !EditorWindow.RecentStarShown(StarOf(newest)), "a favourite taken off in the library (or anywhere else) clears the strip's star too");
             var olderTile = editor.RecentButtons.First(b => EditorWindow.RecentPathOf(b) == older);
+            Clipboard.SetText("before recent click");
             olderTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, olderTile));
+            Check(Clipboard.ContainsImage(), "clicking a recent image copies it to the clipboard");
             Check(MarkShown(older) && !MarkShown(newest) && editor.RecentSelection.Count == 0,
                 "a plain click marks the current capture in Recents without adding it to the batch selection");
             int opened = editor.TabCount;
