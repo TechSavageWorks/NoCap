@@ -473,7 +473,11 @@ namespace NoCap.Editor
             OpenFileWithErrors(path);
             // Opening a tile marks it as the starting point for a batch. Opening a file from
             // elsewhere in the editor must not silently add it to a later copy, drag or Delete.
-            if (_doc?.IsAt(path) == true) _recentClickSeed = path;
+            if (_doc?.IsAt(path) == true)
+            {
+                _recentClickSeed = path;
+                CopyToClipboard();
+            }
         }
 
         /// <summary>Ctrl toggles one, Shift picks the run from the last clicked one (Ctrl+Shift adds the run).</summary>

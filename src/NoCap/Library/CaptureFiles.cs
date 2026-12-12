@@ -63,12 +63,12 @@ namespace NoCap.Library
         public static string DragFolder => Path.Combine(Path.GetTempPath(), "NoCap", "drag");
 
         /// <summary>
-        /// One DataObject for copy and for drag: FileDrop with real files (the saved capture, or the edited version
-        /// written as a PNG named after it under %TEMP%\NoCap\drag), and for a single picture also Bitmap,
+        /// Both operations offer FileDrop with real files (the saved capture, or the edited version
+        /// written as a PNG named after it under %TEMP%\NoCap\drag), and on the clipboard for a single picture also Bitmap,
         /// DeviceIndependentBitmap and "PNG". Chats, mail, Word, Paint and browsers take the picture; Explorer and the
         /// desktop take the file.
         /// </summary>
-        public static DataObject BuildData(IList<string> paths)
+        public static DataObject BuildData(IList<string> paths, bool forDrag = false)
         {
             var data = new DataObject();
             var files = new List<string>();
@@ -82,7 +82,8 @@ namespace NoCap.Library
                 {
                     var image = CurrentImage(p, out bool edited);
                     files.Add(edited ? ExportForDrag(image, Path.GetFileNameWithoutExtension(p)) : p);
-                    if (existing.Count == 1) single = image;
+                    // WebView drop targets can interpret a mixed file/image drag as pasted pixels.
+                    if (!forDrag && existing.Count == 1) single = image;
                 }
                 catch (Exception ex)
                 {
@@ -198,7 +199,7 @@ namespace NoCap.Library
             return ms;
         }
 
-        /// <summary>Puts the same DataObject a drag uses on the clipboard. False when it stayed busy.</summary>
+        /// <summary>Copies files and, for one picture, image formats. False when it stayed busy.</summary>
         public static bool Copy(IList<string> paths)
         {
             var data = BuildData(paths);
@@ -248,7 +249,7 @@ namespace NoCap.Library
             if (IsDragging) return DragDropEffects.None;
             var report = new DragReport();
             DataObject data;
-            try { data = BuildData(paths); }
+            try { data = BuildData(paths, forDrag: true); }
             catch (Exception ex) { Log.Warn("Drag out failed: " + ex.Message); report.Error = ex.Message; LastDrag = report; return DragDropEffects.None; }
             report.Formats = data.GetFormats(false);
             report.Files = data.GetData(DataFormats.FileDrop) as string[] ?? new string[0];

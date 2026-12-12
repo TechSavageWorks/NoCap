@@ -497,7 +497,9 @@ namespace NoCap
             Pump();
             Check(!editor.IsRecentFavourite(newest) && !EditorWindow.RecentStarShown(StarOf(newest)), "a favourite taken off in the library (or anywhere else) clears the strip's star too");
             var olderTile = editor.RecentButtons.First(b => EditorWindow.RecentPathOf(b) == older);
+            Clipboard.SetText("before recent click");
             olderTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, olderTile));
+            Check(Clipboard.ContainsImage(), "clicking a recent image copies it to the clipboard");
             Check(MarkShown(older) && !MarkShown(newest) && editor.RecentSelection.Count == 0,
                 "a plain click marks the current capture in Recents without adding it to the batch selection");
             int opened = editor.TabCount;
