@@ -1,6 +1,6 @@
 # Development handoff
 
-- **Recent Library icon 0.1.122** - At 53f13c8 the Windows Release build passed with warnings treated as errors. The Recent strip uses the toolbar's Library icon, tooltip support and click handler. SelfTest.LibraryAccess compares the icon geometry and size, checks the accessible name and tooltip, and retains the minimum-size and single-click checks.
+- **Recent Library icon 0.1.122** - The Windows Release build passed at 53f13c8. At f215f34 the toolbar's side margins made the Recent button request 36 DIP for its 32 DIP width. Removing the redundant margins passed the local layout and click checks in both themes at 44, 70 and 240 DIP. SelfTest.LibraryAccess compares the toolbar and Recent icon geometry and size, checks the accessible name and tooltip, and retains the minimum-size and single-click checks.
 
 - **Recent strip 0.1.121** - At a5c2a38 the Windows Release build passed with warnings treated as errors. An isolated WPF layout check exercised the strip at 44, 70 and 240 DIP in both themes with one Library callback per click. The fixed Open Library button shares the toolbar action and stays outside the scrolling thumbnails. SelfTest.LibraryAccess covers the minimum editor width and strip height.
 

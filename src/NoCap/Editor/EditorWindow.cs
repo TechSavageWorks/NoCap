@@ -375,6 +375,7 @@ namespace NoCap.Editor
             label.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
             header.Children.Add(label);
             RecentLibraryButton = IconButton(EditorIcons.Library, "Open Library", ShowLibrary);
+            RecentLibraryButton.Margin = new Thickness(0);
             RecentLibraryButton.MinHeight = 24;
             RecentLibraryButton.HorizontalAlignment = HorizontalAlignment.Center;
             header.Children.Add(RecentLibraryButton);
