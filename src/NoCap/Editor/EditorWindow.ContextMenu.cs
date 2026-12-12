@@ -467,6 +467,40 @@ namespace NoCap.Editor
             return tip.Length >= 2 ? Path.Combine(tip[1], tip[0]) : null;
         }
 
+        // Collapse rapid clicks before doing any pixel work. Keep only one STA writer
+        // active so a slow clipboard cannot finish an older copy after the latest one.
+        private int _recentCopyVersion;
+        private System.Threading.Tasks.Task _recentWriter = System.Threading.Tasks.Task.CompletedTask;
+
+        private async void QueueRecentCopy(EditorDocument document)
+        {
+            int version = ++_recentCopyVersion;
+            uint sequence = GetClipboardSequenceNumber();
+            bool writing = !_recentWriter.IsCompleted;
+            bool Current() => !_closing && version == _recentCopyVersion && document == _doc;
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(100);
+                if (!Current()) return;
+                await _recentWriter;
+                if (!Current() || (!writing && sequence != GetClipboardSequenceNumber())) return;
+
+                // Plain captures already have the finished pixels. Only markup needs WPF composition.
+                var image = document.Items.Count == 0 ? document.Image : RenderDocument(document);
+                if (!image.IsFrozen) image = (BitmapSource)image.GetAsFrozen();
+                var copy = CapturePipeline.StartClipboardCopy(image);
+                _recentWriter = copy;
+                var result = await copy;
+                if (Current()) Flash(result.Copied ? "Copied to clipboard" : "Clipboard busy, try again");
+            }
+            catch (Exception ex)
+            {
+                if (_recentWriter.IsFaulted) _recentWriter = System.Threading.Tasks.Task.CompletedTask;
+                Log.Warn("Recent clipboard copy failed: " + ex.Message);
+                if (Current()) Flash("Could not copy image");
+            }
+        }
+
         private void OpenRecentTile(string path)
         {
             ClearRecentSelection();
@@ -476,7 +510,7 @@ namespace NoCap.Editor
             if (_doc?.IsAt(path) == true)
             {
                 _recentClickSeed = path;
-                CopyToClipboard();
+                QueueRecentCopy(_doc);
             }
         }
 
