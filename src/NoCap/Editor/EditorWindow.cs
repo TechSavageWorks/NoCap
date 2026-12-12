@@ -1385,13 +1385,14 @@ namespace NoCap.Editor
                 if (confirm) NcDialog.Show(this, "No text found", "NoCap couldn't find any text in this image.", null, "OK", null, false, DialogKind.Info);
                 return text ?? "";
             }
-            bool copied = ClipboardHelper.TrySetText(text);
+            bool copied = confirm ? await ClipboardHelper.TrySetTextAsync(text) : ClipboardHelper.TrySetText(text);
+            if (_closing) return text;
             Flash(copied ? "Text copied" : "Clipboard busy");
             if (confirm)
             {
                 int lines = text.Split('\n').Length;
                 NcDialog.Show(this, copied ? "Text copied" : "Couldn't copy the text",
-                    copied ? (lines == 1 ? "One line of text is on the clipboard." : lines + " lines of text are on the clipboard.") : "The clipboard is busy. The text is below so you can copy it.",
+                    copied ? (lines == 1 ? "One line of text is on the clipboard." : lines + " lines of text are on the clipboard.") : "The clipboard is busy. Use Copy details to retry, or select the recognized text below.",
                     text, "OK", null, false, copied ? DialogKind.Info : DialogKind.Warning);
             }
             return text;

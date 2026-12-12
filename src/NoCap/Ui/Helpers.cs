@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -149,6 +150,19 @@ namespace NoCap.Ui
     internal static class ClipboardHelper
     {
         public static bool TrySetText(string text) => Retry(() => Clipboard.SetDataObject(text ?? "", true));
+        public static Task<bool> TrySetTextAsync(string text)
+        {
+            var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var worker = new Thread(() =>
+            {
+                try { result.SetResult(TrySetText(text)); }
+                catch (Exception ex) { Log.Warn("Clipboard text copy failed: " + ex.Message); result.SetResult(false); }
+            }) { IsBackground = true, Name = "NoCap text clipboard" };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            return result.Task;
+        }
+
         public static bool TrySetImage(BitmapSource image) => Retry(() => Clipboard.SetImage(image));
 
         private static bool Retry(Action action)

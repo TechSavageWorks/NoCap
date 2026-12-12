@@ -87,7 +87,7 @@ namespace NoCap.Text
         }
 
         /// <summary>
-        /// Scale that gives the recognizer the best chance: small screen text is enlarged 2x (OCR is tuned for
+        /// Scale that gives the recognizer the best chance: small selections are enlarged up to 3x (OCR is tuned for
         /// text a little bigger than typical UI fonts), and anything over the engine's limit is shrunk to fit.
         /// </summary>
         internal static double ChooseScale(int width, int height, uint maxDimension)
@@ -95,6 +95,7 @@ namespace NoCap.Text
             int longSide = Math.Max(width, height);
             if (longSide <= 0) return 1;
             if (maxDimension > 0 && longSide > maxDimension) return (double)maxDimension / longSide;
+            if (longSide <= 400 && (maxDimension == 0 || longSide * 3 <= maxDimension)) return 3;
             if (longSide <= 1600 && (maxDimension == 0 || longSide * 2 <= maxDimension)) return 2;
             return 1;
         }

@@ -63,7 +63,14 @@ namespace NoCap.Ui
             if (!string.IsNullOrWhiteSpace(details))
             {
                 var copy = new Button { Content = "Copy details", Margin = new Thickness(0, 0, 8, 0), Style = (Style)Application.Current.Resources["Nc.Link"] };
-                copy.Click += (s, e) => copy.Content = ClipboardHelper.TrySetText(details) ? "Copied" : "Clipboard busy";
+                copy.Click += async (s, e) =>
+                {
+                    copy.IsEnabled = false;
+                    copy.Content = "Copying...";
+                    bool copied = await ClipboardHelper.TrySetTextAsync(details);
+                    copy.Content = copied ? "Copied" : "Retry copy";
+                    copy.IsEnabled = true;
+                };
                 buttons.Children.Add(copy);
             }
             if (!string.IsNullOrEmpty(secondary))
