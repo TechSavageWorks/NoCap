@@ -1,5 +1,7 @@
 # Development handoff
 
+- **0.1.119** - Select drag boxes survive release for right-click actions. The area commands and region OCR tests are in 8044bcf. Grab Text now shares the editable preview and offers optional local font estimation and RTF plus Unicode copying. The matcher estimates one style per selection from common font families. Windows self-tests cover both clipboard formats.
+
 - **Grab Text 0.1.118**: At 9b11996, the Windows Release build passed with warnings treated as errors. Reproduced an omitted MAC in 0.1.117 and verified exact recovery on the same original selection. The fallback is limited to compact classic Tahoma property fields at native resolution. Windows clipboard round-trip and synthetic field tests are in the Library section. No user images or identifiers in fixtures.
 
 ## Current state

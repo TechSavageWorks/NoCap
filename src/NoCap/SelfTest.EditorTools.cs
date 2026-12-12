@@ -703,7 +703,7 @@ namespace NoCap
             try
             {
                 EditorExtensions.SmartRedact = img => Task.FromResult<IList<Rect>>(new List<Rect> { new Rect(10, 10, 50, 20), new Rect(100, 100, 40, 10) });
-                EditorExtensions.GrabText = img => Task.FromResult("web-01.example.com 192.0.2.10");
+                EditorExtensions.GrabText = img => Task.FromResult(new NoCap.Text.OcrResult { Lines = { new NoCap.Text.OcrLine { Text = "web-01.example.com 192.0.2.10" } } });
                 editor.RefreshSmartButtons();
                 Check(editor.SmartRedactVisible && editor.GrabTextVisible, "smart redact and grab text buttons show when available");
                 var redact = editor.SmartRedactAsync();

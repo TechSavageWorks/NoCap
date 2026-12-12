@@ -178,6 +178,7 @@ namespace NoCap
         /// <summary>Name of an Open with program to run on every capture, or empty.</summary>
         [DataMember(Order = 204)] public string AfterCaptureOpenWith { get; set; }
         // ---- library and text recognition (250-299) ----
+        [DataMember(Order = 354)] public bool GrabTextMatchFont { get; set; }
         [DataMember(Order = 250)] public bool GrabTextKeepLineBreaks { get; set; }
         [DataMember(Order = 251)] public bool LibraryReadText { get; set; }
         [DataMember(Order = 252)] public int LibraryTileSize { get; set; }

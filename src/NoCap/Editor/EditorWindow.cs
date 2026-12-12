@@ -579,7 +579,7 @@ namespace NoCap.Editor
 
         private void LoadImage()
         {
-            _area = null; _areaDraft = null; _areaPath = null; // a marked area belongs to the picture it was drawn on
+            _band = null; _area = null; _areaDraft = null; _areaPath = null; // a marked area belongs to the picture it was drawn on
             RefreshGif();
             var img = _doc.Image;
             _imageView.Width = img.PixelWidth; _imageView.Height = img.PixelHeight;
@@ -612,6 +612,7 @@ namespace NoCap.Editor
 
         private void Commit(Action change)
         {
+            _band = null;
             _doc.UndoStack.Push(_doc.Snapshot());
             _doc.RedoStack.Clear();
             change();
@@ -1363,19 +1364,23 @@ namespace NoCap.Editor
 
         /// <summary>Toolbar action: prefer a marked area, otherwise keep the existing whole-image behavior.</summary>
         internal Task<string> GrabCurrentTextAsync(bool confirm = true) =>
-            HasArea ? GrabAreaTextAsync(confirm) : GrabTextAsync(confirm);
+            HasArea ? GrabAreaTextAsync(confirm) : GrabTextAsync(confirm, _band);
 
         private async Task<string> ReadTextAsync(Func<BitmapSource> picture, bool confirm)
         {
             var grab = EditorExtensions.GrabText;
             if (grab == null) return null;
             string text;
+            NoCap.Text.OcrResult result;
+            NoCap.Text.FontMatch match = null;
             try
             {
                 var image = picture();
                 if (image == null) return null;
                 Flash("Reading text…");
-                text = await grab(image);
+                result = await grab(image);
+                text = result.ToText(_settings.GrabTextKeepLineBreaks);
+                if (confirm) match = await NoCap.Text.FontMatch.EstimateAsync(image, result);
             }
             catch (Exception ex) { Log.Error("Grab text failed", ex); if (confirm) NcDialog.Error(this, "Couldn't read the text", "NoCap couldn't recognise text in this image.", ex); return null; }
             if (_closing) return text;
@@ -1385,15 +1390,14 @@ namespace NoCap.Editor
                 if (confirm) NcDialog.Show(this, "No text found", "NoCap couldn't find any text in this image.", null, "OK", null, false, DialogKind.Info);
                 return text ?? "";
             }
-            bool copied = confirm ? await ClipboardHelper.TrySetTextAsync(text) : ClipboardHelper.TrySetText(text);
+            bool copied = confirm ? await NoCap.Text.GrabTextWindow.CopyAsync(text, _settings.GrabTextMatchFont ? match : null) : ClipboardHelper.TrySetText(text);
             if (_closing) return text;
             Flash(copied ? "Text copied" : "Clipboard busy");
             if (confirm)
             {
-                int lines = text.Split('\n').Length;
-                NcDialog.Show(this, copied ? "Text copied" : "Couldn't copy the text",
-                    copied ? (lines == 1 ? "One line of text is on the clipboard." : lines + " lines of text are on the clipboard.") : "Select the recognized text below or use the copy button to try again.",
-                    text, "OK", null, false, copied ? DialogKind.Info : DialogKind.Warning);
+                var preview = new NoCap.Text.GrabTextWindow(result, _settings, _saveSettings, System.Drawing.Rectangle.Empty, copied, match)
+                { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                preview.Show();
             }
             return text;
         }

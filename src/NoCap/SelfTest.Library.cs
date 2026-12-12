@@ -448,9 +448,21 @@ namespace NoCap
             result.Lines.Add(new OcrLine { Text = "line two", Words = { new OcrWord("line", new Rect(0, 12, 10, 10)), new OcrWord("two", new Rect(12, 12, 10, 10)) } });
             var s = settings.Clone();
             s.GrabTextKeepLineBreaks = true;
-            var w = new GrabTextWindow(result, s, null, new System.Drawing.Rectangle(100, 100, 200, 80), true) { ShowActivated = false };
+            var font = new FontMatch { Family = "Consolas", Pixels = 18, Bold = true };
+            s.GrabTextMatchFont = false;
+            var w = new GrabTextWindow(result, s, null, new System.Drawing.Rectangle(100, 100, 200, 80), true, font) { ShowActivated = false };
             w.Left = -20000; w.Show(); w.Left = -20000; Pump();
             Check(w.CurrentText == "line one\r\nline two", "grab text window shows one line per line");
+            w.MatchFont = true;
+            Check(s.GrabTextMatchFont && w.CurrentText == "line one\r\nline two", "font change preserves recognized text");
+            var formatted = GrabTextWindow.CopyAsync(w.CurrentText, font);
+            Wait(formatted);
+            Check(formatted.Result && Clipboard.GetText() == w.CurrentText &&
+                Clipboard.GetText(TextDataFormat.Rtf).Contains("Consolas"), "matched font publishes rich and Unicode text");
+            w.MatchFont = false;
+            var plain = GrabTextWindow.CopyAsync(w.CurrentText, null);
+            Wait(plain);
+            Check(plain.Result && !s.GrabTextMatchFont && !Clipboard.ContainsText(TextDataFormat.Rtf), "plain copy clears previous rich format");
             w.KeepLineBreaks = false; Pump();
             Check(w.CurrentText == "line one line two" && !s.GrabTextKeepLineBreaks, "turning line breaks off joins the lines and is remembered");
             var shot = Render(w);
@@ -892,7 +904,7 @@ namespace NoCap
 
             var grab = EditorExtensions.GrabText(image);
             Wait(grab, 30000);
-            Check(grab.Result.Contains("192.0.2.10"), "editor Grab text returns the text");
+            Check(grab.Result.ToText(true).Contains("192.0.2.10"), "editor Grab text returns the text");
 
             var sampleVisual = new DrawingVisual();
             using (var dc = sampleVisual.RenderOpen())
