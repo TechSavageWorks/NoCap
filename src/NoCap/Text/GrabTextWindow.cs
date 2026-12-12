@@ -25,7 +25,7 @@ namespace NoCap.Text
         private readonly ComboBox _fonts;
         private readonly TextBox _size;
         private readonly DockPanel _format;
-        private readonly FontMatch[] _matches;
+        private FontMatch[] _matches;
         private FontMatch _chosen;
         private string _separate, _joined;
 
@@ -44,15 +44,14 @@ namespace NoCap.Text
             }
         }
 
-        public GrabTextWindow(OcrResult result, AppSettings settings, Action saveSettings, System.Drawing.Rectangle region, bool copied, FontMatch match = null)
+        public GrabTextWindow(OcrResult result, AppSettings settings, Action saveSettings, System.Drawing.Rectangle region, bool copied, FontMatch match = null, Task<FontMatch> estimate = null)
         {
             result = result ?? new OcrResult();
             _settings = settings;
             _saveSettings = saveSettings;
             _separate = result.ToText(true);
             _joined = result.ToText(false);
-            _matches = match == null ? Array.Empty<FontMatch>() : new[] { match }.Concat(match.Alternatives ?? Array.Empty<FontMatch>()).ToArray();
-            _chosen = match;
+            bool pending = match == null && estimate != null && !settings.GrabTextMatchFont;
             Title = "Grabbed text";
             Style = (Style)Application.Current.Resources["NcWindow"];
             Icon = AppIcons.WindowIcon;
@@ -101,9 +100,7 @@ namespace NoCap.Text
             _format.Children.Add(_size);
             _fonts = new ComboBox { ToolTip = "Estimated matches, closest first. Choose one to preview it." };
             AutomationProperties.SetName(_fonts, "Estimated fonts, closest first");
-            foreach (var font in _matches)
-                _fonts.Items.Add(font.LineMatches?.Length > 1 ? "Estimated by line" : Description(font));
-            if (match != null) FontChoice = 0;
+            SetChoices(match);
             _format.Children.Add(_fonts);
             DockPanel.SetDock(_format, Dock.Top);
             root.Children.Add(_format);
@@ -130,7 +127,7 @@ namespace NoCap.Text
             {
                 if (FontChoice < 0) return;
                 _chosen = _matches[FontChoice];
-                ChangeFormat();
+                if (MatchFont) ChangeFormat();
             };
             _size.LostKeyboardFocus += (s, e) => CommitSize();
             _size.KeyDown += (s, e) => { if (e.Key == Key.Enter) { CommitSize(); e.Handled = true; } };
@@ -148,8 +145,21 @@ namespace NoCap.Text
             int lines = result.Lines.Count(l => !string.IsNullOrWhiteSpace(l.Text));
             if (lines == 0) SetStatus("No text found. Try a larger area or higher contrast.", "Nc.Warning");
             else SetStatus((copied ? "Copied " : "Found ") + lines + (lines == 1 ? " line" : " lines") +
-                (match == null ? ". Plain text only." : ". Edit here, then choose Copy."), copied ? "Nc.Success" : "Nc.TextMuted");
+                (match == null && !pending ? ". Plain text only." : ". Edit here, then choose Copy."), copied ? "Nc.Success" : "Nc.TextMuted");
 
+            if (pending)
+            {
+                _useFont.Content = "Matching fonts...";
+                Loaded += async (s, e) =>
+                {
+                    var found = await estimate;
+                    if (!IsLoaded) return;
+                    _useFont.Content = "Match original font";
+                    if (found == null) { _useFont.ToolTip = "No font estimate available."; return; }
+                    SetChoices(found);
+                    _useFont.IsEnabled = true;
+                };
+            }
             PlaceNear(region);
             PreviewKeyDown += async (s, e) =>
             {
@@ -163,6 +173,15 @@ namespace NoCap.Text
                 _saveSettings?.Invoke();
             };
             SourceInitialized += (s, e) => ThemeManager.ApplyTitleBar(this);
+        }
+
+        private void SetChoices(FontMatch match)
+        {
+            _matches = match == null ? Array.Empty<FontMatch>() : new[] { match }.Concat(match.Alternatives ?? Array.Empty<FontMatch>()).ToArray();
+            _chosen = match;
+            foreach (var font in _matches)
+                _fonts.Items.Add(font.LineMatches?.Length > 1 ? "Estimated by line" : Description(font));
+            if (match != null) FontChoice = 0;
         }
 
         private void SetStatus(string text, string brush)

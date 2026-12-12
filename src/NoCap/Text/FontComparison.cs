@@ -29,6 +29,8 @@ namespace NoCap.Text
             internal bool Italic;
             internal double Size, MetricError;
             internal double Best = double.MaxValue, BestSize;
+            // Some script-specific families reuse the same Latin glyphs. Prefer common faces in near ties.
+            internal double Rank => Best + (Common.Contains(Family) ? 0 : .009);
         }
 
         private static IEnumerable<Face> Candidates(FontSample[] words)
@@ -46,7 +48,7 @@ namespace NoCap.Text
                         int weight = face.Weight.ToOpenTypeWeight();
                         if (face.Stretch != FontStretches.Normal || (weight != 400 && weight != 700 &&
                             (!common || (weight != 600 && weight != 500 && weight != 300)))) continue;
-                        if (!face.TryGetGlyphTypeface(out var glyph) || glyph.Symbol || glyph.StyleSimulations != StyleSimulations.None) continue;
+                        if (!face.TryGetGlyphTypeface(out var glyph) || glyph.Symbol || (!common && glyph.StyleSimulations != StyleSimulations.None)) continue;
                         var sizes = new List<double>();
                         foreach (var word in words)
                         {
@@ -80,21 +82,33 @@ namespace NoCap.Text
 
         internal static FontMatch Find(FontSample[] words)
         {
+            // Bound atlas sizes for headlines at high DPI, then restore the original pixel size.
+            double scale = Math.Min(1, Math.Min(300.0 / words.Max(w => w.Width), 48.0 / words.Max(w => w.Height)));
+            if (scale < 1) words = words.Select(w => w.Reduce(scale)).Where(w => w != null).ToArray();
+            if (words.Length == 0) return null;
             var faces = Candidates(words).OrderBy(f => f.Family == "Segoe UI" ? 0 : Common.Contains(f.Family) ? 1 : 2).ToArray();
             if (faces.Length == 0) return null;
             var first = faces.SelectMany(f => new[] { f.Size, f.Size - 1, f.Size + 1 }.Select(s => (face: f, size: s))).ToArray();
             Render(words, first, Engine.Ideal);
-            Render(words, first, Engine.Windows);
-            var best = faces.OrderBy(f => f.Best).Take(10).ToArray();
+            var best = faces.OrderBy(f => f.Rank).Take(14).ToArray();
             var fine = best.SelectMany(f => new[] { f.Size - 2, f.Size + 2, f.BestSize, f.BestSize - .5, f.BestSize + .5 }
                 .Where(s => s >= 5).Select(s => (face: f, size: s))).ToArray();
             Render(words, fine, Engine.Fractional);
             Render(words, best.SelectMany(f => Enumerable.Range(-2, 5).Select(i => (face: f, size: f.Size + i))).ToArray(), Engine.Display);
-            Render(words, fine.Where(p => p.size == Math.Round(p.size)).ToArray(), Engine.ClearType);
+            if (faces.Min(f => f.Best) > .003)
+            {
+                var windows = faces.Where(f => f.Weight == 400 || f.Weight == 700).OrderBy(f => f.Rank).Take(12)
+                    .SelectMany(f => Enumerable.Range(-2, 5).Where(i => f.Size + i >= 5)
+                        .Select(i => (face: f, size: f.Size + i))).ToArray();
+                Render(words, windows, Engine.Windows);
+                if (faces.Min(f => f.Best) > .003)
+                    Render(words, windows.Where(t => Math.Abs(t.face.BestSize - t.size) <= 1).ToArray(), Engine.ClearType);
+            }
 
-            var ranked = faces.Where(f => f.Best < double.MaxValue).OrderBy(f => f.Best)
+            var ranked = faces.Where(f => f.Best < double.MaxValue).OrderBy(f => f.Rank)
+                .GroupBy(f => (Math.Round(f.Best, 5), f.BestSize, f.Weight, f.Italic)).Select(g => g.First())
                 .Select(f => new FontMatch { Family = f.Family, Italic = f.Italic, Weight = f.Weight,
-                    Bold = f.Weight >= 700, Pixels = f.BestSize }).Take(5).ToArray();
+                    Bold = f.Weight >= 700, Pixels = Math.Round(f.BestSize / scale, 2) }).Take(5).ToArray();
             if (ranked.Length == 0) return null;
             ranked[0].Alternatives = ranked.Skip(1).ToArray();
             return ranked[0];
@@ -112,7 +126,6 @@ namespace NoCap.Text
             int rowHeight = Math.Min(440, (int)(words.Max(w => w.Em) * 2) + 16);
             int capacity = Math.Max(1, Math.Min(2048 / rowHeight, 1000000 / (rowHeight * width)));
             bool windows = engine == Engine.Windows || engine == Engine.ClearType;
-            if (windows) tests = tests.Where(t => t.face.Weight == 400 || t.face.Weight == 700).ToArray();
             for (int start = 0; start < tests.Length; start += capacity)
             {
                 int rows = Math.Min(capacity, tests.Length - start), height = rows * rowHeight;

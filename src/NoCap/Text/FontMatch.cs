@@ -46,14 +46,14 @@ namespace NoCap.Text
         private static FontMatch Estimate(FontSample[][] samples, int count)
         {
             // Group visually similar lines, so an entire page doesn't cost one font search per line.
-            var groups = new List<(double Size, double Ink, List<int> Lines)>();
+            var groups = new List<(double Size, double Stroke, List<int> Lines)>();
             for (int i = 0; i < samples.Length; i++)
             {
                 var words = samples[i];
                 if (words.Length == 0) continue;
-                double size = words.Average(w => w.Em), ink = words.Average(w => w.Density);
-                int group = groups.FindIndex(g => Math.Abs(g.Size - size) <= Math.Max(1.5, g.Size * .14) && Math.Abs(g.Ink - ink) < .105);
-                if (group < 0) groups.Add((size, ink, new List<int> { i }));
+                double size = words.Average(w => w.Em), stroke = words.Average(w => w.Stroke);
+                int group = groups.FindIndex(g => Math.Abs(g.Size - size) <= Math.Max(1.5, g.Size * .14) && Math.Abs(g.Stroke - stroke) < .15 * g.Stroke);
+                if (group < 0) groups.Add((size, stroke, new List<int> { i }));
                 else groups[group].Lines.Add(i);
             }
 
@@ -68,7 +68,7 @@ namespace NoCap.Text
                 if (main == null) main = match;
                 foreach (int i in group.Lines) byLine[i] = match;
             }
-            if (main != null && byLine.Any(m => m != null && m != main))
+            if (main != null && byLine.Any(m => m != null && (m.Family != main.Family || m.Weight != main.Weight || m.Pixels != main.Pixels || m.Italic != main.Italic)))
                 main.LineMatches = byLine.Select(m => m ?? main).ToArray();
             return main;
         }
@@ -81,7 +81,7 @@ namespace NoCap.Text
         internal int Width, Height;
         internal bool LightInk;
         private byte[] _pixels;
-        internal double Density, Em;
+        internal double Density, Em, Stroke;
         private const int Columns = 64, Rows = 16;
         private readonly byte[] _mask = new byte[Columns * Rows];
 
@@ -108,12 +108,12 @@ namespace NoCap.Text
             if (contrast < 24) return null;
             for (int i = 0; i < pixels.Length; i++)
                 pixels[i] = (byte)(255 * Math.Abs(pixels[i] - background) / contrast);
-            var sample = Measure(word.Text, pixels, 0, width, width, height);
+            var sample = Measure(word.Text, pixels, 0, width, width, height, source: true);
             if (sample != null) sample.LightInk = background < 128;
             return sample;
         }
 
-        internal static FontSample Measure(string text, byte[] ink, int offset, int stride, int width, int height)
+        internal static FontSample Measure(string text, byte[] ink, int offset, int stride, int width, int height, bool source = false)
         {
             int left = width, right = -1, top = height, bottom = -1;
             for (int y = 0; y < height; y++)
@@ -130,6 +130,9 @@ namespace NoCap.Text
             sample._pixels = new byte[sample.Width * sample.Height];
             for (int y = 0; y < sample.Height; y++)
                 Buffer.BlockCopy(ink, offset + (top + y) * stride + left, sample._pixels, y * sample.Width, sample.Width);
+            // Ink area divided by edge length estimates stroke thickness independently
+            // of counters, ascenders, descenders and the spaces between characters.
+            if (source) sample.MeasureStroke();
             double total = 0;
             for (int row = 0; row < Rows; row++)
             {
@@ -142,6 +145,44 @@ namespace NoCap.Text
                 }
             }
             sample.Density = total / (255 * sample._mask.Length);
+            return sample;
+        }
+
+        private void MeasureStroke()
+        {
+            double area = 0, edge = 0;
+            for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                int i = y * Width + x, value = _pixels[i];
+                area += value;
+                edge += Math.Abs(value - (x > 0 ? _pixels[i - 1] : 0))
+                    + Math.Abs(value - (y > 0 ? _pixels[i - Width] : 0));
+                if (x == Width - 1) edge += value;
+                if (y == Height - 1) edge += value;
+            }
+            Stroke = 2 * area / Math.Max(1, edge);
+        }
+
+        internal FontSample Reduce(double factor)
+        {
+            int w = (int)Math.Round(Width * factor), h = (int)Math.Round(Height * factor);
+            if (w < 4 || h < 4) return null;
+            var scaled = new byte[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int sum = 0, count = 0;
+                for (int j = y * Height / h; j < (y + 1) * Height / h; j++)
+                for (int i = x * Width / w; i < (x + 1) * Width / w; i++)
+                {
+                    sum += _pixels[j * Width + i];
+                    count++;
+                }
+                scaled[y * w + x] = (byte)(sum / count);
+            }
+            var sample = Measure(Text, scaled, 0, w, w, h);
+            if (sample != null) sample.LightInk = LightInk;
             return sample;
         }
 

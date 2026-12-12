@@ -47,6 +47,7 @@ namespace NoCap
             TestThumbnails(work);
             TestRecycleBin(work);
             TestCaptureHooks(settings);
+            TestFontEstimation();
             TestGrabTextWindow(settings);
             TestLibraryWindow(settings, query.Item1, query.Item2, work);
             TestCaptureTileDeletion(settings, work);
@@ -441,6 +442,47 @@ namespace NoCap
 
         // ---------------- windows ----------------
 
+        private static void TestFontEstimation()
+        {
+            // Fixed word bounds isolate the font matcher from installed OCR languages.
+            var visual = new DrawingVisual();
+            var words = new OcrResult();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 380, 42));
+                dc.DrawRectangle(Brushes.White, null, new Rect(0, 42, 380, 42));
+                for (int row = 0; row < 2; row++)
+                {
+                    var line = new OcrLine { Text = row == 0 ? "Application update ready" : "Installer package available" };
+                    var face = new Typeface(new FontFamily(row == 0 ? "Segoe UI" : "Consolas"), FontStyles.Normal,
+                        row == 0 ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
+                    int x = 10, y = 4 + row * 42;
+                    foreach (string word in line.Text.Split(' '))
+                    {
+                        var glyphs = new FormattedText(word, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                            face, row == 0 ? 20 : 14, row == 0 ? Brushes.White : Brushes.Black, 1.0);
+                        dc.DrawText(glyphs, new Point(x, y));
+                        int width = (int)Math.Ceiling(glyphs.Width);
+                        line.Words.Add(new OcrWord(word, new Rect(x, y, width, glyphs.Height)));
+                        x += width + 8;
+                    }
+                    words.Lines.Add(line);
+                }
+            }
+            var sample = new RenderTargetBitmap(380, 84, 96, 96, PixelFormats.Pbgra32);
+            sample.Render(visual);
+            sample.Freeze();
+            var estimate = FontMatch.EstimateAsync(sample, words);
+            Wait(estimate);
+            var lines = estimate.Result?.LineMatches;
+            Check(lines?.Length == 2 && lines[0].Family == "Segoe UI" && lines[0].Weight == 600 && lines[0].Pixels == 20
+                && lines[1].Family == "Consolas" && lines[1].Weight == 400 && lines[1].Pixels == 14,
+                "Grab Text distinguishes a semibold heading on dark from smaller regular text on light");
+            var blank = FontMatch.EstimateAsync(sample, new OcrResult());
+            Wait(blank);
+            Check(blank.Result == null, "no font guessed without text");
+        }
+
         private static void TestGrabTextWindow(AppSettings settings)
         {
             var result = new OcrResult();
@@ -449,16 +491,25 @@ namespace NoCap
             var s = settings.Clone();
             s.GrabTextKeepLineBreaks = true;
             var font = new FontMatch { Family = "Consolas", Pixels = 18, Bold = true };
+            var other = new FontMatch { Family = "Segoe UI", Weight = 600, Pixels = 14 };
+            font.Alternatives = new[] { other };
+            font.LineMatches = new[] { other, font };
             s.GrabTextMatchFont = false;
             var w = new GrabTextWindow(result, s, null, new System.Drawing.Rectangle(100, 100, 200, 80), true, font) { ShowActivated = false };
             w.Left = -20000; w.Show(); w.Left = -20000; Pump();
             Check(w.CurrentText == "line one\r\nline two", "grab text window shows one line per line");
             w.MatchFont = true;
             Check(s.GrabTextMatchFont && w.CurrentText == "line one\r\nline two", "font change preserves recognized text");
+            w.FontChoice = 1;
+            Check(w.PointSize == 10.5, "preview can switch to a runner-up estimate");
+            w.PointSize = 12.5;
+            Check(w.PointSize == 12.5 && w.CurrentText == "line one\r\nline two", "point correction keeps the text intact");
+            w.FontChoice = 0;
             var formatted = GrabTextWindow.CopyAsync(w.CurrentText, font);
             Wait(formatted);
             Check(formatted.Result && Clipboard.GetText() == w.CurrentText &&
-                Clipboard.GetText(TextDataFormat.Rtf).Contains("Consolas"), "matched font publishes rich and Unicode text");
+                Clipboard.GetText(TextDataFormat.Rtf).Contains("Consolas") && Clipboard.GetText(TextDataFormat.Rtf).Contains("Segoe UI"),
+                "matched fonts publish mixed rich text and plain Unicode text");
             w.MatchFont = false;
             var plain = GrabTextWindow.CopyAsync(w.CurrentText, null);
             Wait(plain);
