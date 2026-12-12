@@ -273,7 +273,7 @@ namespace NoCap
 
         internal static Task<(bool Copied, long Elapsed)> StartClipboardCopy(BitmapSource image)
         {
-            // Clipboard.SetImage flushes the WPF IDataObject before returning; it requires STA, not a pool thread.
+            // Clipboard.SetDataObject with copy enabled flushes the WPF IDataObject before returning; it requires STA, not a pool thread.
             var done = new TaskCompletionSource<(bool Copied, long Elapsed)>(TaskCreationOptions.RunContinuationsAsynchronously);
             var worker = new System.Threading.Thread(() =>
             {

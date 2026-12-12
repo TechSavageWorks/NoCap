@@ -88,12 +88,14 @@ namespace NoCap
             Check(item != null && !item.IsEnabled && ((string)item.Header).Replace("_", "") == "Open image from clipboard", "the picture menu has Open image from clipboard, greyed with only text on the clipboard");
             var source = SampleImage(3840, 2160);
             var clock = Stopwatch.StartNew();
-            bool published = TextClipboard.WriteImage(source);
+            var transfer = CapturePipeline.StartClipboardCopy(source);
+            Wait(transfer);
+            bool published = transfer.Result.Copied;
             clock.Stop();
             var readBack = Clipboard.GetImage();
             Check(published && readBack?.PixelWidth == 3840 && readBack.PixelHeight == 2160 &&
                 MatchPixel(source, readBack, 3, 3) && MatchPixel(source, readBack, 3, 2150),
-                "direct 4K clipboard transfer preserves dimensions, colors and orientation (" + clock.ElapsedMilliseconds + " ms)");
+                "persistent 4K clipboard transfer preserves dimensions, colors and orientation (" + clock.ElapsedMilliseconds + " ms)");
             if (!ClipboardHelper.TrySetImage(SampleImage(90, 70))) { Skip("Open image from clipboard: the clipboard is busy here"); return; }
             Pump();
             pic = editor.BuildCanvasMenu(new Point(10, 10), null);
@@ -446,6 +448,22 @@ namespace NoCap
             Check(Math.Abs(scroller.HorizontalOffset - now) < 0.5 && Math.Abs(editor.Zoom - zoom) < 1e-9, "a tilt elsewhere in the editor leaves the strip and the zoom alone");
         }
 
+        private static bool ExternalImagePaste(int width, int height)
+        {
+            // A different process must be able to decode the persisted data without
+            // access to NoCap's in-memory DataObject or the original STA thread.
+            string script = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Windows.Forms; " +
+                "$clip=[System.Windows.Forms.Clipboard]; $bmp=$clip::GetImage(); " +
+                "$png=$clip::GetData('PNG'); $decoded=[System.Drawing.Image]::FromStream($png); " +
+                "if ($bmp.Width -eq " + width + " -and $bmp.Height -eq " + height +
+                " -and $decoded.Size -eq $bmp.Size) {exit 0} else {exit 1}";
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -STA -Command \"" + script + "\"")
+                { UseShellExecute = false, CreateNoWindow = true };
+            using (var reader = Process.Start(start))
+                return reader != null && reader.WaitForExit(15000) && reader.ExitCode == 0;
+        }
+
         /// <summary>Favourites from the recent strip: the menu item and the star in each thumbnail's corner (v0.1.45).</summary>
         private static void MenusRecentFavourites(EditorWindow editor, List<string> files)
         {
@@ -515,6 +533,8 @@ namespace NoCap
             while (!Clipboard.ContainsImage() && copyWait.ElapsedMilliseconds < 5000) { Pump(); Thread.Sleep(10); }
             Check(Clipboard.ContainsImage() && editor.Tabs[editor.ActiveTab].IsAt(older),
                 "rapid Recent clicks open and copy the last image asynchronously in " + copyWait.ElapsedMilliseconds + " ms");
+            Check(ExternalImagePaste(editor.CurrentImage.PixelWidth, editor.CurrentImage.PixelHeight),
+                "a separate Windows Forms process reads the Recent image and PNG after the writer exits");
             Check(MarkShown(older) && !MarkShown(newest) && editor.RecentSelection.Count == 0,
                 "a plain click marks the current capture in Recents without adding it to the batch selection");
             int opened = editor.TabCount;

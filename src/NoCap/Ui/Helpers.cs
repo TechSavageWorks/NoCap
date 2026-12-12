@@ -165,9 +165,20 @@ namespace NoCap.Ui
 
         public static bool TrySetImage(BitmapSource image)
         {
-            if ((image.Format == PixelFormats.Bgr32 || image.Format == PixelFormats.Bgra32 ||
-                 image.Format == PixelFormats.Pbgra32) && TextClipboard.WriteImage(image)) return true;
-            return Retry(() => Clipboard.SetImage(image));
+            // Flush the formats to Windows before the STA worker exits. Never report
+            // success just because a temporary owner accepted a bitmap handle.
+            try
+            {
+                var data = new DataObject();
+                Library.CaptureFiles.AddPicture(data, image);
+                if (Retry(() => Clipboard.SetDataObject(data, true)) && Clipboard.ContainsImage() &&
+                    Clipboard.ContainsData("PNG")) return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Preparing the clipboard image failed: " + ex.Message);
+            }
+            return Retry(() => Clipboard.SetImage(image)) && Clipboard.ContainsImage();
         }
 
         private static bool Retry(Action action)
