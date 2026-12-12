@@ -125,7 +125,9 @@ namespace NoCap.Library
             enc.Save(png);
             png.Position = 0;
             data.SetData("PNG", png, false);
-            var flat = Flatten(image);
+            // Opaque screen captures can go directly into the DIB without drawing them again.
+            var flat = image.Format == PixelFormats.Bgr32 || image.Format == PixelFormats.Bgr24
+                ? image : Flatten(image);
             data.SetData(DataFormats.Bitmap, flat, false); // no .NET-only extras (System.Drawing.Bitmap) that other apps can't read
             data.SetData(DataFormats.Dib, Dib(flat), false);
         }

@@ -116,6 +116,17 @@ namespace NoCap
 
         public static BitmapSource ToBitmapSource(Bitmap bitmap)
         {
+            // Desktop captures are already opaque 32-bit pixels. Keep the exact channel
+            // values and physical dimensions without a device-dependent HBITMAP round trip.
+            if (bitmap.PixelFormat == System.Drawing.Imaging.PixelFormat.Format32bppArgb ||
+                bitmap.PixelFormat == System.Drawing.Imaging.PixelFormat.Format32bppRgb)
+            {
+                var pixels = Capture.CaptureGeometry.ReadPixels(bitmap);
+                var raw = BitmapSource.Create(bitmap.Width, bitmap.Height, 96, 96,
+                    System.Windows.Media.PixelFormats.Bgr32, null, pixels, checked(bitmap.Width * 4));
+                raw.Freeze();
+                return raw;
+            }
             IntPtr h = bitmap.GetHbitmap();
             try
             {

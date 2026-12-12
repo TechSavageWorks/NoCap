@@ -23,6 +23,7 @@ namespace NoCap
     {
         static partial void TestCaptureModes(AppSettings settings)
         {
+            TestPixelFidelity(settings);
             TestCaptureDelivery(settings);
             TestStitching();
             TestMultiArea();
@@ -32,6 +33,67 @@ namespace NoCap
             TestOpenImage();
             TestWindowInfoAndElements();
             TestCaptureModeWindows();
+        }
+
+        private static void TestPixelFidelity(AppSettings settings)
+        {
+            // Odd dimensions, alternating one-pixel lines and all channel values expose
+            // subpixel interpolation, accidental rescaling, byte-order and stride mistakes.
+            const int w = 257, h = 129;
+            var expected = new int[w * h];
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                    expected[y * w + x] = unchecked((int)0xff000000) | (((x ^ y) & 1) * 255 << 16)
+                        | (((x + 3 * y) & 255) << 8) | ((17 * x + y) & 255);
+            var pattern = CaptureGeometry.ToBgraSource(expected, w, h);
+            void Compare(BitmapSource image, string step)
+            {
+                if (image == null || image.PixelWidth != w || image.PixelHeight != h)
+                {
+                    Check(false, step + " has the original pixel dimensions");
+                    return;
+                }
+                var rgb = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+                var actual = new int[expected.Length];
+                rgb.CopyPixels(actual, w * 4, 0);
+                int changed = actual.Where((value, i) => ((value ^ expected[i]) & 0xffffff) != 0).Count();
+                Check(changed == 0, step + " RGB pixels changed: " + changed + " of " + expected.Length);
+            }
+
+            var editor = new EditorWindow(pattern, null, "Pixel fidelity", settings, null)
+                { Topmost = true, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            try
+            {
+                editor.Show();
+                editor.ZoomTo(1);
+                editor.UpdateLayout();
+                ScPumpFor(250);
+                CaptureNative.FlushComposition();
+                var origin = editor.CanvasImage.PointToScreen(new Point());
+                var bounds = new DRect((int)Math.Floor(origin.X + 0.5), (int)Math.Floor(origin.Y + 0.5), w, h);
+                using (var desktop = ScreenCapture.CaptureRect(bounds, false))
+                {
+                    Compare(CaptureGeometry.ToBgraSource(desktop), "Editor at 1:1 on the desktop");
+                    Compare(ImageFiles.ToBitmapSource(desktop), "Screen capture conversion");
+                }
+                editor.ZoomTo(2);
+                Check(RenderOptions.GetBitmapScalingMode(editor.CanvasImage) == BitmapScalingMode.NearestNeighbor,
+                    "magnified screenshot edges stay sharp");
+                editor.ZoomTo(0.65);
+                var output = editor.RenderFinal();
+                Compare(output, "Editor export at reduced preview zoom");
+                string path = Path.Combine(WorkDir("pixel-fidelity"), "exact.png");
+                ImageFiles.Write(output, path, 90);
+                Compare(EditorWindow.LoadImageFile(path), "Saved PNG");
+                var copy = CapturePipeline.StartClipboardCopy(output);
+                Wait(copy);
+                Check(copy.Result.Copied, "pixel pattern copied successfully");
+                Compare(Clipboard.GetImage(), "Windows clipboard bitmap");
+                using (var png = Clipboard.GetData("PNG") as Stream)
+                    Compare(png == null ? null : BitmapFrame.Create(png, BitmapCreateOptions.PreservePixelFormat,
+                        BitmapCacheOption.OnLoad), "Windows clipboard PNG");
+            }
+            finally { editor.DiscardAndClose(); }
         }
 
         private static void TestCaptureDelivery(AppSettings settings)
