@@ -670,8 +670,8 @@ namespace NoCap.Editor
             if (_mode != DragMode.None) { QueueAutoCopy(); return; } // still dragging: copy when the change is done
             try
             {
-                if (ClipboardHelper.TrySetImage(RenderFinal())) { AutoCopyCount++; NoteOwnClipboardWrite(); ShowCopiedHint(); }
-                else Flash("Clipboard busy, the latest change isn't copied yet");
+                CommitText();
+                QueueEditorCopy(_doc, afterChange: true);
             }
             catch (Exception ex) { Log.Warn("Copy after change failed: " + ex.Message); }
         }
@@ -859,6 +859,8 @@ namespace NoCap.Editor
 
         private void SwitchTo(EditorDocument d)
         {
+            _pendingRecentPath = null;
+            _recentOpenVersion++;
             CommitText();
             CancelDrag();
             ClearPen();
@@ -899,15 +901,30 @@ namespace NoCap.Editor
 
         private void RefreshTabs()
         {
-            _tabPanel.Children.Clear();
             bool show = _docs.Count > 1;
             _tabHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            if (!show) return;
+            if (!show) { _tabPanel.Children.Clear(); return; }
+            // Preserve the existing controls and their layout when switching or appending tabs.
+            while (_tabPanel.Children.Count > _docs.Count)
+                _tabPanel.Children.RemoveAt(_tabPanel.Children.Count - 1);
             for (int i = 0; i < _docs.Count; i++)
             {
                 var d = _docs[i];
                 int index = i;
-                var text = new TextBlock { Text = (d.Dirty ? "● " : "") + d.DisplayName, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                var caption = (d.Dirty ? "● " : "") + d.DisplayName;
+                if (i < _tabPanel.Children.Count)
+                {
+                    var existing = (ToggleButton)_tabPanel.Children[i];
+                    if (existing.Tag == d && existing.Content is StackPanel panel &&
+                        panel.Children[0] is TextBlock label && label.Text == caption &&
+                        Equals(existing.ToolTip, d.SavedPath ?? d.ProjectPath ?? d.DisplayName))
+                    {
+                        existing.IsChecked = d == _doc;
+                        continue;
+                    }
+                    _tabPanel.Children.RemoveAt(i);
+                }
+                var text = new TextBlock { Text = caption, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
                 var close = new Button { Content = Icons.Make(EditorIcons.Close, 12), ToolTip = "Close this tab (Ctrl+W)", Padding = new Thickness(2), MinWidth = 0, MinHeight = 0, Margin = new Thickness(8, 0, 0, 0), Template = PopupMenu.FlatTemplate(), Background = Brushes.Transparent };
                 close.SetResourceReference(Control.ForegroundProperty, "Nc.TextMuted");
                 AutomationName(close, "Close " + d.DisplayName);
@@ -916,10 +933,15 @@ namespace NoCap.Editor
                 content.Children.Add(text); content.Children.Add(close);
                 var tab = new ToggleButton { Style = (Style)Application.Current.Resources["Nc.Tool"], Content = content, IsChecked = d == _doc, Margin = new Thickness(0, 0, 4, 4), ToolTip = d.SavedPath ?? d.ProjectPath ?? d.DisplayName };
                 AutomationName(tab, "Tab " + d.DisplayName);
-                tab.ContextMenu = BuildTabMenu(d);
+                tab.Tag = d;
+                tab.ContextMenuOpening += (s, e) =>
+                {
+                    e.Handled = true;
+                    NcMenu.Show(BuildTabMenu(d), tab);
+                };
                 tab.Click += (s, e) => { if (d != _doc) SwitchTo(d); else tab.IsChecked = true; };
                 tab.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { CloseTab(index); e.Handled = true; } };
-                _tabPanel.Children.Add(tab);
+                _tabPanel.Children.Insert(i, tab);
             }
         }
 
@@ -1225,7 +1247,8 @@ namespace NoCap.Editor
         private void CopyToClipboard()
         {
             _copiedShapes = null; // Ctrl+V pastes this picture again, as before
-            Flash(ClipboardHelper.TrySetImage(RenderFinal()) ? "Copied to clipboard" : "Clipboard busy, try again");
+            CommitText();
+            QueueEditorCopy(_doc, explicitCopy: true);
         }
 
         private bool Save() => SaveDoc(_doc);

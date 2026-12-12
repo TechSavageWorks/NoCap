@@ -86,6 +86,14 @@ namespace NoCap
             var pic = editor.BuildCanvasMenu(new Point(10, 10), null);
             var item = NcMenu.Find(pic, "openclipboard");
             Check(item != null && !item.IsEnabled && ((string)item.Header).Replace("_", "") == "Open image from clipboard", "the picture menu has Open image from clipboard, greyed with only text on the clipboard");
+            var source = SampleImage(3840, 2160);
+            var clock = Stopwatch.StartNew();
+            bool published = TextClipboard.WriteImage(source);
+            clock.Stop();
+            var readBack = Clipboard.GetImage();
+            Check(published && readBack?.PixelWidth == 3840 && readBack.PixelHeight == 2160 &&
+                MatchPixel(source, readBack, 3, 3) && MatchPixel(source, readBack, 3, 2150),
+                "direct 4K clipboard transfer preserves dimensions, colors and orientation (" + clock.ElapsedMilliseconds + " ms)");
             if (!ClipboardHelper.TrySetImage(SampleImage(90, 70))) { Skip("Open image from clipboard: the clipboard is busy here"); return; }
             Pump();
             pic = editor.BuildCanvasMenu(new Point(10, 10), null);
@@ -498,11 +506,15 @@ namespace NoCap
             Check(!editor.IsRecentFavourite(newest) && !EditorWindow.RecentStarShown(StarOf(newest)), "a favourite taken off in the library (or anywhere else) clears the strip's star too");
             var olderTile = editor.RecentButtons.First(b => EditorWindow.RecentPathOf(b) == older);
             Clipboard.SetText("before recent click");
+            var firstTile = editor.RecentButtons.First(b => EditorWindow.RecentPathOf(b) == newest);
+            firstTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, firstTile));
             olderTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, olderTile));
+            Check(MarkShown(older) && !MarkShown(newest), "the newest click is highlighted before loading finishes");
             Check(Clipboard.ContainsText(), "the Recent click returns before the clipboard write");
             var copyWait = Stopwatch.StartNew();
             while (!Clipboard.ContainsImage() && copyWait.ElapsedMilliseconds < 5000) { Pump(); Thread.Sleep(10); }
-            Check(Clipboard.ContainsImage(), "clicking a recent image copies it to the clipboard asynchronously");
+            Check(Clipboard.ContainsImage() && editor.Tabs[editor.ActiveTab].IsAt(older),
+                "rapid Recent clicks open and copy the last image asynchronously in " + copyWait.ElapsedMilliseconds + " ms");
             Check(MarkShown(older) && !MarkShown(newest) && editor.RecentSelection.Count == 0,
                 "a plain click marks the current capture in Recents without adding it to the batch selection");
             int opened = editor.TabCount;

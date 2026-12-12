@@ -300,6 +300,7 @@ namespace NoCap.Editor
             if (_selection.Count == 0) { CopyToClipboard(); return; }
             CommitText();
             var shapes = _doc.Items.Where(_selection.Contains).Select(a => a.Clone()).ToList();
+            ++_editorCopyVersion;
             bool ok = ClipboardHelper.TrySetImage(RenderFinal());
             _copiedShapes = shapes;
             _pasteCount = 0;
@@ -469,54 +470,122 @@ namespace NoCap.Editor
 
         // Collapse rapid clicks before doing any pixel work. Keep only one STA writer
         // active so a slow clipboard cannot finish an older copy after the latest one.
-        private int _recentCopyVersion;
-        private System.Threading.Tasks.Task _recentWriter = System.Threading.Tasks.Task.CompletedTask;
+        private int _editorCopyVersion;
+        private System.Threading.Tasks.Task _editorWriter = System.Threading.Tasks.Task.CompletedTask;
 
-        private async void QueueRecentCopy(EditorDocument document)
+        private async void QueueEditorCopy(EditorDocument document, bool explicitCopy = false, bool afterChange = false)
         {
-            int version = ++_recentCopyVersion;
+            int version = ++_editorCopyVersion;
             uint sequence = GetClipboardSequenceNumber();
-            bool writing = !_recentWriter.IsCompleted;
-            bool Current() => !_closing && version == _recentCopyVersion && document == _doc;
+            bool writing = !_editorWriter.IsCompleted;
+            bool Current() => !_closing && version == _editorCopyVersion && document == _doc;
             try
             {
-                await System.Threading.Tasks.Task.Delay(100);
+                if (!explicitCopy) await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
                 if (!Current()) return;
-                await _recentWriter;
+                await _editorWriter;
                 if (!Current() || (!writing && sequence != GetClipboardSequenceNumber())) return;
 
                 // Plain captures already have the finished pixels. Only markup needs WPF composition.
                 var image = document.Items.Count == 0 ? document.Image : RenderDocument(document);
                 if (!image.IsFrozen) image = (BitmapSource)image.GetAsFrozen();
                 var copy = CapturePipeline.StartClipboardCopy(image);
-                _recentWriter = copy;
+                _editorWriter = copy;
                 var result = await copy;
-                if (Current()) Flash(result.Copied ? "Copied to clipboard" : "Clipboard busy, try again");
+                if (!Current()) return;
+                if (result.Copied && afterChange) { AutoCopyCount++; NoteOwnClipboardWrite(); ShowCopiedHint(); }
+                else Flash(result.Copied ? "Copied to clipboard" : "Clipboard busy, try again");
             }
             catch (Exception ex)
             {
-                if (_recentWriter.IsFaulted) _recentWriter = System.Threading.Tasks.Task.CompletedTask;
+                if (_editorWriter.IsFaulted) _editorWriter = System.Threading.Tasks.Task.CompletedTask;
                 Log.Warn("Recent clipboard copy failed: " + ex.Message);
                 if (Current()) Flash("Could not copy image");
             }
         }
 
-        private void OpenRecentTile(string path)
+        private int _recentOpenVersion;
+        private string _pendingRecentPath;
+        private readonly System.Threading.SemaphoreSlim _recentLoader = new System.Threading.SemaphoreSlim(1);
+
+        private async void OpenRecentTile(string path)
         {
             ClearRecentSelection();
-            OpenFileWithErrors(path);
+            uint clipboardAtClick = GetClipboardSequenceNumber();
+            bool previousCopy = !_editorWriter.IsCompleted;
+            int version = ++_recentOpenVersion;
+            ++_editorCopyVersion;
+            _autoCopyTimer?.Stop();
+            _pendingRecentPath = path;
+            ShowRecentSelection();
+            var open = _docs.FirstOrDefault(d => d.IsAt(path));
+            if (open != null)
+            {
+                _pendingRecentPath = null;
+                if (open != _doc) SwitchTo(open);
+                else { CommitText(); ShowRecentSelection(); }
+            }
+            else
+            {
+                // Decode, hash and restore history without blocking pointer input. Discard stale loads.
+                await _recentLoader.WaitAsync();
+                try
+                {
+                    if (_closing || version != _recentOpenVersion) return;
+                    var loaded = await System.Threading.Tasks.Task.Run(() =>
+                    {
+                        var doc = new EditorDocument { Title = Path.GetFileNameWithoutExtension(path) };
+                        if (ProjectFile.IsProject(path))
+                        {
+                            var data = ProjectFile.Load(path);
+                            doc.ProjectPath = path;
+                            if (!string.IsNullOrWhiteSpace(data.Title)) doc.Title = data.Title;
+                            doc.RestoreHistory(data);
+                        }
+                        else
+                        {
+                            doc.Image = LoadImageFile(path);
+                            doc.SavedPath = path;
+                            RestoreCaptureHistory(doc);
+                        }
+                        if (!doc.Image.IsFrozen) doc.Image.Freeze();
+                        return doc;
+                    });
+                    if (_closing || version != _recentOpenVersion) return;
+                    _pendingRecentPath = null;
+                    _docs.Add(loaded);
+                    DropUntouchedBlank(loaded);
+                    SwitchTo(loaded);
+                }
+                catch (Exception ex)
+                {
+                    if (_closing || version != _recentOpenVersion) return;
+                    _pendingRecentPath = null;
+                    ShowRecentSelection();
+                    NcDialog.Error(this, "Couldn't open the file", path, ex);
+                    return;
+                }
+                finally { _recentLoader.Release(); }
+            }
             // Opening a tile marks it as the starting point for a batch. Opening a file from
             // elsewhere in the editor must not silently add it to a later copy, drag or Delete.
             if (_doc?.IsAt(path) == true)
             {
                 _recentClickSeed = path;
-                QueueRecentCopy(_doc);
+                if (previousCopy || clipboardAtClick == GetClipboardSequenceNumber()) QueueEditorCopy(_doc);
             }
         }
 
         /// <summary>Ctrl toggles one, Shift picks the run from the last clicked one (Ctrl+Shift adds the run).</summary>
         internal void SelectRecent(string path, bool ctrl, bool shift)
         {
+            if (_pendingRecentPath != null)
+            {
+                _recentAnchor = _pendingRecentPath;
+                _recentSelected.Add(_pendingRecentPath);
+                _pendingRecentPath = null;
+                ++_recentOpenVersion;
+            }
             var order = RecentButtons.Select(RecentPathOf).ToList();
             int to = order.FindIndex(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
             if (to < 0) return;
@@ -563,7 +632,9 @@ namespace NoCap.Editor
                 var path = RecentPathOf(b);
                 bool on = _recentSelected.Count > 0
                     ? _recentSelected.Contains(path ?? "")
-                    : _recentClearedDocument == null && _doc?.IsAt(path) == true;
+                    : _pendingRecentPath != null
+                        ? string.Equals(_pendingRecentPath, path, StringComparison.OrdinalIgnoreCase)
+                        : _recentClearedDocument == null && _doc?.IsAt(path) == true;
                 if (on) { ring.SetResourceReference(Border.BorderBrushProperty, "Nc.AccentText"); ring.SetResourceReference(Border.BackgroundProperty, "Nc.AccentSoft"); }
                 else { ring.BorderBrush = Brushes.Transparent; ring.Background = null; }
                 // a thicker ring, so a picked thumbnail reads as picked on any picture and with the pointer on it

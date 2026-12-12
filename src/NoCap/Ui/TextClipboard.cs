@@ -20,6 +20,53 @@ namespace NoCap.Ui
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormat(string format);
 
+        // Publish a 32-bit top-down Windows DIB directly. CopyPixels writes into the
+        // allocation Windows takes ownership of, with no intermediate encoder or OLE flush.
+        internal static bool WriteImage(System.Windows.Media.Imaging.BitmapSource image)
+        {
+            const uint moveable = 2, dib = 8;
+            const int header = 40;
+            var owner = new NativeWindow();
+            IntPtr memory = IntPtr.Zero;
+            try
+            {
+                int width = image.PixelWidth, height = image.PixelHeight;
+                int stride = checked(width * 4), size = checked(height * stride);
+                memory = GlobalAlloc(moveable, (UIntPtr)checked((uint)(size + header)));
+                if (memory == IntPtr.Zero) return false;
+                var address = GlobalLock(memory);
+                if (address == IntPtr.Zero) return false;
+                try
+                {
+                    // BITMAPINFOHEADER: one plane, 32 bits per pixel, BI_RGB.
+                    Marshal.Copy(new[] { header, width, -height, (32 << 16) | 1, 0, size, 0, 0, 0, 0 }, 0, address, 10);
+                    image.CopyPixels(System.Windows.Int32Rect.Empty, IntPtr.Add(address, header), size, stride);
+                }
+                finally { GlobalUnlock(memory); }
+
+                owner.CreateHandle(new CreateParams { Parent = new IntPtr(-3) });
+                for (int attempt = 0; attempt < 5; attempt++)
+                {
+                    if (attempt > 0) Thread.Sleep(5 * attempt);
+                    if (!OpenClipboard(owner.Handle)) continue;
+                    try
+                    {
+                        if (!EmptyClipboard() || SetClipboardData(dib, memory) == IntPtr.Zero) return false;
+                        memory = IntPtr.Zero;
+                        return true;
+                    }
+                    finally { CloseClipboard(); }
+                }
+                return false;
+            }
+            catch (Exception ex) { Log.Warn("Image clipboard: " + ex.Message); return false; }
+            finally
+            {
+                if (memory != IntPtr.Zero) GlobalFree(memory);
+                if (owner.Handle != IntPtr.Zero) owner.DestroyHandle();
+            }
+        }
+
         internal static bool Write(string text, byte[] richText = null)
         {
             const uint movableZeroed = 0x42, unicodeText = 13;
