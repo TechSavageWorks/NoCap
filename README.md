@@ -175,7 +175,7 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Apps key or Shift+F10 | Open the right-click menu |
 
 - **Select, move and resize (V)** - Drag a box from empty canvas space. Right-click inside while dragging or after release for Grab text, Copy, Cut, Clear, Duplicate, Crop, or Blur / redact. Shift+F10 also opens the menu. Press Esc to dismiss the selection.
-- **Match original font** - Grab Text defaults to plain text. Check this option in the preview and choose Copy to include formatting in rich-text apps. NoCap remembers the choice. It estimates one common font, size, bold and italic style from a sample word. Mixed fonts and original layout are not reproduced. Plain-text apps still receive Unicode text.
+- **Match original font** - Grab Text defaults to plain text. Check this option in the preview and choose Copy to include formatting in rich-text apps. NoCap remembers the choice. NoCap compares several words with installed fonts. When you keep line breaks, it can apply separate estimates to headings and body text. Choose another suggested font or enter a point size to override the estimate for the selection, then choose **Copy**. Exact fonts, mixed styles within a line, and the original layout aren't guaranteed. Plain-text apps still receive Unicode text.
 - **Grab text from an area:** In the editor, use **Select area**, drag over the text, then choose **Grab text** in the Selected area panel or right-click menu. The Grab text toolbar button also uses the selection when present. This copies text without changing the picture; it uses NoCap's existing Windows text recognition.
 
 <details>

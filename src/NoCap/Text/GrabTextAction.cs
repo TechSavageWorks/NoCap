@@ -33,10 +33,11 @@ namespace NoCap.Text
 
                 var result = await TextRecognizer.RecognizeAsync(image);
                 string text = result.ToText(s.GrabTextKeepLineBreaks);
-                var match = await FontMatch.EstimateAsync(image, result);
+                var estimate = FontMatch.EstimateAsync(image, result);
+                var match = s.GrabTextMatchFont ? await estimate : null;
                 bool copied = text.Length > 0 && await GrabTextWindow.CopyAsync(text, s.GrabTextMatchFont ? match : null);
                 Log.Info("Grab text: " + result.Lines.Count + " lines from " + region.Width + "x" + region.Height);
-                var w = new GrabTextWindow(result, s, app.SaveSettingsSoon, region, copied, match);
+                var w = new GrabTextWindow(result, s, app.SaveSettingsSoon, region, copied, match, estimate);
                 w.Show();
                 w.Activate();
             }

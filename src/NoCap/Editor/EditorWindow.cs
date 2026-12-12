@@ -1373,6 +1373,7 @@ namespace NoCap.Editor
             string text;
             NoCap.Text.OcrResult result;
             NoCap.Text.FontMatch match = null;
+            Task<NoCap.Text.FontMatch> estimate = null;
             try
             {
                 var image = picture();
@@ -1380,7 +1381,11 @@ namespace NoCap.Editor
                 Flash("Reading text…");
                 result = await grab(image);
                 text = result.ToText(_settings.GrabTextKeepLineBreaks);
-                if (confirm) match = await NoCap.Text.FontMatch.EstimateAsync(image, result);
+                if (confirm)
+                {
+                    estimate = NoCap.Text.FontMatch.EstimateAsync(image, result);
+                    if (_settings.GrabTextMatchFont) match = await estimate;
+                }
             }
             catch (Exception ex) { Log.Error("Grab text failed", ex); if (confirm) NcDialog.Error(this, "Couldn't read the text", "NoCap couldn't recognise text in this image.", ex); return null; }
             if (_closing) return text;
@@ -1395,7 +1400,7 @@ namespace NoCap.Editor
             Flash(copied ? "Text copied" : "Clipboard busy");
             if (confirm)
             {
-                var preview = new NoCap.Text.GrabTextWindow(result, _settings, _saveSettings, System.Drawing.Rectangle.Empty, copied, match)
+                var preview = new NoCap.Text.GrabTextWindow(result, _settings, _saveSettings, System.Drawing.Rectangle.Empty, copied, match, estimate)
                 { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
                 preview.Show();
             }
