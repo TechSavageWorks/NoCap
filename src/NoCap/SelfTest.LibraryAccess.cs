@@ -53,6 +53,13 @@ namespace NoCap
                 Pump();
                 editor.UpdateLayout();
                 var recent = editor.RecentLibraryButton;
+                Check(recent.Content is Viewbox icon && b?.Content is Viewbox toolbarIcon
+                    && icon.Width == toolbarIcon.Width && icon.Height == toolbarIcon.Height
+                    && icon.Child is System.Windows.Shapes.Path glyph && toolbarIcon.Child is System.Windows.Shapes.Path toolbarGlyph
+                    && glyph.Data.ToString() == toolbarGlyph.Data.ToString(),
+                    "Recent uses the same Library icon and size as the toolbar");
+                Check((string)recent.ToolTip == "Open Library" && System.Windows.Automation.AutomationProperties.GetName(recent) == "Open Library",
+                    "the Recent Library icon has a tooltip and an accessible name");
                 var scroller = editor.RecentScroller;
                 var corner = recent.TranslatePoint(new Point(recent.ActualWidth, 0), scroller);
                 Check(recent.IsVisible && recent.IsEnabled && recent.Focusable && recent.ActualWidth >= recent.DesiredSize.Width - 1

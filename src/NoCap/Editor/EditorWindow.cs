@@ -88,11 +88,7 @@ namespace NoCap.Editor
         private readonly Border _tabHost = new Border();
         private readonly StackPanel _tabPanel = new StackPanel { Orientation = Orientation.Horizontal };
         private readonly Border _recentHost = new Border();
-        internal Button RecentLibraryButton { get; } = new Button
-        {
-            Content = "Open Library", FontSize = 12, MinHeight = 24, Padding = new Thickness(6, 0, 6, 0),
-            ToolTip = "Browse, search and organize all captures"
-        };
+        internal Button RecentLibraryButton { get; private set; }
         private readonly StackPanel _recentPanel = new StackPanel { Orientation = Orientation.Horizontal };
         private readonly StackPanel _props = new StackPanel();
         private int _recentGeneration;
@@ -378,8 +374,9 @@ namespace NoCap.Editor
                 HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) };
             label.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
             header.Children.Add(label);
-            AutomationName(RecentLibraryButton, "Open Library");
-            RecentLibraryButton.Click += (s, e) => ShowLibrary();
+            RecentLibraryButton = IconButton(EditorIcons.Library, "Open Library", ShowLibrary);
+            RecentLibraryButton.MinHeight = 24;
+            RecentLibraryButton.HorizontalAlignment = HorizontalAlignment.Center;
             header.Children.Add(RecentLibraryButton);
             DockPanel.SetDock(header, Dock.Left);
             dock.Children.Add(header);
