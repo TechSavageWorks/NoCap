@@ -86,6 +86,21 @@ namespace NoCap
             var pic = editor.BuildCanvasMenu(new Point(10, 10), null);
             var item = NcMenu.Find(pic, "openclipboard");
             Check(item != null && !item.IsEnabled && ((string)item.Header).Replace("_", "") == "Open image from clipboard", "the picture menu has Open image from clipboard, greyed with only text on the clipboard");
+            var small = SampleImage(130, 80);
+            if (HoldClipboard(IntPtr.Zero))
+            {
+                System.Threading.Tasks.Task<(bool Copied, long Elapsed)> blocked;
+                try
+                {
+                    blocked = CapturePipeline.StartClipboardCopy(small);
+                    Thread.Sleep(250);
+                }
+                finally { ReleaseClipboard(); }
+                Wait(blocked);
+                Check(blocked.Result.Copied && ExternalImagePaste(130, 80),
+                    "another app can paste after a temporary clipboard lock clears");
+            }
+            else Skip("clipboard contention test could not acquire its test lock");
             var source = SampleImage(3840, 2160);
             var clock = Stopwatch.StartNew();
             var transfer = CapturePipeline.StartClipboardCopy(source);
@@ -448,6 +463,11 @@ namespace NoCap
             Check(Math.Abs(scroller.HorizontalOffset - now) < 0.5 && Math.Abs(editor.Zoom - zoom) < 1e-9, "a tilt elsewhere in the editor leaves the strip and the zoom alone");
         }
 
+        [DllImport("user32.dll", EntryPoint = "OpenClipboard")]
+        private static extern bool HoldClipboard(IntPtr owner);
+        [DllImport("user32.dll", EntryPoint = "CloseClipboard")]
+        private static extern bool ReleaseClipboard();
+
         private static bool ExternalImagePaste(int width, int height)
         {
             // A different process must be able to decode the persisted data without
@@ -535,6 +555,12 @@ namespace NoCap
                 "rapid Recent clicks open and copy the last image asynchronously in " + copyWait.ElapsedMilliseconds + " ms");
             Check(ExternalImagePaste(editor.CurrentImage.PixelWidth, editor.CurrentImage.PixelHeight),
                 "a separate Windows Forms process reads the Recent image and PNG after the writer exits");
+            Clipboard.SetText("before explicit copy");
+            MenusClick(editor.BuildCanvasMenu(new Point(10, 10), null), "copyimage");
+            copyWait.Restart();
+            while (!Clipboard.ContainsImage() && copyWait.ElapsedMilliseconds < 5000) { Pump(); Thread.Sleep(10); }
+            Check(Clipboard.ContainsImage() && ExternalImagePaste(editor.CurrentImage.PixelWidth, editor.CurrentImage.PixelHeight),
+                "explicit editor Copy image can be pasted by another process");
             Check(MarkShown(older) && !MarkShown(newest) && editor.RecentSelection.Count == 0,
                 "a plain click marks the current capture in Recents without adding it to the batch selection");
             int opened = editor.TabCount;
@@ -672,6 +698,14 @@ namespace NoCap
                 Wait(w.Ready);
                 Pump();
                 Check(w.Results.Count >= files.Count, "the library lists the test captures (" + w.Results.Count + ")");
+                var picked = w.Results.First(i => CaptureFiles.IsPicture(i.Path) && w.TileFor(i) != null);
+                Clipboard.SetText("before library click");
+                MenusClick(w.TileFor(picked));
+                var libraryWait = Stopwatch.StartNew();
+                while (!Clipboard.ContainsImage() && libraryWait.ElapsedMilliseconds < 5000) { Pump(); Thread.Sleep(10); }
+                var expected = CaptureFiles.CurrentImage(picked.Path, out _);
+                Check(Clipboard.ContainsImage() && ExternalImagePaste(expected.PixelWidth, expected.PixelHeight),
+                    "a plain Library click copies a pasteable image to a second process");
                 w.Select(w.Results[0], false, false);
                 var m = w.BuildItemMenu();
                 Check(MenusIds(m) == "open,copy,sendto,folder,-,rename,favourite,guide,-,delete", "the library's capture menu has Open in editor, Copy, Send to, Show in folder, Rename, Add to favourites, Add to guide, Delete (" + MenusIds(m) + ")");

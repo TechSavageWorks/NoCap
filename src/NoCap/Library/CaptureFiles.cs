@@ -203,6 +203,8 @@ namespace NoCap.Library
         public static bool Copy(IList<string> paths)
         {
             var data = BuildData(paths);
+            if (data.GetDataPresent("PNG", false))
+                return NoCap.Ui.TextClipboard.PublishPicture(data, data.GetData(DataFormats.FileDrop) as string[]);
             for (int i = 0; i < 8; i++)
             {
                 try { Clipboard.SetDataObject(data, true); return true; }

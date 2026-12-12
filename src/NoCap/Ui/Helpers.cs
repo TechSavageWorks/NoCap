@@ -165,36 +165,13 @@ namespace NoCap.Ui
 
         public static bool TrySetImage(BitmapSource image)
         {
-            // Flush the formats to Windows before the STA worker exits. Never report
-            // success just because a temporary owner accepted a bitmap handle.
             try
             {
                 var data = new DataObject();
                 Library.CaptureFiles.AddPicture(data, image);
-                if (Retry(() => Clipboard.SetDataObject(data, true)) && Clipboard.ContainsImage() &&
-                    Clipboard.ContainsData("PNG")) return true;
+                return TextClipboard.PublishPicture(data);
             }
-            catch (Exception ex)
-            {
-                Log.Warn("Preparing the clipboard image failed: " + ex.Message);
-            }
-            return Retry(() => Clipboard.SetImage(image)) && Clipboard.ContainsImage();
-        }
-
-        private static bool Retry(Action action)
-        {
-            // WPF already retries the clipboard for about a second inside each call, so two tries is the most the
-            // UI thread can wait. Eight tries froze the editor for ten seconds when another app held the clipboard.
-            for (int i = 0; i < 2; i++)
-            {
-                try { action(); return true; }
-                catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException || ex is System.Runtime.InteropServices.ExternalException)
-                {
-                    if (i == 0) Thread.Sleep(100);
-                }
-            }
-            Log.Warn("Clipboard stayed busy after retries");
-            return false;
+            catch (Exception ex) { Log.Warn("Image copy failed: " + ex.Message); return false; }
         }
     }
 

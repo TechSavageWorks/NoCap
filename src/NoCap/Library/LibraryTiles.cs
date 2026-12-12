@@ -89,7 +89,7 @@ namespace NoCap.Library
         internal Button DeleteButton { get; }
         private Point? _pressAt;
         private bool _hover;
-        private bool _selectOnRelease;
+        private bool _selectOnRelease, _copyOnRelease;
 
         public LibraryItem Item { get; private set; }
 
@@ -152,8 +152,10 @@ namespace NoCap.Library
             {
                 // a plain click on an already selected tile narrows the selection to it, unless it started a drag
                 if (_pressAt != null && _selectOnRelease && Item != null) _owner.Select(Item, false, false);
-                _pressAt = null; _selectOnRelease = false;
+                var copy = _pressAt != null && _copyOnRelease ? Item : null;
+                _pressAt = null; _selectOnRelease = false; _copyOnRelease = false;
                 if (IsMouseCaptured) ReleaseMouseCapture();
+                if (copy != null) _owner.CopyPickedImage(copy);
             };
             LostMouseCapture += (s, e) => { if (!CaptureFiles.IsDragging) _pressAt = null; _owner.TileReleased(); };
         }
@@ -233,6 +235,7 @@ namespace NoCap.Library
             _owner.FocusGrid();
             // A fast modified click is still a selection gesture, even when WPF reports click count 2.
             if (OpensOnPress(e.ClickCount, mods)) { _owner.Select(Item, false, false); _owner.OpenSelected(); e.Handled = true; return; }
+            _copyOnRelease = !ctrl && !shift;
             _selectOnRelease = _owner.IsSelected(Item) && !ctrl && !shift;
             if (!_selectOnRelease) _owner.Select(Item, ctrl, shift);
             _pressAt = e.GetPosition(this);
