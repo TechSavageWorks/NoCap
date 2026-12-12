@@ -130,6 +130,8 @@ namespace NoCap
             var merged = SmartRedactor.FindRects(new OcrResult { Lines = { new OcrLine { Words = { new OcrWord("10.0.0.1", new Rect(0, 0, 50, 10)), new OcrWord("10.0.0.2", new Rect(52, 0, 50, 10)) } } } }, 3);
             Check(merged.Count == 1 && Close(merged[0], new Rect(-3, -3, 108, 16)), "touching boxes merge into one");
 
+            Check(TextRecognizer.ChooseScale(144, 110, 2600) == 3 && TextRecognizer.ChooseScale(400, 110, 1000) == 2,
+                "OCR: small selections are enlarged up to 3x within the engine limit");
             Check(Math.Abs(TextRecognizer.ChooseScale(800, 600, 2600) - 2) < 1e-9 && Math.Abs(TextRecognizer.ChooseScale(5200, 1000, 2600) - 0.5) < 1e-9 && Math.Abs(TextRecognizer.ChooseScale(2000, 100, 2600) - 1) < 1e-9,
                 "OCR scale: small captures enlarged 2x, huge ones shrunk to the engine's limit");
         }
