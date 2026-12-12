@@ -54,6 +54,7 @@ namespace NoCap.Editor
             CommitText();
             CancelDrag();
             ClearPen();
+            _band = null;
             _tool = t;
             _pointSelection = null;
             LoadToolStyle(t == Tool.PathPen ? Tool.Pen : t);
@@ -97,6 +98,7 @@ namespace NoCap.Editor
 
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
+            if (_band != null) { _band = null; DrawSelection(); }
             if (_gif != null) StopGifPreview();
             CommitText();
             var p = ImagePoint(e);
@@ -358,7 +360,8 @@ namespace NoCap.Editor
                     AreaUp();
                     return;
                 case DragMode.Band:
-                    _band = null; _bandBase = null;
+                    _band = _tool == Tool.Select && _band.HasValue ? FinishArea(PixelArea.Rectangle(_band.Value))?.Box : null;
+                    _bandBase = null;
                     DrawSelection();
                     RefreshProperties();
                     return;
@@ -804,7 +807,7 @@ namespace NoCap.Editor
             else if (key == Key.Escape)
             {
                 if (_mode != DragMode.None) CancelDrag();
-                else if (_selection.Count > 0) { _selection.Clear(); DrawSelection(); RefreshProperties(); }
+                else if (_band != null || _selection.Count > 0) { _band = null; _selection.Clear(); DrawSelection(); RefreshProperties(); }
                 else Close();
             }
             else if (!ctrl && (mods & ModifierKeys.Alt) == 0 && ToolKeys.TryGetValue(key, out var t)) SelectTool(t);
@@ -817,6 +820,7 @@ namespace NoCap.Editor
         public void SetSelection(IEnumerable<Annotation> items)
         {
             _pointSelection = null;
+            _band = null;
             var list = items.Where(i => _doc.Items.Contains(i)).Distinct().ToList();
             _selection.Clear();
             _selection.AddRange(list);

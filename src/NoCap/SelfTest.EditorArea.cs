@@ -58,6 +58,20 @@ namespace NoCap
                         received = image;
                         return Task.FromResult("");
                     };
+                    foreach (bool release in new[] { false, true })
+                    {
+                        editor.TestSelectionBox(square.BottomRight, square.TopLeft, release);
+                        var boxMenu = editor.SelectionBoxMenu(square.TopLeft);
+                        Check(boxMenu != null && new[] { "areagrabtext", "areacopy", "areacrop", "areahide" }.All(NcMenu.Ids(boxMenu).Contains),
+                            "Select box offers area actions during or after drag: " + release);
+                        editor.GrabCurrentTextAsync(false).GetAwaiter().GetResult();
+                        Check(received?.PixelWidth == 60 && received.PixelHeight == 40 && Near(At(received, 0, 0), red, 2),
+                            "Select box OCR uses exact pixels");
+                        Check(editor.SelectionBoxMenu(new Point(1, 1)) == null, "outside the box keeps the canvas menu");
+                    }
+                    editor.TestSelectionBox(square.TopLeft, square.TopLeft, true);
+                    Check(editor.SelectionBoxMenu(square.TopLeft) == null, "click does not leave a box");
+                    editor.SelectTool(Tool.Area);
                     editor.SetArea(PixelArea.Rectangle(square));
                     Pump();
                     Check(NamedButtons(editor, "").Contains("Grab text from the selected area") &&

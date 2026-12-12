@@ -76,9 +76,17 @@ namespace NoCap.Editor
         private void OnCanvasRightClick(object sender, MouseButtonEventArgs e)
         {
             if (_pointerChord) { _pointerChord = false; e.Handled = true; return; }
-            if (_mode != DragMode.None) return;
-            CommitText();
             var p = ImagePoint(e);
+            var boxMenu = SelectionBoxMenu(p);
+            if (boxMenu != null)
+            {
+                NcMenu.Show(boxMenu, _surface);
+                e.Handled = true;
+                return;
+            }
+            if (_mode != DragMode.None) return;
+            if (_band != null) { _band = null; DrawSelection(); }
+            CommitText();
             if (_tool == Tool.Area && _area != null && _area.Contains(p) && !_selection.Any(a => a.Hit(p)))
             {
                 NcMenu.Show(BuildAreaMenu(), _surface);
@@ -92,10 +100,30 @@ namespace NoCap.Editor
             e.Handled = true;
         }
 
+        internal ContextMenu SelectionBoxMenu(Point p)
+        {
+            if (_tool != Tool.Select || !_band.HasValue) return null;
+            if (_mode == DragMode.Band) OnUp(_surface, null);
+            return _band.HasValue && _band.Value.Contains(p) ? BuildAreaMenu(_band) : null;
+        }
+
+        internal void TestSelectionBox(Point a, Point b, bool release)
+        {
+            SelectTool(Tool.Select);
+            _band = new Rect(a, b);
+            _mode = DragMode.Band;
+            if (release) OnUp(_surface, null);
+        }
+
         /// <summary>Apps key or Shift+F10: the menu for the selection (or the picture) beside it.</summary>
         private void ShowCanvasMenuFromKeyboard()
         {
             CommitText();
+            if (_band is Rect box && SelectionBoxMenu(box.TopLeft) is ContextMenu menu)
+            {
+                NcMenu.ShowAt(menu, _layer, box);
+                return;
+            }
             var area = SelectionArea;
             var hit = _selection.LastOrDefault();
             var p = area.IsEmpty ? new Point(ImageRect.Width / 2, ImageRect.Height / 2) : new Point(area.X + area.Width / 2, area.Y + area.Height / 2);

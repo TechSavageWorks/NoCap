@@ -353,21 +353,31 @@ namespace NoCap.Editor
             act.Children.Add(whole);
         }
 
-        internal ContextMenu BuildAreaMenu()
+        internal ContextMenu BuildAreaMenu(Rect? box = null)
         {
+            // Keep the normal annotation selection until a pixel command is chosen.
+            Action Command(Action action) => () =>
+            {
+                if (box.HasValue)
+                {
+                    SelectTool(Tool.Area);
+                    SetArea(PixelArea.Rectangle(box.Value));
+                }
+                action();
+            };
             var m = NcMenu.Create("Area menu");
-            NcMenu.Item(m, "areacopy", "_Copy", CopyArea, "Ctrl+C", Icons.Copy);
+            NcMenu.Item(m, "areacopy", "_Copy", Command(CopyArea), box.HasValue ? null : "Ctrl+C", Icons.Copy);
             if (EditorExtensions.GrabText != null)
-                NcMenu.Item(m, "areagrabtext", "Grab _text from selection", async () => await GrabAreaTextAsync(), null, EditorIcons.GrabText, HasArea);
-            NcMenu.Item(m, "areacut", "Cu_t", CutArea, "Ctrl+X");
-            NcMenu.Item(m, "areaclear", "C_lear", EraseArea, "Del", EditorIcons.Delete);
-            NcMenu.Item(m, "areaduplicate", "D_uplicate as a piece", () => DuplicateArea(), "Ctrl+D", EditorIcons.Duplicate);
+                NcMenu.Item(m, "areagrabtext", "Grab _text from selection", async () => await GrabCurrentTextAsync(), null, EditorIcons.GrabText, box.HasValue || HasArea);
+            NcMenu.Item(m, "areacut", "Cu_t", Command(CutArea), box.HasValue ? null : "Ctrl+X");
+            NcMenu.Item(m, "areaclear", "C_lear", Command(EraseArea), box.HasValue ? null : "Del", EditorIcons.Delete);
+            NcMenu.Item(m, "areaduplicate", "D_uplicate as a piece", Command(() => DuplicateArea()), box.HasValue ? null : "Ctrl+D", EditorIcons.Duplicate);
             NcMenu.Separator(m);
-            NcMenu.Item(m, "areacrop", "C_rop to selection", CropToArea, "Enter", Icons.Crop);
-            NcMenu.Item(m, "areahide", "_Blur / redact selection", HideArea, null, EditorIcons.Redact);
+            NcMenu.Item(m, "areacrop", "C_rop to selection", Command(CropToArea), box.HasValue ? null : "Enter", Icons.Crop);
+            NcMenu.Item(m, "areahide", "_Blur / redact selection", Command(HideArea), null, EditorIcons.Redact);
             NcMenu.Separator(m);
-            NcMenu.Item(m, "areaall", "Select _all", SelectWholePicture, "Ctrl+A", Icons.Select);
-            NcMenu.Item(m, "areanone", "Select _none", ClearArea, "Esc");
+            NcMenu.Item(m, "areaall", "Select _all", SelectWholePicture, box.HasValue ? null : "Ctrl+A", Icons.Select);
+            NcMenu.Item(m, "areanone", "Select _none", () => { if (box.HasValue) SetSelection(Array.Empty<Annotation>()); else ClearArea(); }, "Esc");
             return m;
         }
     }

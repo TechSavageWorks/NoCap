@@ -579,7 +579,7 @@ namespace NoCap.Editor
 
         private void LoadImage()
         {
-            _area = null; _areaDraft = null; _areaPath = null; // a marked area belongs to the picture it was drawn on
+            _band = null; _area = null; _areaDraft = null; _areaPath = null; // a marked area belongs to the picture it was drawn on
             RefreshGif();
             var img = _doc.Image;
             _imageView.Width = img.PixelWidth; _imageView.Height = img.PixelHeight;
@@ -612,6 +612,7 @@ namespace NoCap.Editor
 
         private void Commit(Action change)
         {
+            _band = null;
             _doc.UndoStack.Push(_doc.Snapshot());
             _doc.RedoStack.Clear();
             change();
@@ -1363,7 +1364,7 @@ namespace NoCap.Editor
 
         /// <summary>Toolbar action: prefer a marked area, otherwise keep the existing whole-image behavior.</summary>
         internal Task<string> GrabCurrentTextAsync(bool confirm = true) =>
-            HasArea ? GrabAreaTextAsync(confirm) : GrabTextAsync(confirm);
+            HasArea ? GrabAreaTextAsync(confirm) : GrabTextAsync(confirm, _band);
 
         private async Task<string> ReadTextAsync(Func<BitmapSource> picture, bool confirm)
         {
