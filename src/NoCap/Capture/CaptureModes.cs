@@ -176,6 +176,10 @@ namespace NoCap.Capture
         /// </summary>
         public static bool ClipboardHasImage()
         {
+            // Check advertised formats without opening OLE while another app is publishing pixels.
+            if (IsClipboardFormatAvailable(2) || IsClipboardFormatAvailable(8) ||
+                IsClipboardFormatAvailable(17) || IsClipboardFormatAvailable(PngFormat)) return true;
+            if (!IsClipboardFormatAvailable(15)) return false; // CF_HDROP needs its file extensions checked.
             try
             {
                 var data = System.Windows.Clipboard.GetDataObject();
@@ -187,6 +191,14 @@ namespace NoCap.Capture
             }
             catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException || ex is OutOfMemoryException) { return true; }
         }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsClipboardFormatAvailable(uint format);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern uint RegisterClipboardFormat(string name);
+
+        private static readonly uint PngFormat = RegisterClipboardFormat("PNG");
 
         public static BitmapSource ReadClipboardImage(out string source)
         {

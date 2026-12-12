@@ -20,6 +20,51 @@ namespace NoCap.Ui
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormat(string format);
 
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateDIBSection(IntPtr dc, [In] int[] info, uint usage,
+            out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr handle);
+
+        // Supply CF_BITMAP directly so WPF and WinForms do not have to synthesize
+        // a bitmap handle from a top-down CF_DIB. Windows owns the handle on success.
+        internal static bool WriteImage(System.Windows.Media.Imaging.BitmapSource image)
+        {
+            const uint bitmapFormat = 2;
+            var owner = new NativeWindow();
+            IntPtr bitmap = IntPtr.Zero;
+            try
+            {
+                int width = image.PixelWidth, height = image.PixelHeight;
+                int stride = checked(width * 4), size = checked(height * stride);
+                var header = new[] { 40, width, -height, (32 << 16) | 1, 0, size, 0, 0, 0, 0 };
+                bitmap = CreateDIBSection(IntPtr.Zero, header, 0, out var address, IntPtr.Zero, 0);
+                if (bitmap == IntPtr.Zero || address == IntPtr.Zero) return false;
+                image.CopyPixels(System.Windows.Int32Rect.Empty, address, size, stride);
+
+                owner.CreateHandle(new CreateParams { Parent = new IntPtr(-3) });
+                for (int attempt = 0; attempt < 5; attempt++)
+                {
+                    if (attempt > 0) Thread.Sleep(5 * attempt);
+                    if (!OpenClipboard(owner.Handle)) continue;
+                    try
+                    {
+                        if (!EmptyClipboard() || SetClipboardData(bitmapFormat, bitmap) == IntPtr.Zero) return false;
+                        bitmap = IntPtr.Zero;
+                        return true;
+                    }
+                    finally { CloseClipboard(); }
+                }
+                return false;
+            }
+            catch (Exception ex) { Log.Warn("Image clipboard: " + ex.Message); return false; }
+            finally
+            {
+                if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+                if (owner.Handle != IntPtr.Zero) owner.DestroyHandle();
+            }
+        }
+
         internal static bool Write(string text, byte[] richText = null)
         {
             const uint movableZeroed = 0x42, unicodeText = 13;

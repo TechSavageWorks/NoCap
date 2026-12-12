@@ -202,6 +202,7 @@ namespace NoCap.Editor
             var pic = AreaPicture();
             if (pic == null) return;
             var r = _area.PixelBounds(_doc.Image.PixelWidth, _doc.Image.PixelHeight);
+            ++_editorCopyVersion;
             bool ok = ClipboardHelper.TrySetImage(pic);
             _copiedShapes = new List<Annotation> { NewPiece(pic, new Point(r.X, r.Y)) };
             _pasteCount = 0;

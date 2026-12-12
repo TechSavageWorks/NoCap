@@ -163,7 +163,12 @@ namespace NoCap.Ui
             return result.Task;
         }
 
-        public static bool TrySetImage(BitmapSource image) => Retry(() => Clipboard.SetImage(image));
+        public static bool TrySetImage(BitmapSource image)
+        {
+            if ((image.Format == PixelFormats.Bgr32 || image.Format == PixelFormats.Bgra32 ||
+                 image.Format == PixelFormats.Pbgra32) && TextClipboard.WriteImage(image)) return true;
+            return Retry(() => Clipboard.SetImage(image));
+        }
 
         private static bool Retry(Action action)
         {
