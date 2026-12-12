@@ -28,7 +28,8 @@ namespace NoCap.Editor
         {
             PreviewKeyDown += (s, e) =>
             {
-                if (e.Key != Key.Space || TypingSomewhere() || RecentDeleteButtons.Contains(Keyboard.FocusedElement as Button)) return;
+                if (e.Key != Key.Space || TypingSomewhere() || RecentLibraryButton.IsKeyboardFocused ||
+                    RecentDeleteButtons.Contains(Keyboard.FocusedElement as Button)) return;
                 e.Handled = true;   // Space never presses a focused button or types while it pans
                 if (_spaceHeld) return;
                 _spaceHeld = true;

@@ -768,6 +768,7 @@ namespace NoCap.Editor
         {
             var focused = Keyboard.FocusedElement as DependencyObject;
             if (focused is TextBox || focused is ComboBox || focused is ComboBoxItem) return;
+            if (focused == RecentLibraryButton && (e.Key == Key.Enter || e.Key == Key.Space)) return;
             var mods = Keyboard.Modifiers;
             bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
