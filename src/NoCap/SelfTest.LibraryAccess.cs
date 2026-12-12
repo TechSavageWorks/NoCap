@@ -36,7 +36,9 @@ namespace NoCap
             var oldHook = EditorWindow.OpenLibrary;
             int opened = 0;
             EditorWindow.OpenLibrary = () => opened++;
-            var editor = new EditorWindow(SampleImage(300, 200), null, "Library button", settings, null) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Width = 1900, Height = 600, ShowActivated = false };
+            var editorSettings = settings.Clone();
+            editorSettings.EditorShowRecent = true;
+            var editor = new EditorWindow(SampleImage(300, 200), null, "Library button", editorSettings, null) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Width = 1900, Height = 600, ShowActivated = false };
             try
             {
                 editor.Show();
@@ -45,6 +47,19 @@ namespace NoCap
                 Check(b != null && b.IsVisible, "the Library button shows on the toolbar");
                 if (b != null) { editor.InvokeFromMore(b); Pump(); }
                 Check(opened == 1, "pressing it opens the library");
+
+                editor.Width = editor.MinWidth;
+                editor.SetRecentHeight(EditorWindow.MinRecentHeight, save: false);
+                Pump();
+                editor.UpdateLayout();
+                var recent = editor.RecentLibraryButton;
+                var scroller = editor.RecentScroller;
+                var corner = recent.TranslatePoint(new Point(recent.ActualWidth, 0), scroller);
+                Check(recent.IsVisible && recent.IsEnabled && recent.Focusable && recent.ActualWidth >= recent.DesiredSize.Width - 1
+                    && corner.X <= 0 && corner.Y >= -1 && corner.Y + recent.ActualHeight <= scroller.ActualHeight + 1,
+                    "Open Library fits beside the recent thumbnails at minimum editor width and strip height");
+                recent.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, recent));
+                Check(opened == 2, "the Recent button opens the same library once");
             }
             finally { EditorWindow.OpenLibrary = oldHook; editor.DiscardAndClose(); Pump(); }
 
