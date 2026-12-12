@@ -1,5 +1,7 @@
 # Development handoff
 
+- **Recent strip 0.1.121** - At a5c2a38 the Windows Release build passed with warnings treated as errors. An isolated WPF layout check exercised the strip at 44, 70 and 240 DIP in both themes with one Library callback per click. The fixed Open Library button shares the toolbar action and stays outside the scrolling thumbnails. SelfTest.LibraryAccess covers the minimum editor width and strip height.
+
 - **Grab Text 0.1.120** - PR #134 revises font estimation after 0.1.119 (db67d65). The first pass at 4377ed8 identified the family, style and size within 1 px on 35/36 generated Windows samples (26/36 on 0.1.119). The follow-up compares stroke widths by line, handles simulated styles, caps large samples and lets plain-text copies proceed during matching. On two local sets with known OCR word boxes the combined result was 72/72 vs 54/72 before. This is a controlled test, not an accuracy guarantee. For speed, four words per group and up to four groups from the first 64 lines are compared. Unsampled lines use the dominant estimate. Windows regression checks cover dark/light, semibold, mixed RTF, alternative choices, and point overrides.
 
 - **0.1.119** - Select drag boxes survive release for right-click actions. The area commands and region OCR tests are in 8044bcf. Grab Text now shares the editable preview and offers optional local font estimation and RTF plus Unicode copying. The matcher estimates one style per selection from common font families. Windows self-tests cover both clipboard formats.

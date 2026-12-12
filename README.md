@@ -205,6 +205,8 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 
 ### Recent captures and the library
 
+- Choose **Open Library** under **Recent** at the bottom left of the editor to browse and search all captures.
+
 - **Group by:** In the Library toolbar, choose **Date captured**, **Name**, **App** or **File type** to put matching captures into labeled sections. The existing sort applies within each section. Click a group heading (or use **Tab** and **Enter**) to collapse or expand it. The heading keeps its capture count visible, and hidden captures aren’t selected by grid shortcuts. Choose **None** for the original grid. Your Group by choice is remembered.
 
 - **Before and after** - Select two screenshots in Library, right-click, and choose **Before and after > Side by side** or **Stacked**. The older capture goes first. Edit the labels in the editor, then save or copy the comparison.

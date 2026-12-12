@@ -88,6 +88,11 @@ namespace NoCap.Editor
         private readonly Border _tabHost = new Border();
         private readonly StackPanel _tabPanel = new StackPanel { Orientation = Orientation.Horizontal };
         private readonly Border _recentHost = new Border();
+        internal Button RecentLibraryButton { get; } = new Button
+        {
+            Content = "Open Library", FontSize = 12, MinHeight = 24, Padding = new Thickness(6, 0, 6, 0),
+            ToolTip = "Browse, search and organize all captures"
+        };
         private readonly StackPanel _recentPanel = new StackPanel { Orientation = Orientation.Horizontal };
         private readonly StackPanel _props = new StackPanel();
         private int _recentGeneration;
@@ -282,10 +287,7 @@ namespace NoCap.Editor
             items["open"] = IconButton(Icons.Folder, "Open an image or NoCap project in a new tab (Ctrl+O)", OpenWithDialog);
             items["clipboard"] = _clipboardButton = IconButton(EditorIcons.FromClipboard, "Open the picture on the clipboard in a new tab (Ctrl+V)", () => PasteAsTab());
             AutomationName(_clipboardButton, "Open image from clipboard");
-            var library = IconButton(EditorIcons.Library, "Library: every capture, with search, tags and favourites", () =>
-            {
-                if (OpenLibrary != null) OpenLibrary(); else Flash("The library opens from the running NoCap");
-            });
+            var library = IconButton(EditorIcons.Library, "Library: every capture, with search, tags and favourites", ShowLibrary);
             AutomationName(library, "Open the library");
             items["library"] = library;
             Button capture = null;
@@ -358,6 +360,11 @@ namespace NoCap.Editor
             return bar;
         }
 
+        private void ShowLibrary()
+        {
+            if (OpenLibrary != null) OpenLibrary(); else Flash("The library opens from the running NoCap");
+        }
+
         private UIElement BuildRecentStrip()
         {
             _recentHost.BorderThickness = new Thickness(0, 1, 0, 0);
@@ -366,10 +373,16 @@ namespace NoCap.Editor
             _recentHost.SetResourceReference(Border.BorderBrushProperty, "Nc.Line");
             DockPanel.SetDock(_recentHost, Dock.Bottom);
             var dock = new DockPanel();
-            var label = new TextBlock { Text = "Recent", FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(2, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            var header = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            var label = new TextBlock { Text = "Recent", FontWeight = FontWeights.SemiBold, FontSize = 12,
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) };
             label.SetResourceReference(TextBlock.ForegroundProperty, "Nc.TextMuted");
-            DockPanel.SetDock(label, Dock.Left);
-            dock.Children.Add(label);
+            header.Children.Add(label);
+            AutomationName(RecentLibraryButton, "Open Library");
+            RecentLibraryButton.Click += (s, e) => ShowLibrary();
+            header.Children.Add(RecentLibraryButton);
+            DockPanel.SetDock(header, Dock.Left);
+            dock.Children.Add(header);
             _recentScroller = new ScrollViewer { Content = _recentPanel, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Height = RecentHeight };
             dock.Children.Add(_recentScroller);
             _recentHost.Child = dock;
