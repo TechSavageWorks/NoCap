@@ -33,7 +33,7 @@ namespace NoCap.Text
 
                 var result = await TextRecognizer.RecognizeAsync(image);
                 string text = result.ToText(s.GrabTextKeepLineBreaks);
-                bool copied = text.Length > 0 && ClipboardHelper.TrySetText(text);
+                bool copied = text.Length > 0 && await ClipboardHelper.TrySetTextAsync(text);
                 Log.Info("Grab text: " + result.Lines.Count + " lines from " + region.Width + "x" + region.Height);
                 var w = new GrabTextWindow(result, s, app.SaveSettingsSoon, region, copied);
                 w.Show();

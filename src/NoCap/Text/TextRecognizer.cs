@@ -119,7 +119,20 @@ namespace NoCap.Text
             double applied = image.PixelWidth > 0 ? (double)w / image.PixelWidth : scale;
             string tag = "";
             try { tag = PreferredLanguage?.Invoke() ?? ""; } catch { }
-            return RunSerialised(pixels, w, h, applied, tag);
+            var recognition = RunSerialised(pixels, w, h, applied, tag);
+            if (image.PixelWidth < 68 || image.PixelWidth > 1000 || image.PixelHeight > 800) return recognition;
+            var original = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+            var raw = new byte[original.PixelWidth * original.PixelHeight * 4];
+            original.CopyPixels(raw, original.PixelWidth * 4, 0);
+            return RecoverDeviceAddress(recognition, raw, original.PixelWidth, original.PixelHeight);
+        }
+
+        private static async Task<OcrResult> RecoverDeviceAddress(Task<OcrResult> recognition, byte[] raw, int w, int h)
+        {
+            var result = await recognition.ConfigureAwait(false);
+            try { DeviceAddressReader.Recover(result, raw, w, h); }
+            catch (Exception ex) { Log.Warn("Device address recognition unavailable: " + ex.GetType().Name); }
+            return result;
         }
 
         private static async Task<OcrResult> RunSerialised(byte[] pixels, int w, int h, double scale, string tag)
