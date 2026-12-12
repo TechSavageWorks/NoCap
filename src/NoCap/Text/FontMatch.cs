@@ -1,112 +1,182 @@
 using System;
-using System.Drawing;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace NoCap.Text
 {
-    // Compare a representative word with locally rendered samples. No font metadata exists in a bitmap.
     internal sealed class FontMatch
     {
         internal string Family;
         internal double Pixels;
         internal bool Bold, Italic;
+        internal int Weight;
+        internal FontMatch[] Alternatives, LineMatches;
 
         internal static async Task<FontMatch> EstimateAsync(BitmapSource image, OcrResult result)
         {
             try
             {
-                var word = result.Words.Where(w => w.Text.Length >= 2 && w.Text.Length <= 32 &&
-                    w.Bounds.Width >= 6 && w.Bounds.Height >= 6 && w.Bounds.Width <= 1600 && w.Bounds.Height <= 300)
-                    .OrderByDescending(w => Math.Min(12, w.Text.Length) * Math.Min(32, w.Bounds.Height)).FirstOrDefault();
-                if (word == null) return null;
-                var b = word.Bounds;
-                int x = Math.Max(0, (int)b.Left - 2), y = Math.Max(0, (int)b.Top - 2);
-                int width = Math.Min(image.PixelWidth, (int)Math.Ceiling(b.Right) + 2) - x;
-                int height = Math.Min(image.PixelHeight, (int)Math.Ceiling(b.Bottom) + 2) - y;
-                if (width < 6 || height < 6) return null;
-                var crop = new CroppedBitmap(image, new System.Windows.Int32Rect(x, y, width, height));
-                var gray = new FormatConvertedBitmap(crop, System.Windows.Media.PixelFormats.Gray8, null, 0);
-                var pixels = new byte[width * height];
-                gray.CopyPixels(pixels, width, 0);
-                return await Task.Run(() => Estimate(word.Text, pixels, width, height));
+                // Copy only small word crops on the owning thread. WPF rendering runs on a separate STA.
+                var lines = result.Lines.Where(l => !string.IsNullOrWhiteSpace(l.Text)).ToArray();
+                var samples = lines.Take(64).Select(l => l.Words
+                    .Where(w => w.Text.Length >= 2 && w.Text.Length <= 28 && w.Text.Any(char.IsLetterOrDigit)
+                        && w.Bounds.Width >= 6 && w.Bounds.Height >= 5 && w.Bounds.Width <= 1200 && w.Bounds.Height <= 200)
+                    .OrderByDescending(w => Math.Min(12, w.Text.Count(char.IsLetter)) * 2 + Math.Min(w.Text.Length, 8))
+                    .Take(4).Select(w => FontSample.Read(image, w)).Where(s => s != null).ToArray()).ToArray();
+                if (!samples.Any(s => s.Length > 0)) return null;
+                var task = new TaskCompletionSource<FontMatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var thread = new Thread(() =>
+                {
+                    try { task.SetResult(Estimate(samples, lines.Length)); }
+                    catch (Exception ex) { task.SetException(ex); }
+                    finally { System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread)?.InvokeShutdown(); }
+                }) { IsBackground = true, Name = "NoCap font comparison" };
+                thread.SetApartmentState(ApartmentState.STA);
+                thread.Start();
+                return await task.Task.ConfigureAwait(false);
             }
             catch (Exception ex) { Log.Warn("Font estimate unavailable: " + ex.GetType().Name); return null; }
         }
 
-        private const int Columns = 56, Rows = 16;
-        private static double[] Sample(int width, int height, Func<int, int, bool> ink, out Rectangle bounds)
+        private static FontMatch Estimate(FontSample[][] samples, int count)
         {
-            int l = width, r = -1, t = height, b = -1;
-            for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++)
-                if (ink(x, y)) { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
-            bounds = Rectangle.FromLTRB(l, t, r + 1, b + 1);
-            if (r <= l || b <= t) return null;
-            var grid = new double[Columns * Rows];
-            for (int y = 0; y < Rows * 2; y++)
-            for (int x = 0; x < Columns * 2; x++)
-                if (ink(l + (2*x+1)*bounds.Width/(4*Columns), t + (2*y+1)*bounds.Height/(4*Rows)))
-                    grid[y/2*Columns + x/2] += 0.25;
-            return grid;
+            // Group visually similar lines, so an entire page doesn't cost one font search per line.
+            var groups = new List<(double Size, double Ink, List<int> Lines)>();
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var words = samples[i];
+                if (words.Length == 0) continue;
+                double size = words.Average(w => w.Em), ink = words.Average(w => w.Density);
+                int group = groups.FindIndex(g => Math.Abs(g.Size - size) <= Math.Max(1.5, g.Size * .14) && Math.Abs(g.Ink - ink) < .105);
+                if (group < 0) groups.Add((size, ink, new List<int> { i }));
+                else groups[group].Lines.Add(i);
+            }
+
+            var byLine = new FontMatch[count];
+            FontMatch main = null;
+            foreach (var group in groups.OrderByDescending(g => g.Lines.Sum(i => samples[i].Sum(s => s.Text.Length))).Take(4))
+            {
+                var words = group.Lines.SelectMany(i => samples[i]).OrderByDescending(s => Math.Min(10, s.Text.Count(char.IsLetter)))
+                    .GroupBy(s => s.Text).Select(g => g.First()).Take(4).ToArray();
+                var match = FontComparison.Find(words);
+                if (match == null) continue;
+                if (main == null) main = match;
+                foreach (int i in group.Lines) byLine[i] = match;
+            }
+            if (main != null && byLine.Any(m => m != null && m != main))
+                main.LineMatches = byLine.Select(m => m ?? main).ToArray();
+            return main;
+        }
+    }
+
+    // A contrast-normalized ink mask. Preserve antialiased edge coverage and ignore surrounding padding.
+    internal sealed class FontSample
+    {
+        internal string Text;
+        internal int Width, Height;
+        internal bool LightInk;
+        private byte[] _pixels;
+        internal double Density, Em;
+        private const int Columns = 64, Rows = 16;
+        private readonly byte[] _mask = new byte[Columns * Rows];
+
+        internal static FontSample Read(BitmapSource image, OcrWord word)
+        {
+            var b = word.Bounds;
+            int x = Math.Max(0, (int)b.Left - 1), y = Math.Max(0, (int)b.Top - 1);
+            int width = Math.Min(image.PixelWidth, (int)Math.Ceiling(b.Right) + 1) - x;
+            int height = Math.Min(image.PixelHeight, (int)Math.Ceiling(b.Bottom) + 1) - y;
+            if (width < 5 || height < 4) return null;
+            var crop = new CroppedBitmap(image, new Int32Rect(x, y, width, height));
+            var gray = new FormatConvertedBitmap(crop, PixelFormats.Gray8, null, 0);
+            var pixels = new byte[width * height];
+            gray.CopyPixels(pixels, width, 0);
+            int[] border = new int[2 * width];
+            for (int i = 0; i < width; i++)
+            {
+                border[i] = pixels[i];
+                border[i + width] = pixels[pixels.Length - width + i];
+            }
+            Array.Sort(border);
+            int background = border[width];
+            int contrast = Math.Max(background - pixels.Min(), pixels.Max() - background);
+            if (contrast < 24) return null;
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i] = (byte)(255 * Math.Abs(pixels[i] - background) / contrast);
+            var sample = Measure(word.Text, pixels, 0, width, width, height);
+            if (sample != null) sample.LightInk = background < 128;
+            return sample;
         }
 
-        private static FontMatch Estimate(string text, byte[] pixels, int w, int h)
+        internal static FontSample Measure(string text, byte[] ink, int offset, int stride, int width, int height)
         {
-            int min = pixels.Min(), max = pixels.Max(), mid = (min + max) / 2;
-            if (max - min < 24) return null;
-            bool light = pixels.Count(p => p > mid) > pixels.Length / 2;
-            var target = Sample(w, h, (x, y) => (pixels[y*w+x] <= mid) == light, out var bounds);
-            if (target == null) return null;
-            FontMatch best = null;
-            double lowest = double.MaxValue;
-            var candidates = new System.Collections.Generic.List<(double Score, FontMatch Match)>();
-            using (var bitmap = new Bitmap(1500, 64))
-            using (var graphics = Graphics.FromImage(bitmap))
+            int left = width, right = -1, top = height, bottom = -1;
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
             {
-                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-                void Compare(string face, FontStyle style, int sizeInPixels)
+                if (ink[offset + y * stride + x] < 48) continue;
+                left = Math.Min(left, x); right = Math.Max(right, x);
+                top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+            }
+            if (right <= left || bottom <= top) return null;
+            var sample = new FontSample { Text = text, Width = right - left + 1, Height = bottom - top + 1 };
+            var tall = text.Any(c => char.IsUpper(c) || char.IsDigit(c) || "bdfhijklt".Contains(c));
+            sample.Em = sample.Height / ((tall ? .73 : .53) + (text.Any(c => "gjpqy".Contains(c)) ? .18 : 0));
+            sample._pixels = new byte[sample.Width * sample.Height];
+            for (int y = 0; y < sample.Height; y++)
+                Buffer.BlockCopy(ink, offset + (top + y) * stride + left, sample._pixels, y * sample.Width, sample.Width);
+            double total = 0;
+            for (int row = 0; row < Rows; row++)
+            {
+                int start = offset + (top + (2 * row + 1) * sample.Height / (2 * Rows)) * stride + left;
+                for (int col = 0; col < Columns; col++)
                 {
-                    using (var font = new Font(face, sizeInPixels, style, GraphicsUnit.Pixel))
-                    {
-                        if (!font.Name.Equals(face, StringComparison.OrdinalIgnoreCase)) return;
-                        var size = TextRenderer.MeasureText(graphics, text, font, Size.Empty, flags);
-                        graphics.Clear(Color.White);
-                        TextRenderer.DrawText(graphics, text, font, new Point(6, 2), Color.Black, Color.White, flags);
-                        var grid = Sample(Math.Min(bitmap.Width, size.Width + 14), Math.Min(bitmap.Height, size.Height + 4),
-                            (x, y) => bitmap.GetPixel(x, y).G < 128, out var box);
-                        if (grid == null) return;
-                        double ratio = (double)bounds.Height / box.Height;
-                        double score = 0.32 * Math.Abs(Math.Log(box.Width * ratio / bounds.Width));
-                        for (int i = 0; i < grid.Length; i++) score += Math.Abs(grid[i] - target[i]) / grid.Length;
-                        var match = new FontMatch { Family = face, Bold = font.Bold, Italic = font.Italic,
-                            Pixels = Math.Max(6, Math.Min(200, Math.Round(sizeInPixels * ratio))) };
-                        if (sizeInPixels == 32) candidates.Add((score, match));
-                        if (score >= lowest) return;
-                        lowest = score;
-                        best = match;
-                    }
-                }
-                foreach (string face in new[] { "Segoe UI", "Arial", "Calibri", "Tahoma", "Verdana", "Consolas", "Courier New", "Times New Roman", "Georgia", "Cambria", "Aptos", "Roboto", "Inter" })
-                foreach (var style in new[] { FontStyle.Regular, FontStyle.Bold, FontStyle.Italic, FontStyle.Bold | FontStyle.Italic })
-                    Compare(face, style, 32);
-
-                // Hinting changes small glyphs. Re-render likely matches at the estimated native size.
-                if (bounds.Height < 25 && lowest > 0)
-                foreach (var item in candidates.OrderBy(c => c.Score).Where((c, i) => i < 12 ||
-                    (bounds.Height < 14 && !c.Match.Bold && !c.Match.Italic)))
-                {
-                    if (lowest == 0) break;
-                    var f = item.Match;
-                    var style = (f.Bold ? FontStyle.Bold : FontStyle.Regular) | (f.Italic ? FontStyle.Italic : FontStyle.Regular);
-                    for (int size = Math.Max(6, (int)f.Pixels - 2); size <= Math.Min(38, f.Pixels + 2); size++)
-                        if (size != 32) Compare(f.Family, style, size);
+                    var value = ink[start + (2 * col + 1) * sample.Width / (2 * Columns)];
+                    sample._mask[row * Columns + col] = value;
+                    total += value;
                 }
             }
-            return best;
+            sample.Density = total / (255 * sample._mask.Length);
+            return sample;
+        }
+
+        internal double Error(FontSample rendered)
+        {
+            if (rendered == null) return 1;
+            double error = 0;
+            for (int i = 0; i < _mask.Length; i++) error += Math.Abs(_mask[i] - rendered._mask[i]);
+            double shape = error / (255 * _mask.Length);
+            double dimensions = Math.Abs(Math.Log((double)rendered.Width / Width)) + .6 * Math.Abs(Math.Log((double)rendered.Height / Height));
+            return .25 * shape + .75 * NativeError(rendered) + .24 * dimensions + .12 * Math.Abs(Density - rendered.Density);
+        }
+
+        // Keep the stroke widths intact. Align by a pixel either side of the ink box centre,
+        // counting unmatched pixels at both edges so thicker or clipped glyphs can't win by cropping.
+        private double NativeError(FontSample other)
+        {
+            if (Math.Abs(other.Width - Width) > 5 || Math.Abs(other.Height - Height) > 3) return .42;
+            double energy = 0, dot = 0;
+            foreach (int v in _pixels) energy += v * v;
+            foreach (int v in other._pixels) energy += v * v;
+            int cx = (Width - other.Width) / 2, cy = (Height - other.Height) / 2;
+            for (int dy = cy - 1; dy <= cy + 1; dy++)
+            for (int dx = cx - 1; dx <= cx + 1; dx++)
+            {
+                int x0 = Math.Max(dx, 0), x1 = Math.Min(Width, other.Width + dx);
+                double sum = 0;
+                for (int y = Math.Max(0, dy); y < Math.Min(Height, other.Height + dy); y++)
+                {
+                    int a = y * Width, b = (y - dy) * other.Width - dx;
+                    for (int x = x0; x < x1; x++) sum += _pixels[a + x] * other._pixels[b + x];
+                }
+                dot = Math.Max(dot, sum);
+            }
+            return 1 - 2 * dot / energy;
         }
     }
 }
