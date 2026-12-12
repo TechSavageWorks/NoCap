@@ -1,5 +1,7 @@
 # Development handoff
 
+- **Grab Text 0.1.118**: At 9b11996, the Windows Release build passed with warnings treated as errors. Reproduced an omitted MAC in 0.1.117 and verified exact recovery on the same original selection. The fallback is limited to compact classic Tahoma property fields at native resolution. Windows clipboard round-trip and synthetic field tests are in the Library section. No user images or identifiers in fixtures.
+
 ## Current state
 - **Shift + wheel sideways scrolling (staged 0.1.115):** Shift routes the physical vertical wheel to the horizontal editor canvas; Ctrl still zooms and the unmodified wheel still moves vertically. Uses Windows line/page preference and coalesces wheel input while layout catches up. Based on signed 0.1.114, awaiting the real Windows input test and signing approval.
 - **Visible editor canvas scrollbars (staged 0.1.114):** Adapted draft PR #112 to stable 0.1.113. Both editor canvas rails use Slate contrast at rest, with 18 DIP tracks and 24 DIP minimum thumbs even for large zoomed captures. Line and page scrolling and thumb drag remain available. Fit accounts for the space held by an existing rail so the rails disappear when the picture fits. No change to non-canvas scrollbars or saved settings. Hosted Windows validation and signed publication outstanding.
