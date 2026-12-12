@@ -149,7 +149,7 @@ namespace NoCap.Ui
     /// <summary>Clipboard writes retry because another app may briefly hold the clipboard open.</summary>
     internal static class ClipboardHelper
     {
-        public static bool TrySetText(string text) => Retry(() => Clipboard.SetDataObject(text ?? "", true));
+        public static bool TrySetText(string text) => TextClipboard.Write(text ?? "");
         public static Task<bool> TrySetTextAsync(string text)
         {
             var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

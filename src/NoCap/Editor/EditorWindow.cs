@@ -1392,7 +1392,7 @@ namespace NoCap.Editor
             {
                 int lines = text.Split('\n').Length;
                 NcDialog.Show(this, copied ? "Text copied" : "Couldn't copy the text",
-                    copied ? (lines == 1 ? "One line of text is on the clipboard." : lines + " lines of text are on the clipboard.") : "The clipboard is busy. Use Copy details to retry, or select the recognized text below.",
+                    copied ? (lines == 1 ? "One line of text is on the clipboard." : lines + " lines of text are on the clipboard.") : "Select the recognized text below or use the copy button to try again.",
                     text, "OK", null, false, copied ? DialogKind.Info : DialogKind.Warning);
             }
             return text;

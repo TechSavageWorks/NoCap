@@ -50,6 +50,11 @@ namespace NoCap
             TestGrabTextWindow(settings);
             TestLibraryWindow(settings, query.Item1, query.Item2, work);
             TestCaptureTileDeletion(settings, work);
+            TestDeviceAddress();
+            const string sampleText = "Device details\r\n02:ab:95:7f:b7:03 \u2713";
+            var copy = ClipboardHelper.TrySetTextAsync(sampleText);
+            Wait(copy);
+            Check(copy.Result && Clipboard.GetText() == sampleText, "Unicode text survives clipboard worker shutdown");
             TestOcr();
         }
 
@@ -832,6 +837,32 @@ namespace NoCap
         }
 
         // ---------------- text recognition ----------------
+
+        private static void TestDeviceAddress()
+        {
+            const string value = "02:ab:95:7f:b7:03";
+            using (var bitmap = new System.Drawing.Bitmap(240, 44))
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+            using (var font = new System.Drawing.Font("Tahoma", 11, System.Drawing.GraphicsUnit.Pixel))
+            {
+                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                foreach (string candidate in new[] { value, value.Substring(0, 16) })
+                {
+                    graphics.Clear(System.Drawing.Color.White);
+                    System.Windows.Forms.TextRenderer.DrawText(graphics, candidate, font, new System.Drawing.Point(110, 12),
+                        System.Drawing.Color.Black, System.Drawing.Color.White, System.Windows.Forms.TextFormatFlags.NoPadding);
+                    var source = new FormatConvertedBitmap(ImageFiles.ToBitmapSource(bitmap), PixelFormats.Bgra32, null, 0);
+                    var pixels = new byte[240 * 44 * 4];
+                    source.CopyPixels(pixels, 240 * 4, 0);
+                    var label = new OcrLine { Text = "MAC address:", Words = { new OcrWord("MAC address:", new Rect(8, 14, 75, 10)) } };
+                    var result = new OcrResult { Lines = { label } };
+                    DeviceAddressReader.Recover(result, pixels, 240, 44);
+                    DeviceAddressReader.Recover(result, pixels, 240, 44);
+                    Check(label.Text == (candidate == value ? "MAC address: " + value : "MAC address:"),
+                        "Recover a complete address once and leave truncated addresses alone (" + candidate.Length + ")");
+                }
+            }
+        }
 
         private static void TestOcr()
         {
