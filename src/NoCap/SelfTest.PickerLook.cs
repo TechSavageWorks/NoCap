@@ -34,6 +34,29 @@ namespace NoCap
                 && new PickerLook { DimOpacity = -5 }.DimAlpha == 0 && new PickerLook { MagnifierCells = 12 }.Cells == 13 && new PickerLook { OutlineLine = "wavy" }.OutlineStyle == "Solid",
                 "out-of-range values are held to what the picker can draw");
 
+            // the magnifier's crosshair: on by default, edge to edge through the middle pixel, the middle pixel itself left clear
+            Check(usual.MagCross && !new PickerLook { MagnifierCrosshair = false }.SameAs(usual), "the magnifier crosshair is on by default and is part of the look");
+            using (var grey = new Drawing.Bitmap(64, 64))
+            {
+                using (var gg = Drawing.Graphics.FromImage(grey)) gg.Clear(Drawing.Color.FromArgb(128, 128, 128));
+                Drawing.Color MagAt(bool cross, int x, int y)
+                {
+                    using (var paint = new PickerPaint(new PickerLook { MagnifierCrosshair = cross, MagnifierGrid = false, LabelOpacity = 100 }))
+                    using (var bmp = new Drawing.Bitmap(paint.MagSize, paint.MagSize + PickerPaint.MagInfo))
+                    {
+                        using (var g = Drawing.Graphics.FromImage(bmp))
+                            paint.DrawMagnifier(g, new Drawing.Rectangle(0, 0, bmp.Width, bmp.Height), grey, new Drawing.Point(32, 32), Drawing.Color.Gray, "32, 32");
+                        int mid = paint.MagCells / 2 * paint.MagZoom + paint.MagZoom / 2;
+                        return bmp.GetPixel(x < 0 ? mid : x, y < 0 ? mid : y);
+                    }
+                }
+                var usualOutline = usual.Outline;
+                bool onEdges = new[] { MagAt(true, -1, 2), MagAt(true, 2, -1), MagAt(true, -1, 115), MagAt(true, 115, -1) }.All(c => Near(c, usualOutline));
+                bool offEdges = new[] { MagAt(false, -1, 2), MagAt(false, 2, -1) }.All(c => Near(c, Drawing.Color.Gray));
+                Check(onEdges && offEdges, "the magnifier crosshair reaches every edge through the middle pixel, and goes when turned off");
+                Check(Near(MagAt(true, -1, -1), Drawing.Color.Gray), "the magnifier crosshair leaves the middle pixel itself clear (" + PickerLook.Hex(MagAt(true, -1, -1)) + ")");
+            }
+
             // themes: distinct, and each draws
             var keys = PickerLook.BuiltIn.Select(b => b.Value.Key).ToList();
             Check(PickerLook.BuiltIn.Count >= 8 && keys.Distinct().Count() == keys.Count, PickerLook.BuiltIn.Count + " built-in themes, all different");

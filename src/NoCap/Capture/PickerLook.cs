@@ -40,6 +40,7 @@ namespace NoCap.Capture
         [DataMember(Order = 20)] public int? MagnifierCells { get; set; }     // pixels across (odd), 9..31
         [DataMember(Order = 21)] public bool? MagnifierGrid { get; set; }
         [DataMember(Order = 22)] public string Cursor { get; set; }           // Cross, Arrow, None
+        [DataMember(Order = 23)] public bool? MagnifierCrosshair { get; set; } // lines edge to edge through the middle pixel
         public ExtensionDataObject ExtensionData { get; set; }
 
         public static readonly string[] Lines = { "Solid", "Dashed", "Dotted", "DashDot" };
@@ -73,6 +74,7 @@ namespace NoCap.Capture
         internal int Zoom => (int)Clamp(MagnifierZoom ?? 8, 4, 16);
         internal int Cells { get { int c = (int)Clamp(MagnifierCells ?? 15, 9, 31); return c % 2 == 0 ? c + 1 : c; } }
         internal bool Grid => MagnifierGrid ?? true;
+        internal bool MagCross => MagnifierCrosshair ?? true;
         internal string CursorKind => Cursors.FirstOrDefault(c => string.Equals(c, Cursor, StringComparison.OrdinalIgnoreCase)) ?? "Cross";
 
         public PickerLook Copy() => (PickerLook)MemberwiseClone();
@@ -81,7 +83,7 @@ namespace NoCap.Capture
         internal bool SameAs(PickerLook o) => o != null && Key == o.Key;
 
         internal string Key => string.Join("|", Hex(Outline), OutlinePx, OutlineStyle, Contrast, ShowHandles, Hex(Picked), ShowCrosshair, Hex(CrossColour), CrossPx,
-            CrossStyle, CrossAlpha, Hex(Dim), DimAlpha, ShowLabel, Hex(LabelBackColour), Hex(LabelTextColour), LabelAlpha, LabelPt, Zoom, Cells, Grid, CursorKind);
+            CrossStyle, CrossAlpha, Hex(Dim), DimAlpha, ShowLabel, Hex(LabelBackColour), Hex(LabelTextColour), LabelAlpha, LabelPt, Zoom, Cells, Grid, CursorKind, MagCross);
 
         private static double Clamp(double v, double lo, double hi) => double.IsNaN(v) ? lo : Math.Max(lo, Math.Min(hi, v));
 
@@ -167,7 +169,7 @@ namespace NoCap.Capture
     internal sealed class PickerPaint : IDisposable
     {
         public readonly PickerLook Look;
-        private readonly Pen _outline, _under, _picked, _pickedUnder, _cross, _grid, _magCentre, _magFrame, _handleEdge;
+        private readonly Pen _outline, _under, _picked, _pickedUnder, _cross, _grid, _magCross, _magCrossUnder, _magCentre, _magFrame, _handleEdge;
         private readonly SolidBrush _labelBack, _labelFore, _handleFill, _badgeBack, _badgeFore;
         public readonly Font LabelFont, BadgeFont, MonoFont;
         public readonly int LabelHeight, Reach, CrossReach, MagCells, MagZoom, MagSize;
@@ -186,6 +188,8 @@ namespace NoCap.Capture
             _cross = MakePen(Color.FromArgb(l.CrossAlpha, l.CrossColour), l.CrossPx, l.CrossStyle);
             _grid = new Pen(Color.FromArgb(40, PickerLook.Against(l.LabelBackColour)));
             _magCentre = new Pen(l.Outline, 2);
+            _magCross = new Pen(Color.FromArgb(220, l.Outline), 1);
+            _magCrossUnder = new Pen(Color.FromArgb(110, PickerLook.Against(l.Outline)), 3);
             _magFrame = new Pen(l.Outline, 1);
             _handleEdge = new Pen(PickerLook.Against(l.Outline), 1);
             _handleFill = new SolidBrush(l.Outline);
@@ -294,11 +298,29 @@ namespace NoCap.Capture
                     g.DrawLine(_grid, dest.X, dest.Y + i * MagZoom, dest.Right, dest.Y + i * MagZoom);
                 }
             int c = MagCells / 2 * MagZoom;
+            if (Look.MagCross) DrawMagCross(g, dest, c);
             g.DrawRectangle(_magCentre, dest.X + c, dest.Y + c, MagZoom, MagZoom);
             g.DrawRectangle(_magFrame, r.X, r.Y, r.Width - 1, r.Height - 1);
             g.DrawString(info, MonoFont, _labelFore, r.X + 6, r.Y + MagSize + 3);
             using (var swatch = new SolidBrush(pixel)) g.FillRectangle(swatch, r.Right - 22, r.Y + MagSize + 10, 14, 14);
             g.InterpolationMode = keepI; g.PixelOffsetMode = keepP;
+        }
+
+        /// <summary>
+        /// A crosshair edge to edge through the middle pixel's centre, for lining up a single pixel. It stops at the
+        /// centre box so the pixel under the pointer stays clear; a soft contrasting line under it keeps it visible on any colour.
+        /// </summary>
+        private void DrawMagCross(Graphics g, Rectangle dest, int c)
+        {
+            int mx = dest.X + c + MagZoom / 2, my = dest.Y + c + MagZoom / 2;
+            int lo = c - 1, hi = c + MagZoom + 1; // the centre box (2 px pen) plus a pixel of air
+            foreach (var pen in new[] { _magCrossUnder, _magCross })
+            {
+                g.DrawLine(pen, dest.X, my, dest.X + lo, my);
+                g.DrawLine(pen, dest.X + hi, my, dest.Right - 1, my);
+                g.DrawLine(pen, mx, dest.Y, mx, dest.Y + lo);
+                g.DrawLine(pen, mx, dest.Y + hi, mx, dest.Bottom - 1);
+            }
         }
 
         /// <summary>The picker's mouse pointer for this look.</summary>
@@ -384,7 +406,7 @@ namespace NoCap.Capture
 
         public void Dispose()
         {
-            foreach (var d in new IDisposable[] { _outline, _under, _picked, _pickedUnder, _cross, _grid, _magCentre, _magFrame, _handleEdge,
+            foreach (var d in new IDisposable[] { _outline, _under, _picked, _pickedUnder, _cross, _grid, _magCross, _magCrossUnder, _magCentre, _magFrame, _handleEdge,
                 _labelBack, _labelFore, _handleFill, _badgeBack, _badgeFore, LabelFont, BadgeFont, MonoFont }) d.Dispose();
         }
     }
