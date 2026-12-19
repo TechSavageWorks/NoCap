@@ -198,7 +198,8 @@ namespace NoCap
             yield return Card("Magnifier",
                 Row("Zoom", "Screen pixels for each picture pixel.", PickerSlider("Magnifier zoom", 4, 16, 1, l.Zoom, "×", v => l.MagnifierZoom = (int)v)),
                 Row("Size", "Picture pixels across.", PickerSlider("Magnifier size", 9, 31, 2, l.Cells, " px", v => l.MagnifierCells = (int)v)),
-                Check("Grid between pixels", null, l.Grid, v => { l.MagnifierGrid = v; PickerChanged(); }));
+                Check("Grid between pixels", null, l.Grid, v => { l.MagnifierGrid = v; PickerChanged(); }),
+                Check("Crosshair through the middle pixel", "Lines edge to edge, for lining up a single pixel.", l.MagCross, v => { l.MagnifierCrosshair = v; PickerChanged(); }));
 
             var cursor = new ComboBox { MinWidth = 180 };
             foreach (var c in PickerLook.Cursors)
