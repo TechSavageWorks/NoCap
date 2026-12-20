@@ -38,7 +38,7 @@ jobs:
           bash scripts/check-root.sh --self-test
           bash scripts/check-root.sh
       - name: Shared standards file matches the other app repos
-        run: echo "87ad585d9480ac4918868e6c64720a08c4e5a73053eae3bf7ae1d913a01d7fdf  docs/REPOSITORY_STANDARDS.md" | sha256sum -c -   # identical in every app repo; change it everywhere or nowhere
+        run: echo "e2fb87b96bf36afd4bcec559d7db5c97fa203a73ad77bf0d7aed70c37fdbced3  docs/REPOSITORY_STANDARDS.md" | sha256sum -c -   # identical in every app repo; change it everywhere or nowhere
 
   # GitHub-hosted first; only eligible trusted builds use idle VM overflow.
   route-windows:
