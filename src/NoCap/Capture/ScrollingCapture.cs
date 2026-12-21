@@ -297,7 +297,7 @@ namespace NoCap.Capture
             outcome.Image = await Task.Run(() => CaptureGeometry.ToBgraSource(st.Pixels, st.Width, st.Height));
             Log.Info("Scrolling capture (" + (outcome.Manual ? "manual, " : "") + (offerArrows ? "arrows, " : "") + outcome.Direction + "): " + st.Frames + " frames, " + outcome.Columns + " column(s), " + st.Width + "x" + st.Height
                 + ", header " + st.Header + ", footer " + st.Footer + ", moving columns " + st.BandLeft + "-" + st.BandRight + ", floating bars " + st.OverlayRows
-                + ", no-overlap " + st.NoOverlapCount + ", " + outcome.StopReason);
+                + ", nested rows " + st.NestedRows + ", no-overlap " + st.NoOverlapCount + ", " + outcome.StopReason);
             return outcome;
         }
 
@@ -440,7 +440,7 @@ namespace NoCap.Capture
                 if (c.Poll()) { outcome.StopReason = c.Reason; break; }
 
                 // aim for each step to move about two thirds of the visible body, so consecutive frames overlap well
-                if (step != null && step.InsetHeight > 0)
+                if (step != null && step.Nested)
                 {
                     // The next wheel turn may stay in a short list or pass back to the page.
                     // Never extrapolate a page-sized step from the list's last few pixels.
@@ -495,6 +495,25 @@ namespace NoCap.Capture
             catch { }
             if (p.Tried.Count > MaxSpots) return false;   // that many places moved nothing: the page has ended
             var options = new List<Point>();
+            // Some controls keep consuming wheel turns at their limit. Try the known page
+            // just outside the list before probing more places inside the same control.
+            var section = stitcher.LastInset;
+            int depth = p.Horizontal ? p.Area.Width : p.Area.Height;
+            if (section != null || stitcher.BodyHeight < depth / 2)
+            {
+                int middle = (stitcher.BandLeft + stitcher.BandRight) / 2;
+                void OnPage(int from, int to)
+                {
+                    if (to - from < 12) return;
+                    int along = (from + to) / 2;
+                    if (p.Up) along = p.Area.Height - 1 - along;
+                    options.Add(p.Horizontal ? new Point(p.Area.X + along, p.Area.Y + middle) : new Point(p.Area.X + middle, p.Area.Y + along));
+                }
+                // If scrolling started inside a small control, the surrounding page may
+                // still be classified as header and footer until it moves for the first time.
+                OnPage(section == null ? 0 : stitcher.Header, section?.Top ?? stitcher.Header);
+                OnPage(section?.Bottom ?? stitcher.Header + stitcher.BodyHeight, section == null ? depth : stitcher.Header + stitcher.BodyHeight);
+            }
             if (stitcher.BandRight - stitcher.BandLeft < stitcher.Width || stitcher.Header > 0 || stitcher.Footer > 0)
             {
                 // across the moving part at its middle, then a quarter and three quarters along: text boxes and lists that
@@ -770,6 +789,7 @@ namespace NoCap.Capture
             r.Shifts.AddRange(shifts);
             r.NoOverlapCount = columns.Sum(c => c.NoOverlapCount);
             r.OverlayRows = columns.Max(c => c.OverlayRows);
+            r.NestedRows = columns.Max(c => c.NestedRows);
             return r;
         }
 

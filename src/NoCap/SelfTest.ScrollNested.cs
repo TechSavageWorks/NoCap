@@ -86,6 +86,97 @@ namespace NoCap
             Check(far.Rejected && jump.Length == h + 140 && jump.Add(f).Shift == 76 && Exact(jump.Finish().Pixels, 140, 76),
                 "nested scroll: a table jump with no overlap is rejected and a shorter step recovers");
 
+            var chained = New();
+            chained.Add(Frame(0, 0));
+            chained.Add(Frame(140, 0));
+            var pass = chained.Add(Frame(180, 60));
+            chained.Add(Frame(320, 60));
+            var combined = chained.Finish();
+            Check(!pass.Rejected && combined.Frames == 4 && Exact(combined.Pixels, 320, 60),
+                "nested scroll: one wheel gesture can move the table and page between frames (" + pass.Detail + ")");
+
+            // True columns have gaps wider than a space between words. Matching just the
+            // most active column must not discard the other two when the table moves first.
+            int[] Columns(int outer, int inner)
+            {
+                var pixels = Frame(outer, inner);
+                for (int y = Math.Max(header, start - outer); y < Math.Min(h - footer, end - outer); y++)
+                    for (int x = 20; x < 326; x++)
+                        if (Math.Abs(x - 111) <= 14 || Math.Abs(x - 210) <= 14)
+                            pixels[y * w + x] = x == 111 || x == 210 ? SfLine : SfPanel;
+                return pixels;
+            }
+            var columns = New();
+            columns.Add(Columns(0, 0));
+            columns.Add(Columns(0, 74));
+            columns.Add(Columns(137, 74));
+            var table = columns.Finish();
+            Check(table.Height == h + 211 && Enumerable.Range(start, end - start + 74).All(y =>
+                new[] { 60, 155, 280 }.All(x => table.Pixels[y * w + x] == (y < end ? Content(x, y, 0) : Content(x, y - 74, 74)))),
+                "nested scroll: wide gutters between columns retain the whole table");
+
+            int[] Compact(int outer, int inner)
+            {
+                var pixels = Frame(outer, 0);
+                for (int y = 300; y < 380; y++)
+                    for (int x = 80; x < 220; x++)
+                        pixels[(y - outer) * w + x] = SfUnique(x, y + 9000 + inner);
+                return pixels;
+            }
+            var small = New();
+            small.Add(Compact(0, 0));
+            small.Add(Compact(90, 0), 250);
+            var list = Compact(90, 25);
+            bool obscured = small.IsUnmoved(list) || small.ChangedOnlyNearPointer(list, 250);
+            var compact = small.Add(list, 250);
+            Check(!obscured && compact.Shift == 25 && small.Length == h + 115,
+                "nested scroll: a short list beside static text still moves under the pointer");
+
+            var shortFirst = New();
+            shortFirst.Add(Compact(0, 0), 340);
+            var moved = Compact(0, 25);
+            var didMove = !shortFirst.IsUnmoved(moved) && !shortFirst.ChangedOnlyNearPointer(moved, 340);
+            var tiny = shortFirst.Add(moved, 340);
+            var more = Compact(0, 40);
+            bool second = !shortFirst.ChangedOnlyNearPointer(more, 340) && shortFirst.Add(more, 340).Shift == 15;
+            shortFirst.Add(Compact(90, 40));
+            var tinyPage = shortFirst.Finish();
+            Check(didMove && tiny.Shift == 25 && second && tinyPage.Height == h + 130 && tinyPage.Header == header
+                && Enumerable.Range(300, 120).All(y => tinyPage.Pixels[y * w + 120] == SfUnique(120, y + 9000)),
+                "nested scroll: a compact list can move first, then yield to the page");
+
+            var up = New();
+            int[] Reverse(int outer, int inner) => ScrollingCapture.ReverseRows(Frame(outer, inner), w, h);
+            up.Add(Reverse(401, 130));
+            up.Add(Reverse(214, 130));
+            up.Add(Reverse(214, 71));
+            up.Add(Reverse(214, 0));
+            up.Add(Reverse(0, 0));
+            var reverse = ScrollingCapture.OrientResult(up.Finish(), false, true);
+            Check(reverse.NestedRows == 130 && Exact(reverse.Pixels, 401, 130),
+                "nested scroll: upward capture restores table rows in reading order");
+
+            var independent = New();
+            int[] Pair(int outer, int tableOffset, int boxOffset)
+            {
+                var pixels = Frame(outer, tableOffset);
+                for (int y = 300; y < 380; y++)
+                    for (int x = 80; x < 220; x++)
+                        pixels[(y - outer) * w + x] = SfUnique(x, y + 9000 + boxOffset);
+                return pixels;
+            }
+            independent.Add(Pair(0, 0, 0));
+            independent.Add(Pair(140, 0, 0));
+            independent.Add(Pair(140, 78, 0));
+            independent.Add(Pair(140, 78, 25));
+            independent.Add(Pair(140, 132, 25));
+            var pair = independent.Finish();
+            Check(pair.Height == h + 297 && pair.NestedRows == 157
+                && Enumerable.Range(300, 105).All(y => pair.Pixels[y * w + 120] == SfUnique(120, y + 9000))
+                && Enumerable.Range(start, end - start + 132).All(y =>
+                    pair.Pixels[(y + 25) * w + 155] == (y < end ? Content(155, y, 0) : Content(155, y - 132, 132))),
+                "nested scroll: two lists retain page order even when the lower one is scrolled first");
+
             var capped = New(h + 160);
             capped.Add(Frame(0, 0));
             capped.Add(Frame(140, 0));

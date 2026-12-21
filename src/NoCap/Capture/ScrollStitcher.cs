@@ -36,7 +36,7 @@ namespace NoCap.Capture
     internal sealed class StitchStep
     {
         public int Shift;        // distance scrolled in this frame
-        public int InsetHeight;  // nonzero if only a scrollable section inside the page moved
+        public bool Nested;     // a scrollable section inside the page moved
         public bool IsEnd;       // the frame is identical to the previous one: nothing moved
         public bool NoOverlap;   // no confident overlap found; the whole frame body was appended (or, when Rejected, nothing)
         public bool Ambiguous;   // more than one position fitted about equally well (repeated rows): treated as no overlap
@@ -55,6 +55,7 @@ namespace NoCap.Capture
         public List<int> Shifts = new List<int>();
         public int Frames;
         public int NoOverlapCount;
+        public int NestedRows;   // rows added inside the page by independently scrolled sections
         public int OverlayRows;  // rows of floating bars (a chat's message box) found over the scrolling part and kept once
         public int FloatingParts;   // most small fixed parts (an arrow button, a chip) found over the page at one join
         public int FloatingRowsLeft; // result rows where an earlier view's floating part couldn't be uncovered (no later view showed them clear); the last view's own parts don't count
@@ -64,7 +65,8 @@ namespace NoCap.Capture
     /// <summary>
     /// Joins the frames of a scrolling capture into one tall image. Pure: works on BGRA int arrays, no screen or UI.
     /// <para>
-    /// The first two different frames decide what scrolls. Columns that are identical in both (a sidebar, a fixed
+    /// The first two different frames establish an initial viewport. A smaller section can scroll inside it,
+    /// or a larger page can take over after the first section scrolls. Columns that are identical in both (a sidebar, a fixed
     /// panel beside the page) are left out of the moving band; rows identical within the band at the top and bottom
     /// are a fixed header and footer. Only the band is matched and appended, so fixed parts are kept exactly once:
     /// the header at the top, the footer at the bottom, and a sidebar at its own height in the first view (below it,
@@ -83,7 +85,7 @@ namespace NoCap.Capture
         private readonly int _w, _h;
         private readonly StitchOptions _o;
         private int[] _first, _prev;
-        private int _prevPointer = -1;   // the pointer's row in those frames, or -1 (off the area or not known)
+        private int _prevPointer = -1;   // the pointer's row in the last accepted frame, or -1 when unknown
         private ulong[] _prevHash;
         private bool[] _prevPlain;
         private readonly List<int[]> _chunks = new List<int[]>();   // each chunk is whole rows, width _w
@@ -162,19 +164,40 @@ namespace NoCap.Capture
                 return step;
             }
             var current = RowHashes(frame, _bandL, _bandR);
-            if (Unmoved(current, frame)) { _r.ReachedEnd = true; step.IsEnd = true; return step; }
-
+            bool firstMove = !_layoutKnown;
+            bool expand = !firstMove && OutsideChanged(current);
             // An inset can move while all the surrounding text stays still. Resolve that before
             // looking for floating bars or trying to move the entire page by the inset's shift.
-            if (_layoutKnown && TryInset(frame, current, pointerRow, settled, out var inset)) return inset;
+            var inset = expand ? null : FindInset(frame, current, pointerRow, settled);
+            if (!firstMove && inset != null && inset.Shift > 0)
+            {
+                AddInset(frame, inset, 0);
+                _r.Frames++;
+                _r.Shifts.Add(inset.Shift);
+                _prev = frame; _prevHash = current; _prevPlain = PlainRows(frame, _bandL, _bandR); _prevPointer = pointerRow;
+                return new StitchStep { Shift = inset.Shift, Nested = true, Truncated = _r.Truncated, Detail = inset.Detail };
+            }
+            bool compact = firstMove && inset?.Shift > 0;
+            if (!compact && Unmoved(current, frame)) { _r.ReachedEnd = true; step.IsEnd = true; return step; }
+            if (!firstMove && inset != null)
+            {
+                if (!inset.Wait) _r.NoOverlapCount++;
+                return new StitchStep { Rejected = true, NoOverlap = !inset.Wait, Ambiguous = inset.Ambiguous, Detail = inset.Detail };
+            }
 
-            bool firstMove = !_layoutKnown;
             if (firstMove && !settled) { step.Rejected = true; step.Detail = "waiting for the page to stop before the first join"; return step; }
             int header = _r.Header, footer = _r.Footer, bandL = _bandL, bandR = _bandR;
             ulong[] prevHash = _prevHash, hash;
             bool[] prevPlain = _prevPlain, plain;
-            bool expand = !firstMove && OutsideChanged(current);
-            if (firstMove || expand)
+            if (compact)
+            {
+                // A short list can fit entirely inside the pointer exclusion, or be shorter
+                // than the minimum page body. Its own overlap already proved the motion.
+                header = inset.Top; footer = _h - inset.Bottom;
+                bandL = inset.Left; bandR = inset.Right;
+                hash = RowHashes(frame, bandL, bandR);
+            }
+            else if (firstMove || expand)
             {
                 // which columns move, then which rows of those stay put at the top and bottom (sticky header, footer)
                 DetectBand(_prev, frame, out bandL, out bandR);
@@ -192,8 +215,9 @@ namespace NoCap.Capture
             plain = PlainRows(frame, bandL, bandR);
             int body = _h - header - footer;
 
-            var match = FindShift(prevHash, prevPlain, hash, plain, header, body, _prev, frame, bandL, bandR,
-                _prevPointer, pointerRow, settled && !expand);
+            var match = compact ? new Match { Shift = inset.Shift } :
+                FindShift(prevHash, prevPlain, hash, plain, header, body, _prev, frame, bandL, bandR,
+                    _prevPointer, pointerRow, settled && !expand, checkInset: !firstMove && !expand);
             if (expand && !ProvesParent(match, prevHash, hash, prevPlain, header, footer))
             {
                 // A changing toolbar is not a new viewport. Fall back to the established layout.
@@ -203,6 +227,11 @@ namespace NoCap.Capture
                 prevHash = _prevHash; prevPlain = _prevPlain;
                 match = FindShift(prevHash, prevPlain, hash, plain, header, body, _prev, frame, bandL, bandR,
                     _prevPointer, pointerRow, settled);
+            }
+            if (ShortBody && !expand && match.Shift == 0 && !match.Ambiguous && (pointerRow >= 0 || _prevPointer >= 0))
+            {
+                var exact = ExactShift(prevHash, prevPlain, hash, plain, header, header + body);
+                if (exact.Shift > 0) match = exact;
             }
             bool alike = false;
             if (match.Shift <= 0 && !match.Ambiguous)
@@ -222,6 +251,12 @@ namespace NoCap.Capture
                 if (!_o.AppendWithoutOverlap) { step.Rejected = true; return step; }
                 match.Shift = body; match.Lead = match.Trail = 0;
             }
+            if ((firstMove || expand) && !noOverlap && !alike
+                && WidenAligned(frame, header, _h - footer, match.Shift, ref bandL, ref bandR))
+            {
+                hash = RowHashes(frame, bandL, bandR);
+                plain = PlainRows(frame, bandL, bandR);
+            }
             _r.Frames++;
             if (expand) PromoteInset();
             if (firstMove || expand) CommitLayout(header, footer, bandL, bandR);
@@ -231,29 +266,40 @@ namespace NoCap.Capture
             if (match.Lead > 0) { _r.Header += match.Lead; _r.OverlayRows += match.Lead; }
             header = _r.Header; body = _h - _r.Header - _r.Footer;
             int shift = Math.Min(match.Shift, body);
+            LastInset = null;
+            if (match.Nested != null) AddInset(frame, match.Nested, shift);
             int room = _o.MaxLength - Length;
             int take = Math.Min(shift, Math.Max(0, room));
             if (take < shift) { _r.Truncated = true; step.Truncated = true; }
             int at = _length, pos = at - (header + body - shift);
-            if (take > 0) { AppendBandRows(frame, header + body - shift, take); _sources.Add((at, at + take, pos)); }
+            if (take > 0)
+            {
+                _chunks.Add(BandRows(frame, header + body - shift, take, _bandL, _bandR, _sideFill));
+                _sources.Add((at, at + take, pos));
+            }
             _length += take;
-            if (!noOverlap && !alike && _o.CoverFloatingParts)
+            if (!noOverlap && !alike && match.Nested == null && _o.CoverFloatingParts)
             {
                 string fl = TrackFloating(_prev, frame, shift, header, header + body, _prevPos, pos, _prevPointer, pointerRow);
                 if (fl.Length > 0) match.Note = fl;
             }
-            _r.Shifts.Add(shift);
-            step.Shift = shift;
+            step.Shift = shift + (match.Nested?.Shift ?? 0);
+            _r.Shifts.Add(step.Shift);
             if (alike) step.Detail = "shift " + shift + ", lined up by " + match.Note;
             else if (!noOverlap) step.Detail = "shift " + shift + ", rows " + match.Evidence + ", pinned " + match.Proof + (match.Lead + match.Trail > 0 ? ", bars " + match.Lead + "/" + match.Trail : "")
-                + (_float.Count > 0 ? ", " + match.Note : "");
+                + (_float.Count > 0 && !string.IsNullOrEmpty(match.Note) ? ", " + match.Note : "");
+            if (compact) { step.Nested = true; step.Detail = inset.Detail; }
+            if (match.Nested != null)
+            {
+                step.Nested = true;
+                step.Detail += ", " + match.Nested.Detail;
+            }
             if (!noOverlap) _hint = shift;
             if (noOverlap || alike) { _floatPrev = _float = new List<Box>(); _fading = new List<(Box, Box, int)>(); _covered.Clear(); }   // an unmatched join, or one lined up only by likeness: exact floating-part tracking can't follow it
             _prev = frame; _prevHash = hash; _prevPlain = plain; _prevPointer = pointerRow; _prevPos = pos;
             return step;
         }
 
-        /// <summary>True when this frame would end the capture (nothing moved since the last frame added). Changes nothing.</summary>
         /// <summary>
         /// True when the frame differs from the last one added only in rows near the pointer (now or then): a hover
         /// highlight or a tooltip, not a scroll. Changes nothing.
@@ -269,12 +315,23 @@ namespace NoCap.Capture
                 if (!NearPointer(y, pointerRow) && !NearPointer(y, _prevPointer)) return false;
                 any = true;
             }
-            return any;
+            if (any && ShortBody && ExactShift(_prevHash, _prevPlain, hash, PlainRows(frame, _bandL, _bandR),
+                _r.Header, _h - _r.Footer).Shift > 0) return false;
+            return any && !InsetMoved(frame, hash);
         }
+
+        private bool InsetMoved(int[] frame, ulong[] hash) =>
+            FindInset(frame, hash, -1, true)?.Shift > 0;
 
         private bool NearPointer(int row, int pointer) => pointer >= 0 && Math.Abs(row - pointer) <= _o.PointerRadius;
 
-        public bool IsUnmoved(int[] frame) => _prevHash != null && frame != null && frame.Length == _w * _h && Unmoved(RowHashes(frame, _bandL, _bandR), frame);
+        /// <summary>A small section moving beside stationary text can look like an animation in full-width hashes.</summary>
+        public bool IsUnmoved(int[] frame)
+        {
+            if (_prevHash == null || frame == null || frame.Length != _w * _h) return false;
+            var hash = RowHashes(frame, _bandL, _bandR);
+            return Unmoved(hash, frame) && !InsetMoved(frame, hash);
+        }
 
         public StitchResult Finish()
         {
@@ -305,6 +362,7 @@ namespace NoCap.Capture
             if (_layoutKnown && _sideFill != null) ComposeSides(px, total);
             _r.Pixels = px;
             _r.Height = total;
+            _r.NestedRows = _inserted;
             _r.FloatingRowsLeft = 0;   // the last view's own floating parts stay: that's where they are on screen
             foreach (int row in _covered.Keys) if (SourcePos(row) != _prevPos) _r.FloatingRowsLeft++;
             _r.BandLeft = _bandL; _r.BandRight = _bandR;
@@ -573,6 +631,7 @@ namespace NoCap.Capture
             public int Trail;   // rows at the bottom of the scrolling part that didn't move
             public int Evidence;
             public int Proof;   // agreeing rows that occur only once in the previous view
+            public Inset Nested;  // a wheel turn moved both a section and its parent
             public bool Ambiguous;
             public string Note;
         }
@@ -588,7 +647,7 @@ namespace NoCap.Capture
         /// ambiguous and no shift is returned.
         /// </summary>
         internal Match FindShift(ulong[] prev, bool[] prevPlain, ulong[] cur, bool[] curPlain, int header, int body,
-            int[] prevPx = null, int[] curPx = null, int left = 0, int right = 0, int prevPointer = -1, int curPointer = -1, bool allowLive = true)
+            int[] prevPx = null, int[] curPx = null, int left = 0, int right = 0, int prevPointer = -1, int curPointer = -1, bool allowLive = true, bool checkInset = false)
         {
             var best = new Match();
             int bestScore = int.MinValue;
@@ -608,6 +667,16 @@ namespace NoCap.Capture
             // changes by itself (an animation, a video, a ticking clock) costs votes instead of spoiling every shift.
             var votes = ShiftVotes(prev, cur, curPlain, once, header, body, prevPointer, curPointer);
             var shifts = TopShifts(votes, 6);
+            if (checkInset && shifts.Count >= 2 && votes[shifts[1]] >= minProof
+                && (shifts.Count == 2 || votes[shifts[2]] < minProof))
+            {
+                // Two real shifts need not be ambiguous. A wheel turn can finish the inner
+                // list and then move the whole page. Require independent proof of both.
+                int page = Math.Min(shifts[0], shifts[1]), total = Math.Max(shifts[0], shifts[1]);
+                var part = FindInset(curPx, cur, curPointer, allowLive, page);
+                if (part != null && part.Shift == total - page)
+                    return new Match { Shift = page, Nested = part, Proof = votes[page], Evidence = votes[page] + votes[total] };
+            }
             var candidates = new List<Match>();
             int nearD = 0, nearN = 0, nearM = 0, nearU = -1, nearLead = 0, nearTrail = 0, nearRuns = 0;
             string nearBad = "";
@@ -947,11 +1016,6 @@ namespace NoCap.Capture
         }
 
         /// <summary>New rows from a later frame: the band from the frame, the fixed columns beside it from <see cref="_sideFill"/>.</summary>
-        private void AppendBandRows(int[] frame, int fromRow, int rows)
-        {
-            _chunks.Add(BandRows(frame, fromRow, rows, _bandL, _bandR, _sideFill));
-        }
-
         private int[] BandRows(int[] frame, int fromRow, int rows, int left, int right, int[] fill)
         {
             var chunk = new int[rows * _w];
