@@ -161,19 +161,37 @@ namespace NoCap.Capture
             WheelTarget = CaptureNative.WindowFromPoint(point);
             if (WheelTarget == IntPtr.Zero) return;
 
-            // The newly exposed window has not received a mouse move at this position.
-            // Refresh its hovered control before posting the wheel, in the same window queue.
-            if (ScreenToClient(WheelTarget, ref point))
+            WheelPosted = PostWheel(WheelTarget, point, message, wParam, lParam);
+            if (!WheelPosted)
+                Log.Warn("Could not forward the scroll arrow's wheel event to the window underneath.");
+        }
+
+        // Automatic fallback for a wheel turn that left the view unchanged. Only use the
+        // foreground window under the selected spot while the cursor is still there.
+        internal static bool WheelAt(Point spot, int notches, bool horizontal)
+        {
+            if (!Native.GetCursorPos(out var point) || point.X != spot.X || point.Y != spot.Y) return false;
+            var target = CaptureNative.WindowFromPoint(point);
+            if (target == IntPtr.Zero || CaptureNative.GetAncestor(target, CaptureNative.GA_ROOT) != Native.GetForegroundWindow()) return false;
+            const int WM_MOUSEWHEEL = 0x020A, WM_MOUSEHWHEEL = 0x020E;
+            var delta = new IntPtr(unchecked(notches * CaptureNative.WHEEL_DELTA << 16));
+            return PostWheel(target, point, horizontal ? WM_MOUSEHWHEEL : WM_MOUSEWHEEL, delta, Coordinates(point));
+        }
+
+        private static IntPtr Coordinates(Native.POINT p) =>
+            new IntPtr(unchecked((int)((uint)(ushort)p.X | ((uint)(ushort)p.Y << 16))));
+
+        private static bool PostWheel(IntPtr target, Native.POINT point, int message, IntPtr wParam, IntPtr lParam)
+        {
+            // Refresh the hovered control in the same window queue. Mouse moves use
+            // client coordinates, wheel messages use the original screen coordinates.
+            if (ScreenToClient(target, ref point))
             {
                 const int WM_MOUSEMOVE = 0x0200;
                 var keys = new IntPtr(wParam.ToInt64() & 0xFFFF);
-                var client = new IntPtr(unchecked((int)((uint)(ushort)point.X | ((uint)(ushort)point.Y << 16))));
-                PostMessage(WheelTarget, WM_MOUSEMOVE, keys, client);
+                PostMessage(target, WM_MOUSEMOVE, keys, Coordinates(point));
             }
-
-            WheelPosted = PostMessage(WheelTarget, message, wParam, lParam);
-            if (!WheelPosted)
-                Log.Warn("Could not forward the scroll arrow's wheel event to the window underneath.");
+            return PostMessage(target, message, wParam, lParam);
         }
 
         /// <summary>One round button.</summary>

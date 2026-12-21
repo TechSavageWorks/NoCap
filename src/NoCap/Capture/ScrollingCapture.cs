@@ -161,6 +161,7 @@ namespace NoCap.Capture
             public bool Horizontal, Up;
             public ScrollPattern Pattern;
             public bool PatternUnproven;
+            public bool DirectWheel;  // a normal turn moved nothing, try the control under the pointer
             public int Notches = 3;
             public int Delay;
             public Native.POINT StartCursor;
@@ -484,6 +485,15 @@ namespace NoCap.Capture
         /// </summary>
         private static bool TryAnotherSpot(Pass p, ScrollStitcher stitcher, bool byPattern)
         {
+            // The input can be routed to a different control even over a working spot.
+            // After waiting for the normal turn, try the window queue once before moving on.
+            if (!byPattern && !p.DirectWheel && p.Tried.Count == 0)
+            {
+                p.DirectWheel = true;
+                p.Notches = 1;
+                Note("wheel moved nothing; trying the control at " + p.Center);
+                return true;
+            }
             p.Tried.Add(p.Center);
             try
             {
@@ -532,7 +542,10 @@ namespace NoCap.Capture
                 if (p.Tried.Contains(spot) || !p.Area.Contains(spot)) continue;
                 if (byPattern || p.Pattern != null) { p.Pattern = null; p.PatternUnproven = false; }
                 p.Center = spot;
-                Note("nothing moved; trying the mouse wheel at " + spot);
+                // Alternate routes on the remaining probes. Keep whichever one works
+                // for subsequent turns and for reversing a step that went too far.
+                p.DirectWheel = !p.DirectWheel;
+                Note("nothing moved; trying the " + (p.DirectWheel ? "control" : "mouse wheel") + " at " + spot);
                 return true;
             }
             return false;
@@ -552,7 +565,9 @@ namespace NoCap.Capture
             CaptureNative.SetCursorPos(p.Center.X, p.Center.Y);
             await Task.Delay(30);
             // wheel: negative is down (or left); scrolling forward means down or right
-            CaptureNative.Wheel(p.Horizontal ? notches : -notches, p.Horizontal);
+            int ticks = p.Horizontal ? notches : -notches;
+            if (!p.DirectWheel || !ScrollArrows.WheelAt(p.Center, ticks, p.Horizontal))
+                CaptureNative.Wheel(ticks, p.Horizontal);
             await Task.Delay(40);
             // Windows may handle the wheel a moment late, and it goes wherever the pointer is then: keep the pointer
             // on the spot until the page starts moving (or a short while passes) before moving it out of the way

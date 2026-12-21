@@ -580,6 +580,20 @@ namespace NoCap
                 var area = Native.VisibleBounds(hwnd);
                 CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
 
+                // Exercise the direct fallback against a real WPF control without relying
+                // on the host to lose a wheel input during the automatic capture below.
+                ScUncover(hwnd, area);
+                var wheelSpot = ScCentre(area);
+                CaptureNative.SetCursorPos(wheelSpot.X, wheelSpot.Y);
+                ScPumpFor(60);
+                Check(ScrollArrows.WheelAt(wheelSpot, -1, false) && ScPumpUntil(() => sv.VerticalOffset > 0, 1500),
+                    "scroll arrows: a direct wheel turn moves the control under the pointer");
+                Check(ScrollArrows.WheelAt(wheelSpot, 1, false) && ScPumpUntil(() => sv.VerticalOffset == 0, 1500),
+                    "scroll arrows: a direct reverse turn restores the starting position");
+                CaptureNative.SetCursorPos(area.Right + 6, area.Bottom - 6);
+                Check(!ScrollArrows.WheelAt(wheelSpot, -1, false),
+                    "scroll arrows: direct delivery is skipped when the pointer has left the selected spot");
+
                 ScrollArrows arrowsSeen = null;
                 string[] lastTrace = new string[0];
                 ScrollingCapture.Outcome Run(bool manual, bool preview, Action<ScrollPreview> during, string what, bool arrows = false, bool waitOne = false, int endMs = 30000, double startOffset = 0)
