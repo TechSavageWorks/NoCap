@@ -51,7 +51,8 @@ namespace NoCap.Capture
             while (bottom > top && hash[bottom - 1] == _prevHash[bottom - 1 + page]) bottom--;
             int height = bottom - top;
             // The normal first-join logic handles larger views, including fixed sidebars.
-            if (!_layoutKnown && height > Math.Max(MinBody, _o.PointerRadius * 2 + 1)) return null;
+            if (!_layoutKnown && height >= MinBody &&
+                (height > _o.PointerRadius * 2 + 1 || (pointer < 0 && _prevPointer < 0))) return null;
             if (height < _o.MinOverlap * 2 || BodyHeight - page - height < Math.Max(12, BodyHeight / 16)) return null;
 
             // Blank margins can stay identical during an ordinary scroll. Require distinct
@@ -116,7 +117,20 @@ namespace NoCap.Capture
             if (match.Shift <= 0 || match.Lead + match.Trail != 0)
                 return new Inset { Ambiguous = match.Ambiguous, Detail = "no confident overlap inside section " + top + "-" + bottom + ": " + match.Note };
 
-            return new Inset { Top = top, Bottom = bottom, Left = left, Right = right, Shift = match.Shift,
+            // An exact row-sized step can leave the first label of every row unchanged.
+            // Extend over columns that also agree at the proven offset. Stop at the first
+            // fixed neighbor whose pixels do not follow the table.
+            int shift = match.Shift;
+            bool Follows(int x)
+            {
+                for (int y = top; y + shift < bottom; y++)
+                    if (frame[y * _w + x] != _prev[(y + shift + page) * _w + x]) return false;
+                return true;
+            }
+            while (left > _bandL && Follows(left - 1)) left--;
+            while (right < _bandR && Follows(right)) right++;
+
+            return new Inset { Top = top, Bottom = bottom, Left = left, Right = right, Shift = shift,
                 Detail = "section " + top + "-" + bottom + " moved " + match.Shift + " rows, pinned " + match.Proof };
         }
 

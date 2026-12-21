@@ -177,6 +177,25 @@ namespace NoCap
                     pair.Pixels[(y + 25) * w + 155] == (y < end ? Content(155, y, 0) : Content(155, y - 132, 132))),
                 "nested scroll: two lists retain page order even when the lower one is scrolled first");
 
+            // A whole-row step leaves repeated labels and the grid in exactly the same
+            // place, even though the values beside them change.
+            int[] Repeated(int outer, int inner)
+            {
+                var pixels = Frame(outer, inner);
+                for (int y = Math.Max(header, start - outer); y < Math.Min(h - footer, end - outer); y++)
+                    for (int x = 21; x < 80; x++)
+                        pixels[y * w + x] = SfUnique(x, (y + outer - start + inner) % 65);
+                return pixels;
+            }
+            var labels = New();
+            labels.Add(Repeated(0, 0));
+            labels.Add(Repeated(140, 0));
+            labels.Add(Repeated(140, 65));
+            var grid = labels.Finish();
+            Check(grid.Height == h + 205 && Enumerable.Range(end, 65).All(y => grid.Pixels[y * w + 20] == SfLine
+                && grid.Pixels[y * w + 48] == SfUnique(48, (y - start) % 65)),
+                "nested scroll: stepping exactly one row keeps the repeated label and border");
+
             var capped = New(h + 160);
             capped.Add(Frame(0, 0));
             capped.Add(Frame(140, 0));
