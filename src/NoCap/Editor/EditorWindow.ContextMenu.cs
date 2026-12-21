@@ -167,6 +167,7 @@ namespace NoCap.Editor
             NcMenu.Separator(m);
             NcMenu.Item(m, "crop", "C_rop to selection", () => Crop(area), null, Icons.Crop, !area.IsEmpty && area.Width >= 4 && area.Height >= 4);
             NcMenu.Item(m, "selectall", "Select _all", SelectAll, "Ctrl+A", Icons.Select, _doc.Items.Count > 0);
+            AddMergeItems(m);
             NcMenu.Separator(m);
             NcMenu.Item(m, "undo", "_Undo", Undo, "Ctrl+Z", Icons.Undo, _doc.UndoStack.Count > 0);
             NcMenu.Item(m, "redo", "Re_do", Redo, "Ctrl+Y", Icons.Redo, _doc.RedoStack.Count > 0);
@@ -194,6 +195,7 @@ namespace NoCap.Editor
             NcMenu.Separator(m);
             NcMenu.Item(m, "front", "Bring to _front", BringToFront, "Ctrl+Shift+]", EditorIcons.Front, any && !onTop);
             NcMenu.Item(m, "back", "Send to _back", SendToBack, "Ctrl+Shift+[", EditorIcons.Back, any && !atBottom);
+            AddMergeItems(m);
             NcMenu.Separator(m);
             NcMenu.Item(m, "style", "Edit _style…", EditStyle, null, EditorIcons.Styles, any);
             bool presetable = any && !_selection.All(a => a.Kind == Tool.Crop || a.Kind == Tool.CutOut);

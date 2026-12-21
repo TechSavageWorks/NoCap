@@ -37,6 +37,8 @@ namespace NoCap.Editor
         public const string Clock = "M8,2.5 A5.5,5.5 0 1 0 8,13.5 A5.5,5.5 0 1 0 8,2.5 Z M8,5 V8.3 L10.5,9.8";
         public const string Close = "M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5";
         public const string Plus = "M8,3 V13 M3,8 H13";
+        public const string Merge = "M2,2 V4 L8,8 L14,4 V2 M8,8 V11 M5,9 L8,12 L11,9 M2,14 H14";
+        public const string Flatten = "M2,3 H14 M2,6 H14 M8,6 V11 M5,9 L8,12 L11,9 M2,14 H14";
         public const string Front = "M2.5,2.5 H9.5 V9.5 H2.5 Z M6.5,6.5 H13.5 V13.5 H6.5";
         public const string Back = "M6.5,6.5 H13.5 V13.5 H6.5 Z M2.5,9.5 V2.5 H9.5";
         public const string Duplicate = "M5.5,5.5 H13.5 V13.5 H5.5 Z M2.5,10.5 V2.5 H10.5 M9.5,7.5 V11.5 M7.5,9.5 H11.5";

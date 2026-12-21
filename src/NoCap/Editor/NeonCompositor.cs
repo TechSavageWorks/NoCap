@@ -12,11 +12,11 @@ namespace NoCap.Editor
     internal static class NeonCompositor
     {
         /// <summary>Keep the stacking order for other artwork and combine the cores within each run of additive Neon items.</summary>
-        public static void AddItems(Canvas canvas, BitmapSource image, IEnumerable<Annotation> items)
+        public static void AddItems(Canvas canvas, BitmapSource image, IEnumerable<Annotation> items, IList<Annotation> sampleItems = null)
         {
             var list = items as IList<Annotation> ?? items.ToList();
             var pieceImage = image;
-            image = WithPieces(image, list);   // blur, pixelate, magnify and spotlight see the picture pieces too
+            image = WithPieces(image, sampleItems ?? list);   // blur, pixelate, magnify and spotlight see the picture pieces too
             var run = new List<Annotation>();
             foreach (var item in list)
             {

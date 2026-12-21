@@ -220,6 +220,8 @@ namespace NoCap.Editor
         private void ShowToolbarMore()
         {
             var m = new PopupMenu(_moreButton);
+            AddMergeItems(m);
+            m.Separator();
             UIElement lastGroup = null;
             foreach (var group in _toolbarPanel.Hidden)
             {
