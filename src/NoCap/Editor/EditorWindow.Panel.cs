@@ -95,6 +95,13 @@ namespace NoCap.Editor
             var h = new TextBlock { Text = heading, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "Nc.Text");
             _props.Children.Add(h);
+            if (_selection.Count >= 2)
+            {
+                var combine = new UniformGrid { Columns = 2, Margin = new Thickness(0, 8, 0, 0) };
+                combine.Children.Add(SmallButton("Merge", null, "Merge selected items into one movable picture (Ctrl+E)", MergeSelected));
+                combine.Children.Add(SmallButton("Flatten", null, "Flatten all items into the background (Ctrl+Shift+E)", FlattenImage));
+                _props.Children.Add(combine);
+            }
             if (_tool == Tool.Select && _selection.Count == 0) Hint("Click an item to select it, Ctrl or Shift+click to add more, or drag around several. Double-click text to edit it.");
             else if (_tool == Tool.PathPen) Hint("Click for a corner or drag for a curve. Press Enter or Ctrl-click to finish an open curve, then click anywhere to start a separate path. Click the first point to close the path.");
             else if (_tool == Tool.Eyedropper) Hint("Click the image to use that colour, or pick from anywhere on the screen.");
@@ -925,6 +932,8 @@ namespace NoCap.Editor
         private void ShowImageMenu(UIElement anchor)
         {
             var m = new PopupMenu(anchor);
+            AddMergeItems(m);
+            m.Separator();
             m.Item("Resize image…", PromptResize, null);
             m.Separator();
             m.Item("Rotate left", () => Rotate(false));

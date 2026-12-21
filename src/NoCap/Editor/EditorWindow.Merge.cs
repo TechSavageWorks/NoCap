@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using NoCap.Ui;
 
@@ -11,6 +12,40 @@ namespace NoCap.Editor
 {
     internal sealed partial class EditorWindow
     {
+        private void AddMergeItems(ContextMenu menu)
+        {
+            NcMenu.Item(menu, "merge", "_Merge selected", MergeSelected, "Ctrl+E", EditorIcons.Merge, _selection.Count >= 2);
+            NcMenu.Item(menu, "flatten", "F_latten image", FlattenImage, "Ctrl+Shift+E", EditorIcons.Flatten, _doc.Items.Count > 0);
+        }
+
+        private void AddMergeItems(PopupMenu menu)
+        {
+            menu.Item("Merge selected", MergeSelected, EditorIcons.Merge, "Ctrl+E", _selection.Count >= 2);
+            menu.Item("Flatten image", FlattenImage, EditorIcons.Flatten, "Ctrl+Shift+E", _doc.Items.Count > 0);
+        }
+
+        // WPF's descendant bounds omit the pixels drawn outside a visual by its
+        // effects. Include each effect at its own level (e.g. feather inside shadow).
+        private static Rect ArtworkBounds(Visual visual)
+        {
+            var bounds = VisualTreeHelper.GetContentBounds(visual);
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(visual); i++)
+            {
+                var child = (Visual)VisualTreeHelper.GetChild(visual, i);
+                var drawn = ArtworkBounds(child);
+                if (!drawn.IsEmpty) bounds.Union(child.TransformToAncestor(visual).TransformBounds(drawn));
+            }
+            if (bounds.IsEmpty) return bounds;
+            var effect = VisualTreeHelper.GetEffect(visual);
+            if (effect is BlurEffect blur) bounds.Inflate(blur.Radius, blur.Radius);
+            if (effect is DropShadowEffect shadow)
+            {
+                var radius = shadow.BlurRadius + shadow.ShadowDepth;
+                bounds.Inflate(radius, radius);
+            }
+            return bounds;
+        }
+
         // Render just the chosen artwork on a transparent layer. Sampling tools still need
         // the same source pixels as in the editor, including any unselected picture pieces.
         private Annotation RenderMergedPiece(IList<Annotation> items)
@@ -24,12 +59,14 @@ namespace NoCap.Editor
 
             // Use the drawn extent, including shadows, glows and callout tails. Render only
             // this tile, aligned to original image pixels regardless of the editor zoom.
-            var bounds = VisualTreeHelper.GetDescendantBounds(layer);
+            var bounds = ArtworkBounds(layer);
             bounds.Intersect(ImageRect);
             if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return null;
             int x = (int)Math.Floor(bounds.Left), y = (int)Math.Floor(bounds.Top);
             int width = (int)Math.Ceiling(bounds.Right) - x, height = (int)Math.Ceiling(bounds.Bottom) - y;
+            // Re-arrange after translating so WPF applies the tile offset before drawing.
             layer.RenderTransform = new TranslateTransform(-x, -y);
+            layer.Arrange(ImageRect);
             var pixels = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             pixels.Render(layer);
             pixels.Freeze();

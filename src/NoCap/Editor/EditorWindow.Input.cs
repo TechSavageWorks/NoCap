@@ -777,6 +777,8 @@ namespace NoCap.Editor
             else if (PathKey(key, ctrl)) { }
             else if (ctrl && key == Key.Z) Undo();
             else if (ctrl && key == Key.Y) Redo();
+            else if (key == Key.E && mods == ModifierKeys.Control) MergeSelected();
+            else if (key == Key.E && mods == (ModifierKeys.Control | ModifierKeys.Shift)) FlattenImage();
             else if (AreaKey(key, ctrl, shift)) { }
             else if (ctrl && !shift && key == Key.C) { if (_selection.Count > 0 && !DrawingTool(_tool)) CopySelection(); else CopyToClipboard(); }
             else if (ctrl && !shift && key == Key.X) CutSelection();

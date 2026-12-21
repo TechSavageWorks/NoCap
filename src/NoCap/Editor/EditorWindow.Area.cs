@@ -376,6 +376,8 @@ namespace NoCap.Editor
             NcMenu.Separator(m);
             NcMenu.Item(m, "areacrop", "C_rop to selection", Command(CropToArea), box.HasValue ? null : "Enter", Icons.Crop);
             NcMenu.Item(m, "areahide", "_Blur / redact selection", Command(HideArea), null, EditorIcons.Redact);
+            // These act on artwork, so keep the selection instead of switching to the area tool.
+            AddMergeItems(m);
             NcMenu.Separator(m);
             NcMenu.Item(m, "areaall", "Select _all", SelectWholePicture, box.HasValue ? null : "Ctrl+A", Icons.Select);
             NcMenu.Item(m, "areanone", "Select _none", () => { if (box.HasValue) SetSelection(Array.Empty<Annotation>()); else ClearArea(); }, "Esc");
