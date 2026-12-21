@@ -147,6 +147,8 @@ With the mouse pointer enabled in capture settings, new screenshots include a se
 
 After you pick the area, arrows show inside it. Click the up, down, or right arrow and NoCap scrolls that way by itself until the page ends. The up arrow captures from your current position toward the top. Or just scroll up or down with the mouse wheel: the arrows go and NoCap joins the pieces as you go; press Enter when done. If a view stops moving and still can’t be joined, NoCap suggests scrolling back slowly. The hint clears when the view changes or capture ends; the saved image includes only the views that lined up. Turn the arrows off with **Start with direction arrows** in **Settings > Capture**; then the shortcut starts the way chosen there: you scroll (the default) or **NoCap scrolls automatically**, where it scrolls up, down, right, or down and right, and steps back when it can't line up the next part. The tray and editor capture menus always offer the other way too, and **Scrolling capture: scroll it yourself** and **Scrolling capture: NoCap scrolls** can each have their own shortcut.
 
+If a table or list scrolls inside the page, move the pointer over it and scroll through the rows you want to include. Then move the pointer back over the surrounding page and continue in the same direction. The preview shows the added rows inside the table or list.
+
 Sidebars, headers and footers that stay put are kept once, and small buttons floating over the page (a chat's jump-to-newest arrow, a "3 PRs" chip, a back-to-top button) show only once, where they sat in the last view. A live preview beside the area shows the picture growing; Enter or **Stop** finishes with what's captured; **Cancel** throws it away, and Esc throws it away and lets you pick the area again (Esc once more cancels).
 
 The stitcher follows small fixed controls to the edge of the capture. Arrows inside a screenshot move with the page and stay in that screenshot.
@@ -158,6 +160,10 @@ Pick a tool on the left, choose a preset on the right, draw on the image, then *
 
 Whatever you just drew stays selected, so you can drag it into place, resize it from its handles, change its colour or press Delete straight away, without switching to Select. Drag anywhere else to draw the next one. Turn this off with **Select each item right after you draw it** in **Settings > Editor**.
 
+Use **Select** and Shift+click to select two or more items. Click **Merge** under the selection count to make one movable picture. Gaps stay transparent, and the picture takes the top selected item's place in the drawing order. Items you left out stay editable.
+
+Choose **Flatten image** to combine everything on the current tab with the background, including unselected items. Both commands are available by right-clicking the picture or opening **Image** or **More**. **Ctrl+Z** restores the separate items. A saved NoCap project keeps the undo history.
+
 For a finished look in one click, open **Effects > Picture templates** (or **Templates** in the tool panel) and pick one such as Soft card, Photo print or Torn bottom; it previews on your picture first. **Effects > Tool style sets** gives every drawing tool one matching look at once, and can restyle what is already drawn. Set up a border, shadow or torn edge the way you like and choose **Save these effects as a template** to keep it.
 
 | Keys | What they do |
@@ -165,6 +171,8 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Arrow keys / Shift+arrows | Nudge the region or selection by 1 / 10 pixels |
 | Esc | Drop the selection you're making (a drag, Ctrl/Shift-picked areas, a scrolling capture or the recording countdown) and pick again; press Esc again to cancel the capture |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl+E | Merge selected items into one movable picture |
+| Ctrl+Shift+E | Flatten the current image, including all items |
 | Ctrl+0 | Fit the picture to the window |
 | Space+drag (or middle button) | Pan around a zoomed picture |
 | Shift + mouse wheel | Scroll sideways in the editor canvas |
