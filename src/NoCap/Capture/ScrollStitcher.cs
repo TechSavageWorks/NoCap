@@ -35,7 +35,8 @@ namespace NoCap.Capture
 
     internal sealed class StitchStep
     {
-        public int Shift;        // new rows this frame added
+        public int Shift;        // distance scrolled in this frame
+        public int InsetHeight;  // nonzero if only a scrollable section inside the page moved
         public bool IsEnd;       // the frame is identical to the previous one: nothing moved
         public bool NoOverlap;   // no confident overlap found; the whole frame body was appended (or, when Rejected, nothing)
         public bool Ambiguous;   // more than one position fitted about equally well (repeated rows): treated as no overlap
@@ -77,12 +78,12 @@ namespace NoCap.Capture
     /// to the previous one means scrolling reached the end; it is never appended.
     /// </para>
     /// </summary>
-    internal sealed class ScrollStitcher
+    internal sealed partial class ScrollStitcher
     {
         private readonly int _w, _h;
         private readonly StitchOptions _o;
         private int[] _first, _prev;
-        private int _firstPointer = -1, _prevPointer = -1;   // the pointer's row in those frames, or -1 (off the area or not known)
+        private int _prevPointer = -1;   // the pointer's row in those frames, or -1 (off the area or not known)
         private ulong[] _prevHash;
         private bool[] _prevPlain;
         private readonly List<int[]> _chunks = new List<int[]>();   // each chunk is whole rows, width _w
@@ -123,7 +124,7 @@ namespace NoCap.Capture
         }
 
         public int Width => _w;
-        public int Length => _layoutKnown ? _length + _r.Footer : (_first != null ? _h : 0);
+        public int Length => _layoutKnown ? _length + _r.Footer + _inserted : (_first != null ? _h : 0);
         public int Frames => _r.Frames;
         public bool Finished => _r.ReachedEnd || _r.Truncated;
         /// <summary>Rows that scroll (frame height minus header and footer); known after two different frames.</summary>
@@ -154,44 +155,60 @@ namespace NoCap.Capture
             if (Finished) { step.IsEnd = _r.ReachedEnd; step.Truncated = _r.Truncated; return step; }
             if (_first == null)
             {
-                _first = frame; _prev = frame; _firstPointer = _prevPointer = pointerRow;
+                _first = frame; _prev = frame; _prevPointer = pointerRow;
                 _prevHash = RowHashes(frame, _bandL, _bandR); _prevPlain = PlainRows(frame, _bandL, _bandR);
                 _r.Frames = 1;
                 if (_h > _o.MaxLength) { _r.Truncated = true; step.Truncated = true; }
                 return step;
             }
-            if (Unmoved(RowHashes(frame, _bandL, _bandR), frame)) { _r.ReachedEnd = true; step.IsEnd = true; return step; }
+            var current = RowHashes(frame, _bandL, _bandR);
+            if (Unmoved(current, frame)) { _r.ReachedEnd = true; step.IsEnd = true; return step; }
+
+            // An inset can move while all the surrounding text stays still. Resolve that before
+            // looking for floating bars or trying to move the entire page by the inset's shift.
+            if (_layoutKnown && TryInset(frame, current, pointerRow, settled, out var inset)) return inset;
 
             bool firstMove = !_layoutKnown;
             if (firstMove && !settled) { step.Rejected = true; step.Detail = "waiting for the page to stop before the first join"; return step; }
             int header = _r.Header, footer = _r.Footer, bandL = _bandL, bandR = _bandR;
             ulong[] prevHash = _prevHash, hash;
             bool[] prevPlain = _prevPlain, plain;
-            if (firstMove)
+            bool expand = !firstMove && OutsideChanged(current);
+            if (firstMove || expand)
             {
                 // which columns move, then which rows of those stay put at the top and bottom (sticky header, footer)
-                DetectBand(_first, frame, out bandL, out bandR);
-                prevHash = RowHashes(_first, bandL, bandR);
+                DetectBand(_prev, frame, out bandL, out bandR);
+                prevHash = RowHashes(_prev, bandL, bandR);
                 hash = RowHashes(frame, bandL, bandR);
                 ProposeLayout(prevHash, hash, out header, out footer);
-                if (WidenOverQuietColumns(_first, frame, header, _h - footer, ref bandL, ref bandR))
+                if (WidenOverQuietColumns(_prev, frame, header, _h - footer, ref bandL, ref bandR))
                 {
-                    prevHash = RowHashes(_first, bandL, bandR);
+                    prevHash = RowHashes(_prev, bandL, bandR);
                     hash = RowHashes(frame, bandL, bandR);
                 }
-                prevPlain = PlainRows(_first, bandL, bandR);
+                prevPlain = PlainRows(_prev, bandL, bandR);
             }
-            else hash = RowHashes(frame, bandL, bandR);
+            else hash = current;
             plain = PlainRows(frame, bandL, bandR);
             int body = _h - header - footer;
 
-            var match = FindShift(prevHash, prevPlain, hash, plain, header, body, firstMove ? _first : _prev, frame, bandL, bandR,
-                firstMove ? _firstPointer : _prevPointer, pointerRow, settled);
+            var match = FindShift(prevHash, prevPlain, hash, plain, header, body, _prev, frame, bandL, bandR,
+                _prevPointer, pointerRow, settled && !expand);
+            if (expand && !ProvesParent(match, prevHash, hash, prevPlain, header, footer))
+            {
+                // A changing toolbar is not a new viewport. Fall back to the established layout.
+                expand = false;
+                header = _r.Header; footer = _r.Footer; bandL = _bandL; bandR = _bandR; body = BodyHeight;
+                hash = current; plain = PlainRows(frame, bandL, bandR);
+                prevHash = _prevHash; prevPlain = _prevPlain;
+                match = FindShift(prevHash, prevPlain, hash, plain, header, body, _prev, frame, bandL, bandR,
+                    _prevPointer, pointerRow, settled);
+            }
             bool alike = false;
             if (match.Shift <= 0 && !match.Ambiguous)
             {
                 // nothing lines up pixel for pixel: a scaled or recompressed view (a remote desktop) may still line up by likeness
-                var like = LikenessShift(firstMove ? _first : _prev, frame, bandL, bandR, header, body, firstMove ? _firstPointer : _prevPointer, pointerRow, settled);
+                var like = LikenessShift(_prev, frame, bandL, bandR, header, body, _prevPointer, pointerRow, settled);
                 if (like.Shift > 0) { match = like; alike = true; }
                 else match.Note += "; " + like.Note;
             }
@@ -206,14 +223,15 @@ namespace NoCap.Capture
                 match.Shift = body; match.Lead = match.Trail = 0;
             }
             _r.Frames++;
-            if (firstMove) CommitLayout(header, footer, bandL, bandR);
+            if (expand) PromoteInset();
+            if (firstMove || expand) CommitLayout(header, footer, bandL, bandR);
             // a bar floating over the scrolling part (a chat's message box, a "new messages" chip) stays put while the
             // content moves under it: count it with the footer or header so it's kept once instead of with every step
             if (match.Trail > 0) GrowFooter(match.Trail);
             if (match.Lead > 0) { _r.Header += match.Lead; _r.OverlayRows += match.Lead; }
             header = _r.Header; body = _h - _r.Header - _r.Footer;
             int shift = Math.Min(match.Shift, body);
-            int room = _o.MaxLength - _r.Footer - _length;
+            int room = _o.MaxLength - Length;
             int take = Math.Min(shift, Math.Max(0, room));
             if (take < shift) { _r.Truncated = true; step.Truncated = true; }
             int at = _length, pos = at - (header + body - shift);
@@ -273,16 +291,18 @@ namespace NoCap.Capture
 
             int total = 0;
             foreach (var c in _chunks) total += c.Length / _w;
-            var px = new int[total * _w];
+            var px = new int[(total + _inserted) * _w];
             int at = 0;
             foreach (var c in _chunks) { Array.Copy(c, 0, px, at, c.Length); at += c.Length; }
-            if (_layoutKnown && _sideFill != null) ComposeSides(px, total);
             // The last scroll can be shorter than a button. Its top half may be in the
             // overlap, where the output still has pixels from an earlier frame.
             // A part still fading out is shown as the last view has it too (often gone by then), over its fainter copies.
             foreach (var box in _float.Concat(_fading.Select(f => f.Box)))
                 for (int y = Math.Max(box.Y0, -_prevPos); y < Math.Min(box.Y1, _length - _prevPos); y++)
                     Array.Copy(_prev, y * _w + box.X0, px, (_prevPos + y) * _w + box.X0, box.X1 - box.X0);
+            ExpandRows(px, total);
+            total += _inserted;
+            if (_layoutKnown && _sideFill != null) ComposeSides(px, total);
             _r.Pixels = px;
             _r.Height = total;
             _r.FloatingRowsLeft = 0;   // the last view's own floating parts stay: that's where they are on screen
@@ -313,13 +333,22 @@ namespace NoCap.Capture
             double step = 1 / scale;
             int sub = scale < 0.99 ? 3 : 1;
             var rowArr = new int[sub][]; var rowOff = new int[sub];
+            int insert = 0, extra = 0;
             for (int y = 0; y < height; y++)
             {
                 double sy0 = (skip + y) * step;
                 for (int k = 0; k < sub; k++)
                 {
                     int sy = Math.Min(total - 1, (int)(sy0 + (k + 0.5) * step / sub));
-                    VirtualRow(sy, starts, out rowArr[k], out rowOff[k]);
+                    // Source rows are visited in order, so walk the same insertions as Finish just once.
+                    while (insert < _insets.Count && sy >= _insets[insert].Row + extra + _insets[insert].Pixels.Length / _w)
+                        extra += _insets[insert++].Pixels.Length / _w;
+                    if (insert < _insets.Count && sy >= _insets[insert].Row + extra)
+                    {
+                        rowArr[k] = _insets[insert].Pixels;
+                        rowOff[k] = (sy - extra - _insets[insert].Row) * _w;
+                    }
+                    else VirtualRow(sy - extra, starts, out rowArr[k], out rowOff[k]);
                 }
                 for (int x = 0; x < width; x++)
                 {
@@ -437,7 +466,7 @@ namespace NoCap.Capture
             _r.Header = top; _r.Footer = bottom;
             _bandL = bandL; _bandR = bandR;
             _layoutKnown = true;
-            _sideFill = SideFill(_first, top, _h - bottom);
+            _sideFill = SideFill(_first, top, _h - bottom, bandL, bandR);
             // the first frame contributes its header and body (sidebar included); the footer is added once, from the last frame
             int keep = Math.Min(_h - bottom, Math.Max(0, _o.MaxLength - bottom));
             if (keep < _h - bottom) _r.Truncated = true;
@@ -453,11 +482,11 @@ namespace NoCap.Capture
         /// (its last rows are the same, like a sidebar's background and its edge line), each column carries on in its own
         /// colour, as a taller window would look. Otherwise the strip's most common colour fills it. Nothing is repeated.
         /// </summary>
-        private int[] SideFill(int[] frame, int top, int bottom)
+        private int[] SideFill(int[] frame, int top, int bottom, int left, int right)
         {
-            if (_bandL == 0 && _bandR == _w) return null;
+            if (left == 0 && right == _w) return null;
             var fill = new int[_w];
-            foreach (var (from, to) in new[] { (0, _bandL), (_bandR, _w) })
+            foreach (var (from, to) in new[] { (0, left), (right, _w) })
             {
                 if (to <= from) continue;
                 int last = Math.Max(top, bottom - 1);
@@ -920,18 +949,21 @@ namespace NoCap.Capture
         /// <summary>New rows from a later frame: the band from the frame, the fixed columns beside it from <see cref="_sideFill"/>.</summary>
         private void AppendBandRows(int[] frame, int fromRow, int rows)
         {
-            if (_sideFill == null) { AppendRows(frame, fromRow, rows); return; }
-            if (rows <= 0) return;
+            _chunks.Add(BandRows(frame, fromRow, rows, _bandL, _bandR, _sideFill));
+        }
+
+        private int[] BandRows(int[] frame, int fromRow, int rows, int left, int right, int[] fill)
+        {
             var chunk = new int[rows * _w];
-            int bw = _bandR - _bandL;
+            if (fill == null) { Array.Copy(frame, fromRow * _w, chunk, 0, chunk.Length); return chunk; }
             for (int y = 0; y < rows; y++)
             {
                 int to = y * _w;
-                Array.Copy(_sideFill, 0, chunk, to, _bandL);
-                Array.Copy(frame, (fromRow + y) * _w + _bandL, chunk, to + _bandL, bw);
-                Array.Copy(_sideFill, _bandR, chunk, to + _bandR, _w - _bandR);
+                Array.Copy(fill, 0, chunk, to, left);
+                Array.Copy(frame, (fromRow + y) * _w + left, chunk, to + left, right - left);
+                Array.Copy(fill, right, chunk, to + right, _w - right);
             }
-            _chunks.Add(chunk);
+            return chunk;
         }
 
         /// <summary>The columns of [left, right) that are compared: the scrollbar edges of the band are left out.</summary>

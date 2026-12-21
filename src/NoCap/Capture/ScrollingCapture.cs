@@ -440,7 +440,14 @@ namespace NoCap.Capture
                 if (c.Poll()) { outcome.StopReason = c.Reason; break; }
 
                 // aim for each step to move about two thirds of the visible body, so consecutive frames overlap well
-                if (step != null && step.Shift > 0)
+                if (step != null && step.InsetHeight > 0)
+                {
+                    // The next wheel turn may stay in a short list or pass back to the page.
+                    // Never extrapolate a page-sized step from the list's last few pixels.
+                    p.Notches = 1;
+                    grewFrom = 0;
+                }
+                else if (step != null && step.Shift > 0)
                 {
                     int body = stitcher.BodyHeight;
                     // towards the number of notches that moves about two thirds of it, at most doubling per step. Some
