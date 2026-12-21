@@ -161,6 +161,7 @@ namespace NoCap.Capture
             public bool Horizontal, Up;
             public ScrollPattern Pattern;
             public bool PatternUnproven;
+            public bool DirectWheel;  // a normal turn moved nothing, try the control under the pointer
             public int Notches = 3;
             public int Delay;
             public Native.POINT StartCursor;
@@ -297,7 +298,7 @@ namespace NoCap.Capture
             outcome.Image = await Task.Run(() => CaptureGeometry.ToBgraSource(st.Pixels, st.Width, st.Height));
             Log.Info("Scrolling capture (" + (outcome.Manual ? "manual, " : "") + (offerArrows ? "arrows, " : "") + outcome.Direction + "): " + st.Frames + " frames, " + outcome.Columns + " column(s), " + st.Width + "x" + st.Height
                 + ", header " + st.Header + ", footer " + st.Footer + ", moving columns " + st.BandLeft + "-" + st.BandRight + ", floating bars " + st.OverlayRows
-                + ", no-overlap " + st.NoOverlapCount + ", " + outcome.StopReason);
+                + ", nested rows " + st.NestedRows + ", no-overlap " + st.NoOverlapCount + ", " + outcome.StopReason);
             return outcome;
         }
 
@@ -440,7 +441,14 @@ namespace NoCap.Capture
                 if (c.Poll()) { outcome.StopReason = c.Reason; break; }
 
                 // aim for each step to move about two thirds of the visible body, so consecutive frames overlap well
-                if (step != null && step.Shift > 0)
+                if (step != null && step.Nested)
+                {
+                    // The next wheel turn may stay in a short list or pass back to the page.
+                    // Never extrapolate a page-sized step from the list's last few pixels.
+                    p.Notches = 1;
+                    grewFrom = 0;
+                }
+                else if (step != null && step.Shift > 0)
                 {
                     int body = stitcher.BodyHeight;
                     // towards the number of notches that moves about two thirds of it, at most doubling per step. Some
@@ -477,6 +485,15 @@ namespace NoCap.Capture
         /// </summary>
         private static bool TryAnotherSpot(Pass p, ScrollStitcher stitcher, bool byPattern)
         {
+            // The input can be routed to a different control even over a working spot.
+            // After waiting for the normal turn, try the window queue once before moving on.
+            if (!byPattern && !p.DirectWheel && p.Tried.Count == 0)
+            {
+                p.DirectWheel = true;
+                p.Notches = 1;
+                Note("wheel moved nothing; trying the control at " + p.Center);
+                return true;
+            }
             p.Tried.Add(p.Center);
             try
             {
@@ -488,6 +505,25 @@ namespace NoCap.Capture
             catch { }
             if (p.Tried.Count > MaxSpots) return false;   // that many places moved nothing: the page has ended
             var options = new List<Point>();
+            // Some controls keep consuming wheel turns at their limit. Try the known page
+            // just outside the list before probing more places inside the same control.
+            var section = stitcher.LastInset;
+            int depth = p.Horizontal ? p.Area.Width : p.Area.Height;
+            if (section != null || stitcher.BodyHeight < depth / 2)
+            {
+                int middle = (stitcher.BandLeft + stitcher.BandRight) / 2;
+                void OnPage(int from, int to)
+                {
+                    if (to - from < 12) return;
+                    int along = (from + to) / 2;
+                    if (p.Up) along = p.Area.Height - 1 - along;
+                    options.Add(p.Horizontal ? new Point(p.Area.X + along, p.Area.Y + middle) : new Point(p.Area.X + middle, p.Area.Y + along));
+                }
+                // If scrolling started inside a small control, the surrounding page may
+                // still be classified as header and footer until it moves for the first time.
+                OnPage(section == null ? 0 : stitcher.Header, section?.Top ?? stitcher.Header);
+                OnPage(section?.Bottom ?? stitcher.Header + stitcher.BodyHeight, section == null ? depth : stitcher.Header + stitcher.BodyHeight);
+            }
             if (stitcher.BandRight - stitcher.BandLeft < stitcher.Width || stitcher.Header > 0 || stitcher.Footer > 0)
             {
                 // across the moving part at its middle, then a quarter and three quarters along: text boxes and lists that
@@ -506,7 +542,10 @@ namespace NoCap.Capture
                 if (p.Tried.Contains(spot) || !p.Area.Contains(spot)) continue;
                 if (byPattern || p.Pattern != null) { p.Pattern = null; p.PatternUnproven = false; }
                 p.Center = spot;
-                Note("nothing moved; trying the mouse wheel at " + spot);
+                // Alternate routes on the remaining probes. Keep whichever one works
+                // for subsequent turns and for reversing a step that went too far.
+                p.DirectWheel = !p.DirectWheel;
+                Note("nothing moved; trying the " + (p.DirectWheel ? "control" : "mouse wheel") + " at " + spot);
                 return true;
             }
             return false;
@@ -526,7 +565,9 @@ namespace NoCap.Capture
             CaptureNative.SetCursorPos(p.Center.X, p.Center.Y);
             await Task.Delay(30);
             // wheel: negative is down (or left); scrolling forward means down or right
-            CaptureNative.Wheel(p.Horizontal ? notches : -notches, p.Horizontal);
+            int ticks = p.Horizontal ? notches : -notches;
+            if (!p.DirectWheel || !ScrollArrows.WheelAt(p.Center, ticks, p.Horizontal))
+                CaptureNative.Wheel(ticks, p.Horizontal);
             await Task.Delay(40);
             // Windows may handle the wheel a moment late, and it goes wherever the pointer is then: keep the pointer
             // on the spot until the page starts moving (or a short while passes) before moving it out of the way
@@ -763,6 +804,7 @@ namespace NoCap.Capture
             r.Shifts.AddRange(shifts);
             r.NoOverlapCount = columns.Sum(c => c.NoOverlapCount);
             r.OverlayRows = columns.Max(c => c.OverlayRows);
+            r.NestedRows = columns.Max(c => c.NestedRows);
             return r;
         }
 

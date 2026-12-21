@@ -247,6 +247,7 @@ namespace NoCap
             var one = small.SampleTail(240, 400, out int ow, out int oh);
             Check(ow == SfW && oh == SfH && one.SequenceEqual(frames[0]), "scroll frames: a preview never enlarges; one frame shows as it is");
 
+            TestNestedScroll();
             TestScrollHoverUnderPointer();
             TestScrollLivePages();
             TestScrollFloatingParts();
