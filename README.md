@@ -51,6 +51,7 @@ NoCap is for anyone who takes a lot of screenshots and wants Snagit-style captur
 
 - **NoCap Editor:** opens straight after a capture, at the picture's real size or scaled to fit your screen. Open it on its own from the Start menu, the tray or Settings, or right-click any picture in File Explorer and pick **Edit with NoCap**. Several captures open as tabs. Edits to captures in Recents and the Library are saved automatically, with undo and redo available after reopening. Right-click a tab to close it, close the other tabs, close all tabs, or close tabs to either side.
 - **Mark it up:** arrows, lines, shapes, pen, highlighter, text, callouts, step numbers, stamps, spotlight, magnifier, blur and pixelate, crop and cut out (joined cleanly, or with a torn, wavy or lined seam), borders, drop shadows and torn edges, each with a live preview you can zoom into and pan. Every tool has presets, and you can save your own. **Picture templates** put a finished frame, shadow, backdrop or torn edge on the whole picture in one click, and **tool style sets** switch every drawing tool to one look (Ocean blue, Fine ink, Bold contrast and more). Save your own of both.
+- **Rotate anything you add:** turn shapes, text, stamps, callouts, blurs and picture pieces to any angle, one at a time or several together.
 - **Select part of the picture:** mark a rectangle, an ellipse or a freehand outline, then move, copy, cut, clear, duplicate, blur or crop to it.
 - **Hide private details:** Smart redact finds email addresses, IP and MAC addresses, phone and card numbers, keys and tokens and covers them for you to check.
 - **Your toolbar:** right-click it and pick **Customize toolbar** to reorder buttons, take some off or add dividers. Right-click a button and pick **Pin** to keep it on the toolbar for good, like Save: a pinned button can't be taken off by mistake and never moves to More when the window is narrow.
@@ -160,6 +161,8 @@ Pick a tool on the left, choose a preset on the right, draw on the image, then *
 
 Whatever you just drew stays selected, so you can drag it into place, resize it from its handles, change its colour or press Delete straight away, without switching to Select. Drag anywhere else to draw the next one. Turn this off with **Select each item right after you draw it** in **Settings > Editor**.
 
+Drag the round handle beside the selection to rotate it, and hold Shift for steps of 15°. The **Rotate** section in the panel has quarter turns and an **Angle** box, and **Upright** sets an item straight again. Several selected items turn together round their middle. Magnifiers stay upright.
+
 Use **Select** and Shift+click to select two or more items. Click **Merge** under the selection count to make one movable picture. Gaps stay transparent, and the picture takes the top selected item's place in the drawing order. Items you left out stay editable.
 
 Choose **Flatten image** to combine everything on the current tab with the background, including unselected items. Both commands are available by right-clicking the picture or opening **Image** or **More**. **Ctrl+Z** restores the separate items. A saved NoCap project keeps the undo history.
@@ -169,6 +172,7 @@ For a finished look in one click, open **Effects > Picture templates** (or **Tem
 | Keys | What they do |
 | --- | --- |
 | Arrow keys / Shift+arrows | Nudge the region or selection by 1 / 10 pixels |
+| Alt+Left / Alt+Right | Rotate the selected items by 1° (15° with Shift) |
 | Esc | Drop the selection you're making (a drag, Ctrl/Shift-picked areas, a scrolling capture or the recording countdown) and pick again; press Esc again to cancel the capture |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+E | Merge selected items into one movable picture |
@@ -196,7 +200,7 @@ Drag over part of the picture with the **Select area** tool, next to Select on t
 <details>
 <summary><b>Right-click menus</b></summary>
 
-- **On a shape:** Copy, Cut, Duplicate, Delete, Bring to front, Send to back, Edit style and Save as preset.
+- **On a shape:** Copy, Cut, Duplicate, Delete, Bring to front, Send to back, Rotate right or left 90°, Set upright, Edit style and Save as preset.
 - **On the picture:** Paste, Copy image, Crop to selection, Select all, Undo, Redo, Add step marker, Blur / redact selection, Grab text and Add to guide.
 - **On a capture in the recent strip or the library:** Open in editor, Copy, Send to, Show in folder, Rename, Add to favourites, Add to guide and Delete.
 </details>

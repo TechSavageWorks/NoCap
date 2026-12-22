@@ -79,7 +79,7 @@ namespace NoCap.Editor
         {
             var targets = _selection.Where(applies).ToList();
             if (targets.Count == 0) return;
-            Commit(() => { foreach (var a in targets) change(a); });
+            Commit(() => { foreach (var a in targets) a.KeepCorner(() => change(a)); });
         }
 
         // ---------- panel ----------
@@ -765,6 +765,7 @@ namespace NoCap.Editor
             p.Children.Add(SquareButton(EditorIcons.Delete, "Delete (Del)", DeleteSelection));
             p.Children.Add(SquareButton(EditorIcons.Front, "Bring to front", BringToFront));
             p.Children.Add(SquareButton(EditorIcons.Back, "Send to back", SendToBack));
+            RotateSection();
             if (_selection.Count >= 2)
             {
                 var a = Section("Align");

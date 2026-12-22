@@ -197,6 +197,8 @@ namespace NoCap.Editor
             NcMenu.Item(m, "back", "Send to _back", SendToBack, "Ctrl+Shift+[", EditorIcons.Back, any && !atBottom);
             AddMergeItems(m);
             NcMenu.Separator(m);
+            AddRotateItems(m);
+            NcMenu.Separator(m);
             NcMenu.Item(m, "style", "Edit _style…", EditStyle, null, EditorIcons.Styles, any);
             bool presetable = any && !_selection.All(a => a.Kind == Tool.Crop || a.Kind == Tool.CutOut);
             NcMenu.Item(m, "preset", "Save as pr_eset…", SaveSelectionAsPreset, null, null, presetable);

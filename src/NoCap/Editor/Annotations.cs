@@ -24,7 +24,7 @@ namespace NoCap.Editor
     internal enum LineStyle { Solid, Dashed, Dotted }
 
     /// <summary>One markup item, stored in image pixel coordinates so export is exact at any zoom.</summary>
-    internal sealed class Annotation
+    internal sealed partial class Annotation
     {
         public Tool Kind;
         public Point A, B;            // line/arrow endpoints, or the two corners of a box
@@ -100,6 +100,7 @@ namespace NoCap.Editor
         /// <summary>Maps every point through f (rotate, flip, resize the image).</summary>
         public void Transform(Func<Point, Point> f)
         {
+            if (Angle != 0) { TransformTurned(f); return; }
             if (Kind == Tool.Text)
             {
                 var b = Bounds;
@@ -185,8 +186,8 @@ namespace NoCap.Editor
         public double StepDiameter => Math.Max(22, Stroke * 4 + 18);
         private Thickness TextPadding => HasFill || HasBorder ? new Thickness(8 + (HasBorder ? BorderPx / 2 : 0), 4 + (HasBorder ? BorderPx / 2 : 0), 8 + (HasBorder ? BorderPx / 2 : 0), 4 + (HasBorder ? BorderPx / 2 : 0)) : new Thickness(4, 2, 4, 2);
 
-        /// <summary>The visible extent (used for selection, rubber band and align).</summary>
-        public Rect Bounds
+        /// <summary>The extent of the upright item; Bounds is where it is drawn.</summary>
+        internal Rect LocalBounds
         {
             get
             {
@@ -229,6 +230,7 @@ namespace NoCap.Editor
 
         public bool Hit(Point p)
         {
+            p = ToLocal(p);
             double tolerance = Math.Max(6, Stroke + 4);
             if (Anchors?.Count >= 2)
             {
@@ -254,7 +256,7 @@ namespace NoCap.Editor
                 case Tool.Callout:
                     return Box.Contains(p) || DistanceToSegment(p, Centre(Box), Tail) <= tolerance;
                 default:
-                    return Bounds.Contains(p);
+                    return LocalBounds.Contains(p);
             }
         }
 
@@ -283,7 +285,7 @@ namespace NoCap.Editor
         /// <summary>Box snapped to whole pixels inside the image (blur, pixelate).</summary>
         public Int32Rect PixelBox(BitmapSource image)
         {
-            var r = Box;
+            var r = Angle == 0 ? Box : TurnedBounds(Box);
             int x0 = (int)Math.Max(0, Math.Floor(r.X)), y0 = (int)Math.Max(0, Math.Floor(r.Y));
             int x1 = (int)Math.Min(image.PixelWidth, Math.Ceiling(r.Right)), y1 = (int)Math.Min(image.PixelHeight, Math.Ceiling(r.Bottom));
             return new Int32Rect(x0, y0, Math.Max(0, x1 - x0), Math.Max(0, y1 - y0));
@@ -302,7 +304,13 @@ namespace NoCap.Editor
             if (HasFeather && Kind != Tool.Blur && Kind != Tool.Pixelate && Kind != Tool.Spotlight)
             {
                 el.Effect = Softened(Feather);
-                if (shadow) el = new Canvas { Children = { el } }; // one effect per element: the shadow goes on a holder
+                if (shadow && Angle == 0) el = new Canvas { Children = { el } }; // one effect per element: the shadow goes on a holder
+            }
+            // blur, pixelate and spotlight turn their own shape: the picture they show stays upright
+            if (Angle != 0 && Kind != Tool.Blur && Kind != Tool.Pixelate && Kind != Tool.Spotlight)
+            {
+                el = Turned(el);
+                if (shadow) el = new Canvas { Children = { el } }; // the shadow falls the same way at any angle
             }
             if (shadow) el.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 3, Direction = 315, Opacity = 0.5, Color = Colors.Black };
             return el;
@@ -334,7 +342,9 @@ namespace NoCap.Editor
 
         public bool HasCombiningNeon => HasGlow && CombineNeonCores && (Kind != Tool.Stamp || StampNeonGlow);
 
-        internal UIElement RenderNeonCore(BitmapSource baseImage)
+        internal UIElement RenderNeonCore(BitmapSource baseImage) => Turned(RenderUprightNeonCore(baseImage));
+
+        private UIElement RenderUprightNeonCore(BitmapSource baseImage)
         {
             if (Kind != Tool.Stamp)
                 return NeonLayer(GlowCore, Math.Max(1, Stroke * 0.55), false).RenderCore(baseImage);
@@ -394,13 +404,13 @@ namespace NoCap.Editor
                     var dim = new Path
                     {
                         Fill = Frozen(Color.FromArgb(Percent(Amount, 0x99), 0, 0, 0)), IsHitTestVisible = false,
-                        Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-m, -m, baseImage.PixelWidth + 2 * m, baseImage.PixelHeight + 2 * m)), ShapeIn(Box)),
+                        Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-m, -m, baseImage.PixelWidth + 2 * m, baseImage.PixelHeight + 2 * m)), Turned(ShapeIn(Box))),
                     };
                     if (HasFeather) dim.Effect = Softened(Feather);
                     if (!HasBorder) return dim;
                     var lit = new Canvas { IsHitTestVisible = false };
                     lit.Children.Add(dim);
-                    lit.Children.Add(Bordered(new Path { Data = ShapeIn(Box) }));
+                    lit.Children.Add(Bordered(new Path { Data = Turned(ShapeIn(Box)) }));
                     return lit;
                 case Tool.Magnify:
                     return RenderMagnifier(baseImage, brush);
@@ -522,7 +532,8 @@ namespace NoCap.Editor
             var img = new Image { Source = _patch, Stretch = Stretch.Fill, Width = r.Width, Height = r.Height, SnapsToDevicePixels = true };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
             FrameworkElement el = img;
-            if (HasFill || HasBorder || HasFeather)
+            if (Angle != 0) el = RenderTurnedPatch(img, r);
+            else if (HasFill || HasBorder || HasFeather)
             {
                 // a tint over the patch (frosted / smoked looks), faded at a feathered edge, then the border
                 var patch = new Grid { Width = r.Width, Height = r.Height };
@@ -541,6 +552,36 @@ namespace NoCap.Editor
             }
             Canvas.SetLeft(el, r.X); Canvas.SetTop(el, r.Y);
             return el;
+        }
+
+        /// <summary>A turned blur or pixelate: r is the upright area round it, cut (or faded) to the turned box.</summary>
+        private FrameworkElement RenderTurnedPatch(Image img, Int32Rect r)
+        {
+            var origin = new Vector(r.X, r.Y);
+            var box = Box; box.Offset(-origin);
+            var c = Pivot - origin;
+            var turn = new RotateTransform(Angle, c.X, c.Y);
+            var patch = new Grid { Width = r.Width, Height = r.Height };
+            patch.Children.Add(img);
+            if (HasFill) patch.Children.Add(new Rectangle { Fill = Frozen(Fill) });
+            int w = (int)Math.Ceiling(box.Width), h = (int)Math.Ceiling(box.Height);
+            if (HasFeather && w >= 1 && h >= 1)
+            {
+                // the mask of the upright box, away from the picture's edges, laid over the turned one
+                var maskKey = Tuple.Create(w, h, Feather);
+                if (_mask == null || !maskKey.Equals(_maskKey)) { _mask = ImageOps.FeatherMask(new Int32Rect(1, 1, w, h), w + 2, h + 2, Feather); _maskKey = maskKey; }
+                patch.OpacityMask = new ImageBrush(_mask) { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute, Viewport = box, TileMode = TileMode.None, Transform = turn };
+            }
+            else patch.Clip = new RectangleGeometry(box) { Transform = turn };
+            var g = new Canvas { Width = r.Width, Height = r.Height };
+            g.Children.Add(patch);
+            if (HasBorder)
+            {
+                double inset = Math.Min(BorderPx / 2, Math.Min(box.Width, box.Height) / 2);
+                var edge = box; edge.Inflate(-inset, -inset); // inside the box, as on an upright patch
+                g.Children.Add(Bordered(new Path { Data = new RectangleGeometry(edge) { Transform = turn } }));
+            }
+            return g;
         }
 
         private UIElement RenderMagnifier(BitmapSource baseImage, Brush brush)

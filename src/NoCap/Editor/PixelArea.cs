@@ -47,6 +47,20 @@ namespace NoCap.Editor
             if (Points != null) for (int i = 0; i < Points.Count; i++) Points[i] += v;
         }
 
+        /// <summary>The same area on the upright shape of a turned item (this area when the item is upright).</summary>
+        public PixelArea On(Annotation item)
+        {
+            if (item.Angle == 0) return this;
+            var figure = Geometry.GetFlattenedPathGeometry(0.1, ToleranceType.Absolute).Figures[0];
+            var pts = new List<Point> { figure.StartPoint };
+            foreach (var s in figure.Segments)
+            {
+                if (s is PolyLineSegment poly) pts.AddRange(poly.Points);
+                else if (s is LineSegment line) pts.Add(line.Point);
+            }
+            return Freeform(pts.Select(item.ToLocal));
+        }
+
         /// <summary>The same area in the pixels of a picture of width x height that is drawn in <paramref name="box"/>.</summary>
         public PixelArea Within(Rect box, int width, int height)
         {

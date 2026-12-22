@@ -51,6 +51,8 @@ namespace NoCap.Editor
         public const string AlignBottom = "M1.5,13.5 H14.5 M4,4 V11.5 M10,7 V11.5";
         public const string DistributeH = "M2.5,2 V14 M13.5,2 V14 M6.5,5 H9.5 V11 H6.5 Z";
         public const string DistributeV = "M2,2.5 H14 M2,13.5 H14 M5,6.5 V9.5 H11 V6.5 Z";
+        public const string RotateRight = "M13.5,2.5 V6 H10 M13.1,6 A5.5,5.5 0 1 0 13.4,9";
+        public const string RotateLeft = "M2.5,2.5 V6 H6 M2.9,6 A5.5,5.5 0 1 1 2.6,9";
         public const string Styles = "M2.5,2.5 H7 V7 H2.5 Z M9,2.5 H13.5 V7 H9 Z M2.5,9 H7 V13.5 H2.5 Z M9,9 H13.5 V13.5 H9 Z";
         public const string Screen = "M1.5,2.5 H14.5 V11 H1.5 Z M5.5,14 H10.5 M8,11 V14";
         public const string Chevron = "M4.5,6.5 L8,10 L11.5,6.5";
