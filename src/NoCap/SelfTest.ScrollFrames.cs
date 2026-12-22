@@ -248,6 +248,7 @@ namespace NoCap
             Check(ow == SfW && oh == SfH && one.SequenceEqual(frames[0]), "scroll frames: a preview never enlarges; one frame shows as it is");
 
             TestNestedScroll();
+            TestScrollList();
             TestScrollHoverUnderPointer();
             TestScrollLivePages();
             TestScrollFloatingParts();
