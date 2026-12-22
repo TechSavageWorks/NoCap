@@ -17,7 +17,8 @@ namespace NoCap
         {
             TestOverlayFrames();
             TestOverlayDragFrames();
-            TestOverlayFastMouse();
+            foreach (bool atOnce in new[] { false, true })
+                foreach (bool input in new[] { false, true }) TestOverlayFastMouse(atOnce, input);
             TestOverlayChain();
             TestOverlayOnRealWindow();
             TestOverlayOnOwnEditor(settings);
@@ -117,12 +118,13 @@ namespace NoCap
         /// A real drag in the live picker with a mouse that reports 1,000 times a second. Windows hands out paint messages
         /// only when no mouse move is waiting, so a picker that waits for them shows few, uneven frames.
         /// </summary>
-        private static void TestOverlayFastMouse()
+        private static void TestOverlayFastMouse(bool atOnce, bool input)
         {
             var vs = ScreenCapture.VirtualScreen;
             using (var frozen = Gradient(vs.Width, vs.Height))
             using (var picker = new RegionSelector(frozen, vs, true) { UseAutomation = false })
             {
+                picker.TestDrawAtOnce = atOnce;
                 picker.Show();
                 Pump();
                 var from = new Point(vs.Width / 10, vs.Height / 10);
@@ -131,6 +133,7 @@ namespace NoCap
                 var frames = picker.TestFrames = new List<KeyValuePair<long, long>>();
                 const int RunMs = 2000;
                 int moves = 0;
+                picker.TestMoveTicks = picker.TestComposeTicks = picker.TestBlitTicks = picker.TestMovesReceived = 0;
                 long begun = Stopwatch.GetTimestamp();
                 var loop = new System.Windows.Threading.DispatcherFrame();
                 var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
@@ -142,7 +145,9 @@ namespace NoCap
                         // out and back along a diagonal, a new spot every millisecond
                         double t = sw.Elapsed.TotalMilliseconds % 1000 / 500;
                         if (t > 1) t = 2 - t;
-                        CaptureNative.SetCursorPos(vs.X + from.X + 20 + (int)(t * vs.Width * 0.7), vs.Y + from.Y + 20 + (int)(t * vs.Height * 0.7));
+                        int x = vs.X + from.X + 20 + (int)(t * vs.Width * 0.7), y = vs.Y + from.Y + 20 + (int)(t * vs.Height * 0.7);
+                        if (input) ScMouseEvent(0xC001 /* move, absolute, virtual desktop */, (x - vs.X) * 65536 / vs.Width, (y - vs.Y) * 65536 / vs.Height, 0, UIntPtr.Zero);
+                        else CaptureNative.SetCursorPos(x, y);
                         moves++;
                         while (sw.Elapsed.TotalMilliseconds < moves) Thread.SpinWait(50);
                     }
@@ -160,6 +165,9 @@ namespace NoCap
                 long screen = (long)vs.Width * vs.Height;
                 int whole = frames.Count(f => f.Value > screen * 9 / 10);
                 string run = $"{moves} moves in {seconds:0.0} s on {vs.Width} x {vs.Height}: {frames.Count / seconds:0} frames a second, longest wait {longest:0} ms, {whole} whole-screen redraws, {frames.Average(f => f.Value) * 100 / screen:0.0}% of the screen a frame";
+                double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+                run = (atOnce ? "at once" : "on WM_PAINT") + (input ? ", injected input: " : ", SetCursorPos: ") + run +
+                    $"; {picker.TestMovesReceived} moves received, {Ms(picker.TestMoveTicks):0} ms in moves, {Ms(picker.TestComposeTicks):0} ms composing, {Ms(picker.TestBlitTicks):0} ms copying to the window";
                 Check(frames.Count / seconds >= 120, "a fast mouse drag draws at least 120 frames a second (0.1.133 drew 61 on the same runner: " + run + ")");
                 Check(whole == 0, "no move redraws the whole screen (" + run + ")");
             }

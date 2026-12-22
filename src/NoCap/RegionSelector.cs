@@ -202,7 +202,10 @@ namespace NoCap
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (MenuOpen) return;   // the highlight stays where the menu was opened
+            long at = System.Diagnostics.Stopwatch.GetTimestamp();
             UpdatePointer(e.Location);
+            TestMovesReceived++;
+            TestMoveTicks += System.Diagnostics.Stopwatch.GetTimestamp() - at;
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -1129,6 +1132,10 @@ namespace NoCap
 
         /// <summary>For the self-test: when each frame reached the window (Stopwatch ticks) and how many pixels it repainted.</summary>
         internal List<KeyValuePair<long, long>> TestFrames { get; set; }
+        /// <summary>For the self-test: ticks spent on mouse moves, composing and copying to the window, and the moves received.</summary>
+        internal long TestMoveTicks, TestComposeTicks, TestBlitTicks, TestMovesReceived;
+        /// <summary>For the self-test: false waits for WM_PAINT, as 0.1.133 did.</summary>
+        internal bool TestDrawAtOnce { get; set; } = true;
 
         private void Repaint()
         {
@@ -1156,7 +1163,7 @@ namespace NoCap
                     Invalidate(rgn);
                     // Draw it now. Windows sends WM_PAINT only when no mouse move is waiting, so with a fast mouse
                     // the frames came late and uneven.
-                    if (_painted) Update();
+                    if (_painted && TestDrawAtOnce) Update();
                 }
             }
         }
@@ -1259,10 +1266,14 @@ namespace NoCap
             var rects = _paintRects ?? new[] { e.ClipRectangle };
             _paintRects = null;
             _painted = true;
+            long at = System.Diagnostics.Stopwatch.GetTimestamp();
             Compose(rects);
+            long composed = System.Diagnostics.Stopwatch.GetTimestamp();
+            TestComposeTicks += composed - at;
             IntPtr hdc = e.Graphics.GetHdc();
             try { foreach (var r in rects) _back.PaintTo(hdc, r); }
             finally { e.Graphics.ReleaseHdc(hdc); }
+            TestBlitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - composed;
             TestFrames?.Add(new KeyValuePair<long, long>(System.Diagnostics.Stopwatch.GetTimestamp(), rects.Sum(r => (long)r.Width * r.Height)));
         }
 
