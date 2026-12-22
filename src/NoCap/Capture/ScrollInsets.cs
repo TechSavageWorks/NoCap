@@ -36,14 +36,25 @@ namespace NoCap.Capture
 
         internal sealed class Inset
         {
-            public int Top, Bottom, Left, Right, Shift, Join;
+            public int Top, Bottom, Left, Right, Shift, Join, Proof;
             public bool Ambiguous, Wait;
             public string Detail;
         }
 
+        private Inset _pendingList;
+
+        private bool SameList(Inset last, int top, int bottom, int page)
+        {
+            if (last == null) return false;
+            int gap = Math.Max(_o.MinOverlap, Math.Min(32, (bottom - top) / 6));
+            return Math.Abs(Math.Max(_r.Header, last.Top - page) - top) <= gap
+                && Math.Abs(last.Bottom - page - bottom) <= gap;
+        }
+
         // Work in the new frame's coordinates. Usually the page is stationary. If one wheel
         // gesture moves both sections, compare against the old page shifted by the proven
-        // outer distance, and require matching page text on BOTH sides of the table.
+        // outer distance. Require matching page text on both sides unless we already
+        // know where the list is and the viewport clips one end.
         private Inset FindInset(int[] frame, ulong[] hash, int pointer, bool settled, int page = 0)
         {
             int top = _r.Header, bottom = _h - _r.Footer - page;
@@ -66,7 +77,12 @@ namespace NoCap.Capture
                 return false;
             }
             bool above = Anchored(_r.Header, top), below = Anchored(bottom, _h - _r.Footer - page);
-            if (page == 0 ? !above && !below : !above || !below) return null;
+            if (!above && !below) return null;
+            // If the page clips one end of a known list, its previous position and
+            // the text on the other side can still prove a handoff to the page.
+            bool oneEdge = !above || !below;
+            bool known = SameList(LastInset, top, bottom, page);
+            if (page > 0 && oneEdge && !known) return null;
 
             // Take the full span, including separate columns of a table. Static labels beside
             // the section must not participate in the hash or repeat in the added rows.
@@ -84,10 +100,6 @@ namespace NoCap.Capture
                     if (_prev[old + x] != frame[row + x]) { right = x + 1; break; }
             }
             if (right - left < Math.Max(12, _w / 16)) return null;
-            // During a repaint the unfinished half of a page can look stationary.
-            if (!settled && (!above || !below))
-                return new Inset { Wait = true, Detail = "waiting for the edge of the section to settle" };
-
             // A quiet last line may compare equal in two consecutive views. Keep an established
             // edge if that line still fits the overlap, so new rows stay after the previous ones.
             int pos = _prevPos + page;
@@ -122,7 +134,10 @@ namespace NoCap.Capture
             {
                 if (match.Ambiguous || margin < 4)
                     return new Inset { Ambiguous = match.Ambiguous, Detail = "no confident overlap inside section " + top + "-" + bottom + ": " + match.Note };
-                int start = top + margin, span = bottom - top - 2 * margin;
+                // Once the top of a known list has scrolled behind the header,
+                // the first visible row is already clear of its top fade.
+                int start = known && top == _r.Header && page >= margin ? top : top + margin;
+                int span = bottom - margin - start;
                 match = FindShift(a, plainA, b, plainB, start, span, allowLive: false);
                 if ((match.Shift <= 0 || match.Lead + match.Trail != 0) && !match.Ambiguous && (pointer >= 0 || _prevPointer >= 0))
                     match = FindShift(a, plainA, b, plainB, start, span, prevPointer: _prevPointer - page, curPointer: pointer, allowLive: false);
@@ -158,7 +173,8 @@ namespace NoCap.Capture
             while (left > _bandL && Follows(left - 1)) left--;
             while (right < _bandR && Follows(right)) right++;
 
-            return new Inset { Top = top, Bottom = bottom, Left = left, Right = right, Shift = shift, Join = join,
+            return new Inset { Top = top, Bottom = bottom, Left = left, Right = right, Shift = shift, Join = join, Proof = match.Proof,
+                Wait = oneEdge && !known && !settled,
                 Detail = "section " + top + "-" + bottom + " moved " + match.Shift + " rows, pinned " + match.Proof };
         }
 

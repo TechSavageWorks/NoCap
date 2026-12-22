@@ -169,6 +169,16 @@ namespace NoCap.Capture
             // An inset can move while all the surrounding text stays still. Resolve that before
             // looking for floating bars or trying to move the entire page by the inset's shift.
             var inset = expand ? null : FindInset(frame, current, pointerRow, settled);
+            // A half-painted page can look like a list clipped at one edge. Wait
+            // for a stable frame or a second distinct movement in the same bounds.
+            var pending = _pendingList;
+            _pendingList = null;
+            if (!firstMove && inset?.Wait == true &&
+                (!SameList(pending, inset.Top, inset.Bottom, 0) || inset.Shift <= pending.Shift))
+            {
+                _pendingList = inset;
+                return new StitchStep { Rejected = true, Detail = "waiting for the edge of the section to settle" };
+            }
             if (!firstMove && inset != null && inset.Shift > 0)
             {
                 AddInset(frame, inset, 0);
@@ -178,7 +188,11 @@ namespace NoCap.Capture
                 return new StitchStep { Shift = inset.Shift, Nested = true, Truncated = _r.Truncated, Detail = inset.Detail };
             }
             bool compact = firstMove && inset?.Shift > 0;
-            if (!compact && Unmoved(current, frame)) { _r.ReachedEnd = true; step.IsEnd = true; return step; }
+            if (!compact && Unmoved(current, frame))
+            {
+                if (!settled) return new StitchStep { Rejected = true, Detail = "waiting for the moving view to settle" };
+                _r.ReachedEnd = true; step.IsEnd = true; return step;
+            }
             if (!firstMove && inset != null)
             {
                 if (!inset.Wait) _r.NoOverlapCount++;
@@ -667,15 +681,21 @@ namespace NoCap.Capture
             // changes by itself (an animation, a video, a ticking clock) costs votes instead of spoiling every shift.
             var votes = ShiftVotes(prev, cur, curPlain, once, header, body, prevPointer, curPointer);
             var shifts = TopShifts(votes, 6);
-            if (checkInset && shifts.Count >= 2 && votes[shifts[1]] >= minProof
-                && (shifts.Count == 2 || votes[shifts[2]] < minProof))
+            if (checkInset && shifts.Count > 0 && votes[shifts[0]] >= minProof
+                && (shifts.Count < 3 || votes[shifts[2]] < minProof))
             {
-                // Two real shifts need not be ambiguous. A wheel turn can finish the inner
-                // list and then move the whole page. Require independent proof of both.
-                int page = Math.Min(shifts[0], shifts[1]), total = Math.Max(shifts[0], shifts[1]);
-                var part = FindInset(curPx, cur, curPointer, allowLive, page);
-                if (part != null && part.Shift == total - page)
-                    return new Match { Shift = page, Nested = part, Proof = votes[page], Evidence = votes[page] + votes[total] };
+                // A wheel turn may finish the list and move its parent. The thumb
+                // and hover can hide the second offset across the full width. In
+                // that case require an independently proven shift in the same list.
+                bool two = shifts.Count >= 2 && votes[shifts[1]] >= minProof;
+                if (two || LastInset != null)
+                {
+                    int page = two ? Math.Min(shifts[0], shifts[1]) : shifts[0];
+                    var part = FindInset(curPx, cur, curPointer, allowLive, page);
+                    if (part?.Shift > 0 && (two ? page + part.Shift == Math.Max(shifts[0], shifts[1])
+                        : SameList(LastInset, part.Top, part.Bottom, page)))
+                        return new Match { Shift = page, Nested = part, Proof = votes[page], Evidence = votes[page] + part.Proof };
+                }
             }
             var candidates = new List<Match>();
             int nearD = 0, nearN = 0, nearM = 0, nearU = -1, nearLead = 0, nearTrail = 0, nearRuns = 0;

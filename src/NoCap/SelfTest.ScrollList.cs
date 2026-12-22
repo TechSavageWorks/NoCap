@@ -58,7 +58,7 @@ namespace NoCap
                         int expected = Entry(x, n), actual = pixels[(first + n) * w + x];
                         if (actual != expected && !(expected == bg && actual == SfLine)) return false;
                     }
-                return pixels[(end + travel + 25) * w + 150] == Frame(1500, travel)[(end + 25 - 1500) * w + 150];
+                return pixels[(end + travel + 31) * w + 150] == SfUnique(150, end + 31);
             }
             // Follow the live manual path, including both hover checks and unsettled frames.
             foreach (int stop in new[] { 970, 1135, 755 })
@@ -87,6 +87,27 @@ namespace NoCap
                     && Complete(preview) && Complete(result.Pixels),
                     "nested list: all labels survive both fades, hover and return to the page at " + stop
                     + " (last offset " + last + ", extra " + result.NestedRows + ", header " + result.Header + ", height " + result.Height + ", overlay " + result.OverlayRows + ")");
+            }
+
+            // No pause before the last wheel turn. The pointer is near the bottom,
+            // and only one side of the list is visible when the page takes over.
+            foreach (int stop in new[] { 740, 1140, 1200 })
+            {
+                var s = New();
+                s.Add(Frame(0, 0));
+                for (int p = 140; p < stop; p += 140) s.Add(Frame(p, 0));
+                s.Add(Frame(stop, 0));
+                int mouse = first - stop + 294;
+                var initial = s.Add(Frame(stop, 9, mouse), mouse, false);
+                var next = s.Add(Frame(stop, 129, mouse), mouse, false);
+                var turn = s.Add(Frame(stop + 37, travel, mouse), mouse, false);
+                for (int p = stop + 122; p < 1500; p += 85) s.Add(Frame(p, travel));
+                s.Add(Frame(1500, travel));
+                var result = s.Finish();
+                Check(initial.Rejected && next.Nested && turn.Nested && turn.Shift == 152 && result.NestedRows == travel
+                    && result.OverlayRows == 0 && Complete(result.Pixels),
+                    "nested list: a continuous scroll past the clipped edge at " + stop + " joins the list and page once ("
+                    + next.Detail + ", " + turn.Detail + ", extra " + result.NestedRows + ")");
             }
         }
     }
