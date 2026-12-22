@@ -16,6 +16,8 @@ namespace NoCap
         static partial void TestOverlay(AppSettings settings)
         {
             TestOverlayFrames();
+            TestOverlayDragFrames();
+            TestOverlayFastMouse();
             TestOverlayChain();
             TestOverlayOnRealWindow();
             TestOverlayOnOwnEditor(settings);
@@ -80,6 +82,86 @@ namespace NoCap
                 var src = frozen.GetPixel(far.X, far.Y);
                 var dim = picker.BackPixel(far.X, far.Y);
                 Check(dim.R < src.R || dim.G < src.G || dim.B < src.B || (src.R + src.G + src.B) < 60, "outside the selection the screen is dimmed");
+            }
+        }
+
+        /// <summary>Dragging a selection across a wide two-monitor desktop: the whole cost of a move, working out what changed included.</summary>
+        private static void TestOverlayDragFrames()
+        {
+            const int W = 5120, H = 1440;
+            using (var frozen = Gradient(W, H))
+            using (var picker = new RegionSelector(frozen, new Rectangle(0, 0, W, H), showMagnifier: true) { UseAutomation = false })
+            {
+                picker.Compose(new[] { new Rectangle(0, 0, W, H) });
+                picker.TestDirty = new List<Rectangle>();
+                picker.TestBeginDrag(new Point(300, 200));
+                var times = new List<double>();
+                int most = 0;
+                var sw = new Stopwatch();
+                for (int i = 0; i < 240; i++)
+                {
+                    picker.TestDirty.Clear();
+                    sw.Restart();
+                    picker.TestMove(new Point(400 + i * 17, 300 + i * 4));
+                    picker.Compose(picker.TestDirty);
+                    times.Add(sw.Elapsed.TotalMilliseconds);
+                    most = Math.Max(most, picker.TestDirty.Count);
+                }
+                times.Sort();
+                double p95 = times[(int)(times.Count * 0.95)];
+                Check(p95 < 8, $"dragging a selection over two 2560 x 1440 screens takes {times.Average():0.0} ms a move on average, {p95:0.0} ms at the 95th percentile (at most {most} strips)");
+            }
+        }
+
+        /// <summary>
+        /// A real drag in the live picker with a mouse that reports 1,000 times a second. Windows hands out paint messages
+        /// only when no mouse move is waiting, so a picker that waits for them shows few, uneven frames.
+        /// </summary>
+        private static void TestOverlayFastMouse()
+        {
+            var vs = ScreenCapture.VirtualScreen;
+            using (var frozen = Gradient(vs.Width, vs.Height))
+            using (var picker = new RegionSelector(frozen, vs, true) { UseAutomation = false })
+            {
+                picker.Show();
+                Pump();
+                var from = new Point(vs.Width / 10, vs.Height / 10);
+                picker.TestBeginDrag(from);
+                Pump();
+                var frames = picker.TestFrames = new List<KeyValuePair<long, long>>();
+                const int RunMs = 2000;
+                int moves = 0;
+                long begun = Stopwatch.GetTimestamp();
+                var loop = new System.Windows.Threading.DispatcherFrame();
+                var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                var mouse = new Thread(() =>
+                {
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < RunMs)
+                    {
+                        // out and back along a diagonal, a new spot every millisecond
+                        double t = sw.Elapsed.TotalMilliseconds % 1000 / 500;
+                        if (t > 1) t = 2 - t;
+                        CaptureNative.SetCursorPos(vs.X + from.X + 20 + (int)(t * vs.Width * 0.7), vs.Y + from.Y + 20 + (int)(t * vs.Height * 0.7));
+                        moves++;
+                        while (sw.Elapsed.TotalMilliseconds < moves) Thread.SpinWait(50);
+                    }
+                    ui.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, new Action(() => loop.Continue = false));
+                }) { IsBackground = true };
+                mouse.Start();
+                System.Windows.Threading.Dispatcher.PushFrame(loop);
+                picker.TestFrames = null;
+                double seconds = (Stopwatch.GetTimestamp() - begun) / (double)Stopwatch.Frequency;
+                if (moves < 200 || frames.Count == 0) { Fail("the fast mouse didn't reach the picker (" + moves + " moves, " + frames.Count + " frames)"); return; }
+
+                double longest = 0;
+                long last = begun;
+                foreach (var f in frames) { longest = Math.Max(longest, (f.Key - last) * 1000.0 / Stopwatch.Frequency); last = f.Key; }
+                long screen = (long)vs.Width * vs.Height;
+                int whole = frames.Count(f => f.Value > screen * 9 / 10);
+                string run = $"{moves} moves in {seconds:0.0} s on {vs.Width} x {vs.Height}: {frames.Count / seconds:0} frames a second, longest wait {longest:0} ms, {whole} whole-screen redraws, {frames.Average(f => f.Value) * 100 / screen:0.0}% of the screen a frame";
+                Check(frames.Count / seconds >= 60, "a fast mouse drag draws at least 60 frames a second (" + run + ")");
+                Check(whole == 0, "no move redraws the whole screen (" + run + ")");
             }
         }
 

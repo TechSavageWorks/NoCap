@@ -1126,6 +1126,9 @@ namespace NoCap
         /// <summary>For the self-test: collects what a frame would repaint instead of invalidating the window.</summary>
         internal List<Rectangle> TestDirty { get; set; }
 
+        /// <summary>For the self-test: when each frame reached the window (Stopwatch ticks) and how many pixels it repainted.</summary>
+        internal List<KeyValuePair<long, long>> TestFrames { get; set; }
+
         private void Repaint()
         {
             var sel = CurrentRect();
@@ -1252,6 +1255,7 @@ namespace NoCap
             IntPtr hdc = e.Graphics.GetHdc();
             try { foreach (var r in rects) _back.PaintTo(hdc, r); }
             finally { e.Graphics.ReleaseHdc(hdc); }
+            TestFrames?.Add(new KeyValuePair<long, long>(System.Diagnostics.Stopwatch.GetTimestamp(), rects.Sum(r => (long)r.Width * r.Height)));
         }
 
         /// <summary>Draws the given rectangles of the frame into the back buffer.</summary>
