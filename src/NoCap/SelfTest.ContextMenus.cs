@@ -48,6 +48,7 @@ namespace NoCap
                 MenusCommands(editor);
                 MenusDragData(editor, files, work);
                 MenusRecent(editor, files);
+                MenusRecentResize(editor);
                 MenusLibrary(settings, files, work);
                 MenusOpenClipboard(editor, files);
             }
@@ -60,6 +61,27 @@ namespace NoCap
                 settings.EditorRecentHeight = oldHeight;
                 ThemeManager.Apply(ThemeManager.Dark);
             }
+        }
+
+        /// <summary>Resizing the strip resizes the thumbnails in it, bigger and smaller, with none of them cut off.</summary>
+        private static void MenusRecentResize(EditorWindow editor)
+        {
+            double before = editor.RecentHeight;
+            try
+            {
+                foreach (double height in new[] { 200.0, 110.0, EditorWindow.MinRecentHeight, 150.0 })
+                {
+                    editor.SetRecentHeight(height, save: false); // as during a drag: no reload that would rebuild the strip
+                    Pump(); editor.UpdateLayout();
+                    var pictures = editor.RecentPictures;
+                    double want = height - 18, room = editor.RecentScroller.ViewportHeight;
+                    Check(pictures.Count > 0 && pictures.All(i => Math.Abs(i.ActualHeight - want) < 1),
+                        "at a strip height of " + height + " px the recent thumbnails are " + want + " px tall (" + (pictures.Count > 0 ? pictures[0].ActualHeight : 0) + " px)");
+                    double tallest = editor.RecentButtons.Select(b => b.DesiredSize.Height).DefaultIfEmpty(double.MaxValue).Max();
+                    Check(tallest <= room + 0.5, "and none is cut off (" + tallest + " px in " + room + " px)");
+                }
+            }
+            finally { editor.SetRecentHeight(before); Pump(); editor.UpdateLayout(); }
         }
 
         private static List<string> MenusSampleFiles(string folder, int count)

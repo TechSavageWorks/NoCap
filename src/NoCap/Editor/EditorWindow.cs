@@ -1196,6 +1196,7 @@ namespace NoCap.Editor
             var previousFocus = Keyboard.FocusedElement as Button;
             var previousPath = RecentButtons.Contains(previousFocus) ? RecentPathOf(previousFocus) : null;
             _recentPanel.Children.Clear();
+            _recentPictures.Clear();
             _recentSelected.IntersectWith(items.Select(i => i.Path));
             if (items.Count == 0)
             {
@@ -1206,7 +1207,9 @@ namespace NoCap.Editor
             }
             foreach (var (path, thumb) in items)
             {
-                var img = new Image { Source = thumb, Height = ThumbHeight, MaxWidth = ThumbHeight * 2.3, Stretch = Stretch.Uniform };
+                var img = new Image { Source = thumb, Stretch = Stretch.Uniform };
+                SizeRecentPicture(img);
+                _recentPictures.Add(img);
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                 var picture = new Grid();
                 picture.Children.Add(img);

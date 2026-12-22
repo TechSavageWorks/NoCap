@@ -61,7 +61,6 @@ namespace NoCap
                 settings.EditorShowRecent = true;
                 editor.SetRecentHeight(150); Pump(); editor.UpdateLayout();
                 Check(Math.Abs(editor.RecentActualHeight - 150) < 2 && settings.EditorRecentHeight == 150, "the recent captures strip can be made taller (" + editor.RecentActualHeight + " px), and the height is kept");
-                Check(Math.Abs(editor.RecentThumbHeight - 132) < 1, "its thumbnails grow with it (" + editor.RecentThumbHeight + " px)");
                 editor.SetRecentHeight(1); Pump();
                 Check(settings.EditorRecentHeight == EditorWindow.MinRecentHeight, "the strip can't be squeezed below " + EditorWindow.MinRecentHeight + " px");
             }
