@@ -70,7 +70,7 @@ namespace NoCap
         internal const int SeenPerWindow = 400;
         private ElementProbeWorker _probe;
         private readonly List<Rectangle> _multi = new List<Rectangle>();   // client coordinates
-        private readonly Rectangle[] _monitors;
+        private Rectangle[] _monitors;
         private readonly List<SnapTarget> _screens;
         private readonly List<SnapTarget> _desktopIcons;          // read once: the desktop doesn't change under a frozen screen
         private readonly Dictionary<IntPtr, bool> _trayHosts = new Dictionary<IntPtr, bool>();
@@ -1126,6 +1126,9 @@ namespace NoCap
         /// <summary>For the self-test: collects what a frame would repaint instead of invalidating the window.</summary>
         internal List<Rectangle> TestDirty { get; set; }
 
+        /// <summary>For the self-test: when each frame reached the window (Stopwatch ticks) and how many pixels it repainted.</summary>
+        internal List<KeyValuePair<long, long>> TestFrames { get; set; }
+
         private void Repaint()
         {
             var sel = CurrentRect();
@@ -1158,8 +1161,9 @@ namespace NoCap
             if (_paint.Look.ShowCrosshair)
             {
                 int c = _paint.CrossReach;   // 1 for the usual 1 px line: a 3 px strip
-                list.Add(new Rectangle(0, _cursor.Y - c, ClientW, 2 * c + 1));
-                list.Add(new Rectangle(_cursor.X - c, 0, 2 * c + 1, ClientH));
+                var area = CrosshairArea();
+                list.Add(new Rectangle(area.X, _cursor.Y - c, area.Width, 2 * c + 1));
+                list.Add(new Rectangle(_cursor.X - c, area.Y, 2 * c + 1, area.Height));
             }
             AddOutlineRects(list, sel);
             var active = ActiveBox;
@@ -1178,6 +1182,17 @@ namespace NoCap
             if (_paint.Look.ShowLabel) { var label = LabelRect(labelBox); label.Inflate(2, 2); list.Add(label); }
             if (_magnifier) { var m = MagnifierRect(labelBox); m.Inflate(2, 2); list.Add(m); }
             return list;
+        }
+
+        /// <summary>
+        /// The crosshair spans the pointer's own monitor. Across every monitor it made Windows refresh the picker's
+        /// whole picture each frame, which on a desktop of several screens dropped the display to a choppy rate.
+        /// </summary>
+        private Rectangle CrosshairArea()
+        {
+            var all = new Rectangle(0, 0, ClientW, ClientH);
+            var monitor = Rectangle.Intersect(all, ToClient(CaptureGeometry.MonitorFor(ToScreen(_cursor), _monitors, _virtual)));
+            return monitor.Width > 0 && monitor.Height > 0 ? monitor : all;
         }
 
         private void AddOutlineRects(List<Rectangle> list, Rectangle box)
@@ -1252,6 +1267,7 @@ namespace NoCap
             IntPtr hdc = e.Graphics.GetHdc();
             try { foreach (var r in rects) _back.PaintTo(hdc, r); }
             finally { e.Graphics.ReleaseHdc(hdc); }
+            TestFrames?.Add(new KeyValuePair<long, long>(System.Diagnostics.Stopwatch.GetTimestamp(), rects.Sum(r => (long)r.Width * r.Height)));
         }
 
         /// <summary>Draws the given rectangles of the frame into the back buffer.</summary>
@@ -1300,7 +1316,7 @@ namespace NoCap
             }
 
             g.PixelOffsetMode = PixelOffsetMode.Default;
-            _paint.DrawCrosshair(g, _cursor, ClientW, ClientH);
+            _paint.DrawCrosshair(g, _cursor, CrosshairArea());
 
             var labelBox = LabelBox(sel);
             DrawLabel(g, labelBox);
@@ -1356,6 +1372,8 @@ namespace NoCap
         }
 
         // ---------- self-test hooks ----------
+        /// <summary>Stand-in monitors (screen coordinates), for a desktop the test PC doesn't have.</summary>
+        internal Rectangle[] TestMonitors { set => _monitors = value; }
         internal IReadOnlyList<SnapTarget> Chain => _chain;
         internal int ChainIndex => _chainIndex;
         internal SnapTarget Highlighted => Hover;

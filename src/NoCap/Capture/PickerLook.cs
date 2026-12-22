@@ -253,13 +253,13 @@ namespace NoCap.Capture
             }
         }
 
-        public void DrawCrosshair(Graphics g, Point at, int width, int height)
+        public void DrawCrosshair(Graphics g, Point at, Rectangle area)
         {
             if (!Look.ShowCrosshair) return;
             var keep = g.PixelOffsetMode;
             g.PixelOffsetMode = PixelOffsetMode.Default;
-            g.DrawLine(_cross, 0, at.Y, width, at.Y);
-            g.DrawLine(_cross, at.X, 0, at.X, height);
+            g.DrawLine(_cross, area.Left, at.Y, area.Right, at.Y);
+            g.DrawLine(_cross, at.X, area.Top, at.X, area.Bottom);
             g.PixelOffsetMode = keep;
         }
 
@@ -363,7 +363,7 @@ namespace NoCap.Capture
                     paint.DrawBadge(g, "1", picked.Location);
                     paint.DrawOutline(g, sel);
                     var cursor = new Point(sel.Right - sel.Width / 4, sel.Bottom - sel.Height / 3);
-                    paint.DrawCrosshair(g, cursor, w, h);
+                    paint.DrawCrosshair(g, cursor, new Rectangle(0, 0, w, h));
                     paint.DrawLabel(g, new Rectangle(sel.X, Math.Max(2, sel.Y - paint.LabelHeight - 6), PickerPaint.LabelWidth, paint.LabelHeight),
                         $"{sel.Width} × {sel.Height}  Pane: Report");
                     if (magnifier)

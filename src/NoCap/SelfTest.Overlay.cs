@@ -16,6 +16,8 @@ namespace NoCap
         static partial void TestOverlay(AppSettings settings)
         {
             TestOverlayFrames();
+            TestOverlayDragFrames();
+            TestOverlayOneMonitor();
             TestOverlayChain();
             TestOverlayOnRealWindow();
             TestOverlayOnOwnEditor(settings);
@@ -80,6 +82,75 @@ namespace NoCap
                 var src = frozen.GetPixel(far.X, far.Y);
                 var dim = picker.BackPixel(far.X, far.Y);
                 Check(dim.R < src.R || dim.G < src.G || dim.B < src.B || (src.R + src.G + src.B) < 60, "outside the selection the screen is dimmed");
+            }
+        }
+
+        /// <summary>Dragging a selection across a wide two-monitor desktop: the whole cost of a move, working out what changed included.</summary>
+        private static void TestOverlayDragFrames()
+        {
+            const int W = 5120, H = 1440;
+            using (var frozen = Gradient(W, H))
+            using (var picker = new RegionSelector(frozen, new Rectangle(0, 0, W, H), showMagnifier: true) { UseAutomation = false })
+            {
+                picker.Compose(new[] { new Rectangle(0, 0, W, H) });
+                picker.TestDirty = new List<Rectangle>();
+                picker.TestBeginDrag(new Point(300, 200));
+                var times = new List<double>();
+                int most = 0;
+                var sw = new Stopwatch();
+                for (int i = 0; i < 240; i++)
+                {
+                    picker.TestDirty.Clear();
+                    sw.Restart();
+                    picker.TestMove(new Point(400 + i * 17, 300 + i * 4));
+                    picker.Compose(picker.TestDirty);
+                    times.Add(sw.Elapsed.TotalMilliseconds);
+                    most = Math.Max(most, picker.TestDirty.Count);
+                }
+                times.Sort();
+                double p95 = times[(int)(times.Count * 0.95)];
+                Check(p95 < 8, $"dragging a selection over two 2560 x 1440 screens takes {times.Average():0.0} ms a move on average, {p95:0.0} ms at the 95th percentile (at most {most} strips)");
+            }
+        }
+
+        /// <summary>
+        /// On a desktop of several monitors a drag on one of them must not touch the others: Windows refreshes the box
+        /// round everything that changed, so a crosshair across all of them made each frame cost the whole desktop.
+        /// </summary>
+        private static void TestOverlayOneMonitor()
+        {
+            var monitors = new[] { new Rectangle(-1280, 0, 1280, 720), new Rectangle(0, 0, 1280, 720), new Rectangle(0, 720, 1280, 720) };
+            var all = new Rectangle(-1280, 0, 2560, 1440);
+            using (var frozen = Gradient(all.Width, all.Height))
+            using (var picker = new RegionSelector(frozen, all, true) { UseAutomation = false, TestMonitors = monitors })
+            {
+                var full = new[] { new Rectangle(0, 0, all.Width, all.Height) };
+                var middle = new Rectangle(1280, 0, 1280, 720);   // client coordinates of the second monitor
+                picker.Compose(full);
+                picker.TestDirty = new List<Rectangle>();
+                picker.TestBeginDrag(new Point(1400, 80));
+                picker.Compose(picker.TestDirty);
+                var touched = Rectangle.Empty;
+                for (int i = 0; i < 60; i++)
+                {
+                    picker.TestDirty.Clear();
+                    picker.TestMove(new Point(1450 + i * 12, 120 + i * 8));
+                    picker.Compose(picker.TestDirty);
+                    foreach (var r in picker.TestDirty) touched = touched.IsEmpty ? r : Rectangle.Union(touched, r);
+                }
+                Check(middle.Contains(touched), "a drag on one of three monitors repaints only that monitor: " + touched + " in " + middle);
+
+                // onto the monitor below: the crosshair moves there whole and leaves nothing behind
+                picker.TestDirty.Clear();
+                picker.TestMove(new Point(2000, 1000));
+                picker.Compose(picker.TestDirty);
+                var spots = new List<Point>();
+                for (int x = 0; x < all.Width; x += 3) foreach (int y in new[] { 592, 1000 }) spots.Add(new Point(x, y));
+                for (int y = 0; y < all.Height; y += 3) foreach (int x in new[] { 2158, 2000 }) spots.Add(new Point(x, y));
+                var partial = spots.Select(q => picker.BackPixel(q.X, q.Y)).ToList();
+                picker.Compose(full);
+                int diff = spots.Where((q, i) => picker.BackPixel(q.X, q.Y) != partial[i]).Count();
+                Check(diff == 0, "crossing to another monitor leaves no trails (" + diff + " of " + spots.Count + " pixels differ from a full redraw)");
             }
         }
 

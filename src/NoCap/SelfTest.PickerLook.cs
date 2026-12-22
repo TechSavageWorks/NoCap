@@ -98,10 +98,10 @@ namespace NoCap
                 {
                     var pointer = new Drawing.Point(20, 20);
                     graphics.Clear(Drawing.Color.White);
-                    hidden.DrawCrosshair(graphics, pointer, sample.Width, sample.Height);
+                    hidden.DrawCrosshair(graphics, pointer, new System.Drawing.Rectangle(0, 0, sample.Width, sample.Height));
                     bool blank = sample.GetPixel(20, 5).ToArgb() == Drawing.Color.White.ToArgb() &&
                         sample.GetPixel(5, 20).ToArgb() == Drawing.Color.White.ToArgb();
-                    shown.DrawCrosshair(graphics, pointer, sample.Width, sample.Height);
+                    shown.DrawCrosshair(graphics, pointer, new System.Drawing.Rectangle(0, 0, sample.Width, sample.Height));
                     Check(blank && sample.GetPixel(20, 5).G < 100 && sample.GetPixel(5, 20).G < 100,
                         "both crosshair lines are absent when off and visible when on");
                 }
