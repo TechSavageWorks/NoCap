@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -22,6 +23,7 @@ namespace NoCap.Editor
         private ScrollViewer _recentScroller;
         private Thumb _panelSplitter, _recentSplitter;
         private int _recentDecoded;
+        private readonly List<Image> _recentPictures = new List<Image>(); // the thumbnails in the strip, resized with it
 
         internal double PanelWidth => Clamp(_settings.EditorPanelWidth, MinPanelWidth, MaxPanelWidth, 236);
         internal double RecentHeight => Clamp(_settings.EditorRecentHeight, MinRecentHeight, MaxRecentHeight, 70);
@@ -88,9 +90,15 @@ namespace NoCap.Editor
             height = Math.Max(MinRecentHeight, Math.Min(Math.Min(MaxRecentHeight, Math.Max(MinRecentHeight, room)), height));
             _settings.EditorRecentHeight = Math.Round(height);
             if (_recentScroller != null) _recentScroller.Height = RecentHeight;
-            foreach (var b in _recentPanel.Children)
-                if (b is Button btn && btn.Content is Image img) { img.Height = ThumbHeight; img.MaxWidth = ThumbHeight * 2.3; }
+            foreach (var img in _recentPictures) SizeRecentPicture(img);
             if (save) FinishResize(horizontal: true);
+        }
+
+        /// <summary>Fits a recent thumbnail to the strip's height; very wide captures stop at 2.3 times the height.</summary>
+        private void SizeRecentPicture(Image img)
+        {
+            img.Height = ThumbHeight;
+            img.MaxWidth = ThumbHeight * 2.3;
         }
 
         private void FinishResize(bool horizontal)
@@ -103,6 +111,6 @@ namespace NoCap.Editor
 
         internal double PanelActualWidth => _panelHost?.ActualWidth ?? 0;
         internal double RecentActualHeight => _recentScroller?.ActualHeight ?? 0;
-        internal double RecentThumbHeight => ThumbHeight;
+        internal IReadOnlyList<Image> RecentPictures => _recentPictures;
     }
 }

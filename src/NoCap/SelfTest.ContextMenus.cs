@@ -48,6 +48,7 @@ namespace NoCap
                 MenusCommands(editor);
                 MenusDragData(editor, files, work);
                 MenusRecent(editor, files);
+                MenusRecentResize(editor);
                 MenusLibrary(settings, files, work);
                 MenusOpenClipboard(editor, files);
             }
@@ -60,6 +61,29 @@ namespace NoCap
                 settings.EditorRecentHeight = oldHeight;
                 ThemeManager.Apply(ThemeManager.Dark);
             }
+        }
+
+        /// <summary>Resizing the strip resizes the thumbnails in it, bigger and smaller, with none of them cut off.</summary>
+        private static void MenusRecentResize(EditorWindow editor)
+        {
+            double before = editor.RecentHeight;
+            try
+            {
+                foreach (double height in new[] { 200.0, 110.0, EditorWindow.MinRecentHeight, 150.0 })
+                {
+                    editor.SetRecentHeight(height, save: false); // as during a drag: no reload that would rebuild the strip
+                    Pump(); editor.UpdateLayout();
+                    var pictures = editor.RecentPictures;
+                    double want = height - 18, room = editor.RecentScroller.ViewportHeight;
+                    // a capture wider than 2.3 times its height stops at that width, so its picture is less tall
+                    var off = pictures.Select(i => new { Got = i.ActualHeight, Want = want * Math.Min(1, 2.3 * i.Source.Height / i.Source.Width) }).Where(i => Math.Abs(i.Got - i.Want) >= 1).ToList();
+                    Check(pictures.Count > 0 && off.Count == 0, "at a strip height of " + height + " px the recent thumbnails fill " + want + " px"
+                        + (off.Count > 0 ? " (" + off.Count + " don't, the first is " + off[0].Got + " px instead of " + off[0].Want + ")" : " (" + pictures.Count + ")"));
+                    double tallest = editor.RecentButtons.Select(b => b.DesiredSize.Height).DefaultIfEmpty(double.MaxValue).Max();
+                    Check(tallest <= room + 0.5, "and none is cut off (" + tallest + " px in " + room + " px)");
+                }
+            }
+            finally { editor.SetRecentHeight(before); Pump(); editor.UpdateLayout(); }
         }
 
         private static List<string> MenusSampleFiles(string folder, int count)
