@@ -102,7 +102,7 @@ namespace NoCap.Editor
                 combine.Children.Add(SmallButton("Flatten", null, "Flatten all items into the background (Ctrl+Shift+E)", FlattenImage));
                 _props.Children.Add(combine);
             }
-            if (_tool == Tool.Select && _selection.Count == 0) Hint("Click an item to select it, Ctrl or Shift+click to add more, or drag around several. Double-click text to edit it.");
+            if (_tool == Tool.Select && _selection.Count == 0) Hint("Click an item to select it, Ctrl or Shift+click to add more, or drag around several. Hold Ctrl or Shift and drag to mark an area on top of an item, then right-click it to copy, cut or crop. Double-click text to edit it.");
             else if (_tool == Tool.PathPen) Hint("Click for a corner or drag for a curve. Press Enter or Ctrl-click to finish an open curve, then click anywhere to start a separate path. Click the first point to close the path.");
             else if (_tool == Tool.Eyedropper) Hint("Click the image to use that colour, or pick from anywhere on the screen.");
             else if (_tool == Tool.Magnify && _selection.Count == 0) Hint("Drag out from the middle of the area to enlarge (Alt: corner to corner, Shift: round). Move the loupe, and drag its round handle or corners to change the area.");
