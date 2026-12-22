@@ -75,8 +75,10 @@ namespace NoCap
                     Pump(); editor.UpdateLayout();
                     var pictures = editor.RecentPictures;
                     double want = height - 18, room = editor.RecentScroller.ViewportHeight;
-                    Check(pictures.Count > 0 && pictures.All(i => Math.Abs(i.ActualHeight - want) < 1),
-                        "at a strip height of " + height + " px the recent thumbnails are " + want + " px tall (" + (pictures.Count > 0 ? pictures[0].ActualHeight : 0) + " px)");
+                    // a capture wider than 2.3 times its height stops at that width, so its picture is less tall
+                    var off = pictures.Select(i => new { Got = i.ActualHeight, Want = want * Math.Min(1, 2.3 * i.Source.Height / i.Source.Width) }).Where(i => Math.Abs(i.Got - i.Want) >= 1).ToList();
+                    Check(pictures.Count > 0 && off.Count == 0, "at a strip height of " + height + " px the recent thumbnails fill " + want + " px"
+                        + (off.Count > 0 ? " (" + off.Count + " don't, the first is " + off[0].Got + " px instead of " + off[0].Want + ")" : " (" + pictures.Count + ")"));
                     double tallest = editor.RecentButtons.Select(b => b.DesiredSize.Height).DefaultIfEmpty(double.MaxValue).Max();
                     Check(tallest <= room + 0.5, "and none is cut off (" + tallest + " px in " + room + " px)");
                 }
