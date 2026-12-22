@@ -222,6 +222,7 @@ namespace NoCap.Editor
             ClosedPath = a.ClosedPath,
             StampNeonGlow = a.Kind == Tool.Stamp && a.StampNeonGlow,
             CombineNeonCores = Annotation.TakesGlow(a.Kind) && a.CombineNeonCores,
+            Angle = a.Angle,
         };
 
         private static Annotation FromDto(ItemDto d)
@@ -260,6 +261,7 @@ namespace NoCap.Editor
                     });
                 a.ClosedPath = d.ClosedPath && a.Anchors.Count >= 3;
             }
+            if (a.KeepsAngle) a.Angle = Annotation.NormalAngle(d.Angle);
             if (d.Points != null)
             {
                 a.Points = new List<Point>();
@@ -329,6 +331,7 @@ namespace NoCap.Editor
         [DataMember(Name = "anchors", Order = 31, EmitDefaultValue = false)] public double[] Anchors { get; set; }
         [DataMember(Name = "closedPath", Order = 32, EmitDefaultValue = false)] public bool ClosedPath { get; set; }
         [DataMember(Name = "stampNeonGlow", Order = 30, EmitDefaultValue = false)] public bool StampNeonGlow { get; set; }
+        [DataMember(Name = "angle", Order = 34, EmitDefaultValue = false)] public double Angle { get; set; }      // degrees clockwise round the middle; missing = upright
         [DataMember(Name = "gap", Order = 29, EmitDefaultValue = false)] public double DashGap { get; set; }        // px (dotted: centre to centre), 0 = the usual
     }
 

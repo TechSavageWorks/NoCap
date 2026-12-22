@@ -15,7 +15,7 @@ namespace NoCap.Editor
     /// <summary>Mouse, keyboard, text editing and selection.</summary>
     internal sealed partial class EditorWindow
     {
-        private enum DragMode { None, Draw, Move, Band, Handle, Area, PenAnchor, Pick }
+        private enum DragMode { None, Draw, Move, Band, Handle, Area, PenAnchor, Pick, Rotate }
 
         private sealed class TextEdit
         {
@@ -137,6 +137,7 @@ namespace NoCap.Editor
                         StartDrag(DragMode.Handle);
                         break;
                     }
+                    if (!temporaryPointSelect && GrabRotate(p)) break;
                     var hit = _doc.Items.LastOrDefault(i => i.Hit(p));
                     if (hit != null)
                     {
@@ -256,6 +257,7 @@ namespace NoCap.Editor
                 StartDrag(DragMode.Handle);
                 return true;
             }
+            if (GrabRotate(p)) return true;
             var hit = add ? null : _doc.Items.LastOrDefault(a => a.Hit(p));
             // The pen can start another stroke over an already selected item.
             if (hit != null && (_tool != Tool.Pen || !_selection.Contains(hit)))
@@ -282,6 +284,7 @@ namespace NoCap.Editor
         {
             if (_mode == DragMode.None)
             {
+                if (OnRotateHandle(ImagePoint(e))) { _surface.Cursor = Cursors.Hand; return; }
                 if (_tool == Tool.Select)
                 {
                     bool marks = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
@@ -316,6 +319,10 @@ namespace NoCap.Editor
                     foreach (var a in _selection) a.MoveBy(delta);
                     _moveOrigin = p;
                     Redraw();
+                    break;
+                case DragMode.Rotate:
+                    // the pointer may go round outside the picture
+                    DragRotate(e.GetPosition(_layer), (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
                     break;
                 case DragMode.Handle:
                     UpdateHandleDrag(p, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
@@ -397,6 +404,9 @@ namespace NoCap.Editor
                     return;
                 case DragMode.PenAnchor:
                     return;
+                case DragMode.Rotate:
+                    EndRotate();
+                    return;
                 case DragMode.Move:
                 case DragMode.Handle:
                     if (e != null && mode == DragMode.Handle)
@@ -477,6 +487,7 @@ namespace NoCap.Editor
             _pick = null;
             if (_mode == DragMode.None && _draft == null) return;
             _mode = DragMode.None;
+            _rotateStart = null;
             _draft = null; _band = null; _bandBase = null; _areaDraft = null; _areaPath = null;
             if (_surface.IsMouseCaptured) _surface.ReleaseMouseCapture();
             Redraw();
@@ -592,9 +603,9 @@ namespace NoCap.Editor
             if (a.IsResizable)
             {
                 var r = a.HandleBox;
-                yield return ("nw", r.TopLeft); yield return ("ne", r.TopRight); yield return ("sw", r.BottomLeft); yield return ("se", r.BottomRight);
+                yield return ("nw", a.ToImage(r.TopLeft)); yield return ("ne", a.ToImage(r.TopRight)); yield return ("sw", a.ToImage(r.BottomLeft)); yield return ("se", a.ToImage(r.BottomRight));
             }
-            if (a.Kind == Tool.Callout) yield return ("tail", a.Tail);
+            if (a.Kind == Tool.Callout) yield return ("tail", a.ToImage(a.Tail));
             if (a.Kind == Tool.Magnify && a.Mode == MagnifyMode.Callout)
             {
                 // the magnified area moves by its round handle and resizes by its own corners, apart from the loupe
@@ -637,11 +648,12 @@ namespace NoCap.Editor
             {
                 case "a": a.A = p; return;
                 case "b": a.B = p; return;
-                case "tail": a.Tail = p; return;
+                case "tail": a.Tail = a.ToLocal(p); return;
                 case "source": a.Source = p; return;
                 case "snw": case "sne": case "ssw": case "sse": DragSourceCorner(a, handle, p); return;
             }
             var s = _handleStartBox;
+            if (a.Angle != 0) p = Annotation.Turn(p, Annotation.Centre(s), -a.Angle); // on the upright box
             var fixedCorner = handle == "nw" ? s.BottomRight : handle == "ne" ? s.BottomLeft : handle == "sw" ? s.TopRight : s.TopLeft;
             var v = p - fixedCorner;
             if ((keepAspect || a.Kind == Tool.Stamp) && s.Width > 0 && s.Height > 0)
@@ -649,7 +661,8 @@ namespace NoCap.Editor
                 double k = Math.Max(Math.Abs(v.X) / s.Width, Math.Abs(v.Y) / s.Height);
                 v = new Vector(Math.Sign(v.X == 0 ? 1 : v.X) * s.Width * k, Math.Sign(v.Y == 0 ? 1 : v.Y) * s.Height * k);
             }
-            a.SetBox(new Rect(fixedCorner, fixedCorner + v));
+            var box = new Rect(fixedCorner, fixedCorner + v);
+            if (a.Angle != 0) a.SetTurnedBox(box, s); else a.SetBox(box);
             // a callout magnifier's loupe resizes on its own: the area it enlarges keeps its width (the zoom follows)
             if (a.Kind == Tool.Magnify && a.Mode == MagnifyMode.Callout && _handleStartSource.Width > 0)
                 a.Zoom = Math.Max(1, a.Box.Width / _handleStartSource.Width);
@@ -698,7 +711,7 @@ namespace NoCap.Editor
             DrawArea(u);
             DrawPenDraft(u);
             DrawPathSnap(u);
-            foreach (var a in _selection) AddOutline(a.Bounds, u);
+            foreach (var a in _selection) AddOutline(a.LocalBounds, u, a);
             if (_selection.Count == 1 && _mode != DragMode.Band)
             {
                 DrawCurveGuides(_selection[0], u);
@@ -715,6 +728,7 @@ namespace NoCap.Editor
                     _overlay.Children.Add(s);
                 }
             }
+            DrawRotateHandle(u);
         }
 
         private Annotation _hover;
@@ -727,7 +741,7 @@ namespace NoCap.Editor
 
         private void AddEffectOutline(Annotation a, double u, bool strong)
         {
-            var geo = a.Kind == Tool.Spotlight ? a.ShapeIn(a.Box) : new RectangleGeometry(a.Box);
+            var geo = a.Turned(a.Kind == Tool.Spotlight ? a.ShapeIn(a.Box) : new RectangleGeometry(a.Box));
             if (!strong)
             {
                 // a light line under a dark dashed line shows on any picture
@@ -741,11 +755,16 @@ namespace NoCap.Editor
             _overlay.Children.Add(under); _overlay.Children.Add(over);
         }
 
-        private void AddOutline(Rect r, double u)
+        private void AddOutline(Rect r, double u, Annotation turned = null)
         {
             var outline = new Rectangle { Width = Math.Max(1, r.Width), Height = Math.Max(1, r.Height), StrokeThickness = 1.5 * u, StrokeDashArray = new DoubleCollection { 4, 3 } };
             outline.SetResourceReference(Shape.StrokeProperty, "Nc.AccentText");
             Canvas.SetLeft(outline, r.X); Canvas.SetTop(outline, r.Y);
+            if (turned != null && turned.Angle != 0)
+            {
+                var c = turned.Pivot;
+                outline.RenderTransform = new RotateTransform(turned.Angle, c.X - r.X, c.Y - r.Y);
+            }
             _overlay.Children.Add(outline);
         }
 
@@ -773,6 +792,12 @@ namespace NoCap.Editor
                 box.Foreground = new SolidColorBrush(target.Colour);
                 box.Background = target.HasFill ? new SolidColorBrush(target.Fill) : new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x18, 0x24));
                 Canvas.SetLeft(box, target.A.X); Canvas.SetTop(box, target.A.Y);
+            }
+            if (target.Angle != 0)
+            {
+                // type along the turned text
+                var c = target.Pivot;
+                box.RenderTransform = new RotateTransform(target.Angle, c.X - Canvas.GetLeft(box), c.Y - Canvas.GetTop(box));
             }
             System.Windows.Automation.AutomationProperties.SetName(box, target.Kind == Tool.Callout ? "Callout text" : "Text");
             _textEditor = box;
@@ -814,7 +839,7 @@ namespace NoCap.Editor
             }
             if (text == a.Text) { Redraw(); return; }
             if (text.Length == 0 && a.Kind == Tool.Text) { _selection.Remove(a); Commit(() => _doc.Items.Remove(a)); RefreshProperties(); return; }
-            Commit(() => a.Text = text);
+            Commit(() => a.KeepCorner(() => a.Text = text));
         }
 
         // ---------- keyboard ----------
@@ -856,6 +881,11 @@ namespace NoCap.Editor
             else if ((key == Key.Delete || key == Key.Back) && _selection.Count > 0)
             {
                 if (!DeleteSelectedPathPoint()) DeleteSelection();
+            }
+            else if (_selection.Count > 0 && (mods == ModifierKeys.Alt || mods == (ModifierKeys.Alt | ModifierKeys.Shift)) && (key == Key.Left || key == Key.Right) && !(focused is ButtonBase))
+            {
+                double turn = shift ? 15 : 1;
+                RotateSelection(key == Key.Left ? -turn : turn);
             }
             else if (_selection.Count > 0 && (key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down) && !(focused is ButtonBase))
             {

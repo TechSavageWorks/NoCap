@@ -44,7 +44,7 @@ namespace NoCap.Editor
         {
             if (image == null || !items.Any(a => a.IsPiece)) return image;
             var pieces = items.Where(a => a.IsPiece).ToList();
-            var key = string.Join("|", pieces.Select(a => string.Join(":", System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a.StampData), a.A, a.B, a.Shadow, a.BorderChoice, a.BorderWidth,
+            var key = string.Join("|", pieces.Select(a => string.Join(":", System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a.StampData), a.A, a.B, a.Angle, a.Shadow, a.BorderChoice, a.BorderWidth,
                 a.BorderLine, a.Feather, a.Glow, a.StampNeonGlow, a.GlowStrength)));
             if (ReferenceEquals(image, _sampleFor) && key == _sampleKey && _sample != null) return _sample;
             int w = image.PixelWidth, h = image.PixelHeight;

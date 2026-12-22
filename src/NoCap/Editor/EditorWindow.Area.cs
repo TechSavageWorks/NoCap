@@ -76,6 +76,7 @@ namespace NoCap.Editor
                 StartDrag(DragMode.Handle);
                 return;
             }
+            if (_selection.Count > 0 && _selection.All(a => a.IsPiece) && GrabRotate(p)) return;
             if (_selection.Count > 0 && _selection.Any(a => a.Hit(p)))
             {
                 StartDrag(DragMode.Move);
@@ -226,18 +227,18 @@ namespace NoCap.Editor
         /// with its own surrounding color. A piece the area covers completely goes. Call inside a Commit.</summary>
         private void ErasePieces(PixelArea area)
         {
-            foreach (var item in _doc.Items.Where(i => i.IsPiece && i.Box.IntersectsWith(area.Box)).ToList())
+            foreach (var item in _doc.Items.Where(i => i.IsPiece && i.Bounds.IntersectsWith(area.Box)).ToList())
             {
                 var box = item.Box;
                 if (box.Width <= 0 || box.Height <= 0) continue;
-                if (area.Shape == ShapeKind.Rectangle && area.Box.Contains(box))
+                if (area.Shape == ShapeKind.Rectangle && area.Box.Contains(item.Bounds))
                 {
                     _doc.Items.Remove(item);
                     _selection.Remove(item);
                     continue;
                 }
                 var pixels = PixelArea.FromPng(item.StampData);
-                var part = area.Within(box, pixels.PixelWidth, pixels.PixelHeight);
+                var part = area.On(item).Within(box, pixels.PixelWidth, pixels.PixelHeight);
                 if (part.PixelBounds(pixels.PixelWidth, pixels.PixelHeight).IsEmpty) continue;
                 item.StampData = PixelArea.Png(PixelArea.Erase(pixels, part, AreaGapClear ? Colors.Transparent : PixelArea.Surrounding(pixels, part), true));
             }

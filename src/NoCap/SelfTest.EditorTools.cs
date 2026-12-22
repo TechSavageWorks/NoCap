@@ -19,6 +19,7 @@ namespace NoCap
         {
             string dir = WorkDir("editor");
             TestEditorMerge(settings, dir);
+            TestEditorRotate(settings, dir);
             var baseImage = SampleImage(900, 560);
             var basePx = ReadPixels(baseImage);
             var info = new CaptureInfo { AppName = "Example Notes", WindowTitle = "Quarterly plan", Time = new DateTime(2026, 12, 5, 13, 45, 10), Mode = "Region" };

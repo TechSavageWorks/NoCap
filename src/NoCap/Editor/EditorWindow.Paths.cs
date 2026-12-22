@@ -74,7 +74,10 @@ namespace NoCap.Editor
         private static void EnsurePath(Annotation item)
         {
             if (item.Anchors != null) return;
-            item.Anchors = PathAnchor.From(item);
+            var anchors = PathAnchor.From(item);
+            foreach (var a in anchors) a.Map(item.ToImage); // a path is turned by its points
+            item.Angle = 0;
+            item.Anchors = anchors;
             item.ClosedPath = item.Kind == Tool.Ellipse || item.Kind == Tool.Rectangle;
         }
 
