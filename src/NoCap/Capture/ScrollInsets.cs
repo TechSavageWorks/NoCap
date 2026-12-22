@@ -36,7 +36,7 @@ namespace NoCap.Capture
 
         internal sealed class Inset
         {
-            public int Top, Bottom, Left, Right, Shift;
+            public int Top, Bottom, Left, Right, Shift, Join;
             public bool Ambiguous, Wait;
             public string Detail;
         }
@@ -114,8 +114,35 @@ namespace NoCap.Capture
                 var exact = ExactShift(a, plainA, b, plainB, top, bottom);
                 if (exact.Shift > 0) match = exact;
             }
+            // A fixed fade at either end of the list changes the brightness of
+            // every passing line. Those rows cannot vote for motion or be treated
+            // as a toolbar. Require a unique alignment in the clear interior.
+            int margin = Math.Min(48, (bottom - top) / 8);
             if (match.Shift <= 0 || match.Lead + match.Trail != 0)
-                return new Inset { Ambiguous = match.Ambiguous, Detail = "no confident overlap inside section " + top + "-" + bottom + ": " + match.Note };
+            {
+                if (match.Ambiguous || margin < 4)
+                    return new Inset { Ambiguous = match.Ambiguous, Detail = "no confident overlap inside section " + top + "-" + bottom + ": " + match.Note };
+                int start = top + margin, span = bottom - top - 2 * margin;
+                match = FindShift(a, plainA, b, plainB, start, span, allowLive: false);
+                if ((match.Shift <= 0 || match.Lead + match.Trail != 0) && !match.Ambiguous && (pointer >= 0 || _prevPointer >= 0))
+                    match = FindShift(a, plainA, b, plainB, start, span, prevPointer: _prevPointer - page, curPointer: pointer, allowLive: false);
+                if (match.Shift <= 0 || match.Lead + match.Trail != 0)
+                    return new Inset { Ambiguous = match.Ambiguous, Detail = "no confident overlap inside section " + top + "-" + bottom + ": " + match.Note };
+            }
+
+            // Choose a shared line away from the masked ends. Blank rows and
+            // pointer exclusions are never evidence of a join.
+            int join = bottom - match.Shift;
+            int pad = Math.Min(margin, (join - top) / 3);
+            int clear = 0;
+            for (int y = top + pad; y < bottom - match.Shift - pad; y++)
+            {
+                if (plainB[y] || b[y] != a[y + match.Shift]) continue;
+                join = y;
+                if (!NearPointer(y, pointer) && !NearPointer(y + match.Shift + page, _prevPointer)) clear++;
+            }
+            bool omitHover = clear >= _o.MinOverlap;
+            if (!omitHover) pad = 0;
 
             // An exact row-sized step can leave the first label of every row unchanged.
             // Extend over columns that also agree at the proven offset. Stop at the first
@@ -123,14 +150,15 @@ namespace NoCap.Capture
             int shift = match.Shift;
             bool Follows(int x)
             {
-                for (int y = top; y + shift < bottom; y++)
-                    if (frame[y * _w + x] != _prev[(y + shift + page) * _w + x]) return false;
+                for (int y = top + pad; y + shift < bottom - pad; y++)
+                    if ((!omitHover || (!NearPointer(y, pointer) && !NearPointer(y + shift + page, _prevPointer)))
+                        && frame[y * _w + x] != _prev[(y + shift + page) * _w + x]) return false;
                 return true;
             }
             while (left > _bandL && Follows(left - 1)) left--;
             while (right < _bandR && Follows(right)) right++;
 
-            return new Inset { Top = top, Bottom = bottom, Left = left, Right = right, Shift = shift,
+            return new Inset { Top = top, Bottom = bottom, Left = left, Right = right, Shift = shift, Join = join,
                 Detail = "section " + top + "-" + bottom + " moved " + match.Shift + " rows, pinned " + match.Proof };
         }
 
@@ -145,6 +173,40 @@ namespace NoCap.Capture
 
         private bool ShortBody => _layoutKnown && BodyHeight <= _o.PointerRadius * 2 + 1;
 
+        // A list may fade out the last few lines or mask them with an overlay. The
+        // next view reveals those pixels clearly. Join in the proven overlap instead
+        // of preserving a faded line at every step. Walk backwards from the insertion
+        // point, including earlier insertions (a wheel step can be shorter than a fade).
+        private void RefreshListTail(int[] frame, Inset part, int row)
+        {
+            int y = part.Bottom - part.Shift;
+            int extra = _insets.Count - 1, source = _sources.Count - 1;
+            while (extra >= 0 && _insets[extra].Row > row) extra--;
+            while (y > part.Join)
+            {
+                int[] target;
+                int end, count;
+                if (extra >= 0 && _insets[extra].Row == row)
+                {
+                    target = _insets[extra--].Pixels;
+                    end = count = target.Length / _w;
+                }
+                else
+                {
+                    while (source >= 0 && _sources[source].Start >= row) source--;
+                    if (source < 0) return;
+                    target = _chunks[source];
+                    end = count = row - _sources[source].Start;
+                    if (extra >= 0) count = Math.Min(count, row - _insets[extra].Row);
+                    row -= count;
+                }
+                count = Math.Min(count, y - part.Join);
+                for (int i = 1; i <= count; i++)
+                    Array.Copy(frame, (y - i) * _w + part.Left, target, (end - i) * _w + part.Left, part.Right - part.Left);
+                y -= count;
+            }
+        }
+
         private void AddInset(int[] frame, Inset part, int page)
         {
             LastInset = part;
@@ -152,7 +214,9 @@ namespace NoCap.Capture
             if (take > 0)
             {
                 var fill = SideFill(frame, part.Top, part.Bottom, part.Left, part.Right);
-                Insert(_prevPos + page + part.Bottom, BandRows(frame, part.Bottom - part.Shift, take, part.Left, part.Right, fill));
+                int row = _prevPos + page + part.Bottom;
+                RefreshListTail(frame, part, row);
+                Insert(row, BandRows(frame, part.Bottom - part.Shift, take, part.Left, part.Right, fill));
             }
             if (take < part.Shift) _r.Truncated = true;
         }

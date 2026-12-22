@@ -32,7 +32,7 @@ namespace NoCap
                         else if (x >= w - 8) c = y >= 60 + outer / 6 && y < 186 + outer / 6 ? SfEdge : bg;
                         else if (row < first || row >= end)
                         {
-                            if (x >= 110 && x < 490 && (row % 52 < 14 || row % 52 == 48)) c = SfUnique(x, row);
+                            if (x >= 110 && x < 490 && (row == top || row % 52 < 14 || row % 52 == 48)) c = SfUnique(x, row);
                         }
                         else if (x >= left && x < right)
                         {
@@ -86,7 +86,7 @@ namespace NoCap
                 Check(joined && result.NestedRows == travel && result.OverlayRows == 0 && result.Header == top
                     && Complete(preview) && Complete(result.Pixels),
                     "nested list: all labels survive both fades, hover and return to the page at " + stop
-                    + " (last offset " + last + ", extra " + result.NestedRows + ", overlay " + result.OverlayRows + ")");
+                    + " (last offset " + last + ", extra " + result.NestedRows + ", header " + result.Header + ", height " + result.Height + ", overlay " + result.OverlayRows + ")");
             }
         }
     }
