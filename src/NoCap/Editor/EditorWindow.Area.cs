@@ -158,7 +158,7 @@ namespace NoCap.Editor
             CommitText();
             var a = _area;
             var r = a.PixelBounds(_doc.Image.PixelWidth, _doc.Image.PixelHeight);
-            var piece = PixelArea.Piece(_doc.Image, a);
+            var piece = PixelArea.Piece(NeonCompositor.DrawPieces(_doc.Image, _doc.Items), a);
             if (piece == null) return null;
             var item = NewPiece(piece, new Point(r.X, r.Y));
             if (offset != null) item.Offset(offset.Value);
@@ -166,7 +166,7 @@ namespace NoCap.Editor
             _area = null;
             Commit(() =>
             {
-                if (image != null) { _doc.Image = image; LoadImage(); }
+                if (image != null) { ErasePieces(a); _doc.Image = image; LoadImage(); }
                 _doc.Items.Add(item);
             });
             _selection.Clear();
@@ -215,10 +215,32 @@ namespace NoCap.Editor
         {
             if (!HasArea) return;
             CommitText();
-            var image = PixelArea.Erase(_doc.Image, _area, GapColour(_area));
+            var a = _area;
+            var image = PixelArea.Erase(_doc.Image, a, GapColour(a));
             _area = null;
-            Commit(() => { _doc.Image = image; LoadImage(); });
+            Commit(() => { ErasePieces(a); _doc.Image = image; LoadImage(); });
             RefreshProperties();
+        }
+
+        /// <summary>Clears the area from the picture pieces over it too (each clip of a multi-area capture is one), each filled
+        /// with its own surrounding color. A piece the area covers completely goes. Call inside a Commit.</summary>
+        private void ErasePieces(PixelArea area)
+        {
+            foreach (var item in _doc.Items.Where(i => i.IsPiece && i.Box.IntersectsWith(area.Box)).ToList())
+            {
+                var box = item.Box;
+                if (box.Width <= 0 || box.Height <= 0) continue;
+                if (area.Shape == ShapeKind.Rectangle && area.Box.Contains(box))
+                {
+                    _doc.Items.Remove(item);
+                    _selection.Remove(item);
+                    continue;
+                }
+                var pixels = PixelArea.FromPng(item.StampData);
+                var part = area.Within(box, pixels.PixelWidth, pixels.PixelHeight);
+                if (part.PixelBounds(pixels.PixelWidth, pixels.PixelHeight).IsEmpty) continue;
+                item.StampData = PixelArea.Png(PixelArea.Erase(pixels, part, AreaGapClear ? Colors.Transparent : PixelArea.Surrounding(pixels, part), true));
+            }
         }
 
         public void CutArea()

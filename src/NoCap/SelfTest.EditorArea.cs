@@ -190,6 +190,76 @@ namespace NoCap
                 if (i >= 0) editor.CloseTab(i, false);
                 Pump();
             }
+            EditorAreaOverClips(editor, settings);
+        }
+
+        /// <summary>Ctrl or Shift and drag with Select marks an area over the clips of a multi-area capture, and its commands act on the clips' pixels.</summary>
+        private static void EditorAreaOverClips(EditorWindow editor, AppSettings settings)
+        {
+            var keepGap = settings.EditorAreaGap;
+            Color red = Color.FromRgb(0xE5, 0x39, 0x35), blue = Color.FromRgb(0x1E, 0x40, 0xAF);
+            editor.AddTab(Solid(240, 160, Colors.White, new Int32Rect(0, 0, 1, 1), Colors.White), null, "Clips", null);
+            Pump();
+            var doc = editor.Tabs[editor.ActiveTab];
+            int At(int x, int y) { var b = editor.RenderFinal(); return Px(ReadPixels(b), b.PixelWidth, x, y); }
+            try
+            {
+                settings.EditorAreaGap = "Matching";
+                // a red clip with a blue square in it, and a second plain clip
+                var clip = EditorWindow.PieceItem(Solid(100, 100, red, new Int32Rect(30, 30, 20, 20), blue), new Point(20, 20));
+                var other = EditorWindow.PieceItem(Solid(60, 60, blue, new Int32Rect(0, 0, 1, 1), blue), new Point(160, 40));
+                editor.AddAnnotation(clip);
+                editor.AddAnnotation(other);
+                editor.SelectTool(Tool.Select);
+                editor.SetSelection(new[] { other });
+                int undo = doc.UndoStack.Count;
+
+                editor.TestPickDrag(new Point(60, 60), new Point(60, 60));
+                Check(editor.Selection.Count == 2, "clips: a Ctrl or Shift click still adds a clip to the selection (" + editor.Selection.Count + " selected)");
+                editor.TestPickDrag(new Point(60, 60), new Point(60, 60));
+                Check(editor.Selection.Count == 1 && editor.Selection[0] == other, "clips: a second Ctrl or Shift click takes it out again (" + editor.Selection.Count + " selected)");
+
+                var box = editor.TestPickDrag(new Point(45, 45), new Point(85, 85));
+                Check(box == new Rect(45, 45, 40, 40) && editor.CurrentTool == Tool.Select && editor.Selection.Count == 0 && clip.A == new Point(20, 20) && doc.UndoStack.Count == undo,
+                    "clips: Ctrl or Shift and drag marks an area on top of a clip without moving or selecting it (" + box + ")");
+                var menu = editor.SelectionBoxMenu(new Point(60, 60));
+                Check(menu != null && new[] { "areacopy", "areacut", "areaclear", "areaduplicate", "areacrop" }.All(NcMenu.Ids(menu).Contains), "clips: right-clicking the marked area offers its commands");
+
+                MenusClick(menu, "areaduplicate");
+                var dup = editor.Selection.SingleOrDefault();
+                var pixels = dup == null ? null : PixelArea.FromPng(dup.StampData);
+                Check(pixels != null && pixels.PixelWidth == 40 && Near(Px(ReadPixels(pixels), 40, 0, 0), red, 2) && Near(Px(ReadPixels(pixels), 40, 10, 10), blue, 2), "clips: duplicating the area copies the clip's pixels, not the blank canvas");
+                editor.Undo();
+
+                editor.TestPickDrag(new Point(45, 45), new Point(85, 85));
+                MenusClick(editor.SelectionBoxMenu(new Point(60, 60)), "areaclear");
+                Check(Near(At(60, 60), red, 2) && Near(At(25, 25), red, 2) && Near(At(180, 60), blue, 2) && editor.Items.Count == 2, "clips: clearing the area fills it with the clip's own color and leaves the other clip alone");
+                editor.Undo();
+                Check(Near(At(60, 60), blue, 2), "clips: one undo brings the cleared part back");
+
+                // out past the clip's right edge, across the gap and over all of the second clip
+                editor.SetSelection(Array.Empty<Annotation>());
+                editor.TestPickDrag(new Point(100, 30), new Point(230, 110));
+                settings.EditorAreaGap = "Clear";
+                MenusClick(editor.SelectionBoxMenu(new Point(140, 60)), "areaclear");
+                Check(editor.Items.Count == 1 && A(At(110, 60)) == 0 && A(At(180, 60)) == 0 && Near(At(60, 60), blue, 2) && Near(At(110, 25), red, 2), "clips: an area across clips clears its part of each, and a fully covered clip goes");
+                editor.Undo();
+                Check(editor.Items.Count == 2 && Near(At(180, 60), blue, 2) && Near(At(110, 60), red, 2), "clips: undo restores every clip");
+                settings.EditorAreaGap = "Matching";
+
+                editor.SelectTool(Tool.Area);
+                editor.SetArea(PixelArea.Rectangle(new Rect(45, 45, 40, 40)));
+                var lifted = editor.LiftArea(false);
+                editor.MoveSelection(new Vector(0, 70));
+                Check(lifted != null && Near(At(60, 60), red, 2) && Near(At(60, 130), blue, 2), "clips: moving an area with Select area takes the clip's pixels along");
+            }
+            finally
+            {
+                settings.EditorAreaGap = keepGap;
+                int i = editor.Tabs.ToList().IndexOf(doc);
+                if (i >= 0) editor.CloseTab(i, false);
+                Pump();
+            }
         }
     }
 }

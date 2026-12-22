@@ -47,6 +47,14 @@ namespace NoCap.Editor
             if (Points != null) for (int i = 0; i < Points.Count; i++) Points[i] += v;
         }
 
+        /// <summary>The same area in the pixels of a picture of width x height that is drawn in <paramref name="box"/>.</summary>
+        public PixelArea Within(Rect box, int width, int height)
+        {
+            double sx = width / box.Width, sy = height / box.Height;
+            Point Map(Point p) => new Point((p.X - box.X) * sx, (p.Y - box.Y) * sy);
+            return new PixelArea { Shape = Shape, Box = new Rect(Map(Box.TopLeft), Map(Box.BottomRight)), Points = Points?.Select(Map).ToList() };
+        }
+
         /// <summary>The outline, for the marching-ants overlay and for hit tests.</summary>
         public Geometry Geometry
         {
@@ -151,8 +159,9 @@ namespace NoCap.Editor
             return p.ToBitmap();
         }
 
-        /// <summary>A copy of the picture with the area filled with <paramref name="fill"/> (transparent: see-through).</summary>
-        public static BitmapSource Erase(BitmapSource image, PixelArea area, Color fill)
+        /// <summary>A copy of the picture with the area filled with <paramref name="fill"/> (transparent: see-through).
+        /// <paramref name="keepClear"/>: pixels that are already see-through stay that way.</summary>
+        public static BitmapSource Erase(BitmapSource image, PixelArea area, Color fill, bool keepClear = false)
         {
             var r = area.PixelBounds(image.PixelWidth, image.PixelHeight);
             if (r.IsEmpty) return image;
@@ -164,6 +173,7 @@ namespace NoCap.Editor
                 {
                     if (!m[y * r.Width + x]) continue;
                     int j = p.Index(r.X + x, r.Y + y);
+                    if (keepClear && p.Data[j + 3] == 0) continue;
                     p.Data[j] = b; p.Data[j + 1] = g; p.Data[j + 2] = rr; p.Data[j + 3] = a;
                 }
             return p.ToBitmap();

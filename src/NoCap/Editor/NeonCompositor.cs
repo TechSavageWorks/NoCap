@@ -35,7 +35,14 @@ namespace NoCap.Editor
         /// is kept, so the patches cached by picture stay valid while only other markup changes.</summary>
         internal static BitmapSource WithPieces(BitmapSource image, IList<Annotation> items)
         {
-            if (image == null || !items.Any(a => a.IsPiece) || !items.Any(a => !a.IsPiece && a.SamplesPicture)) return image;
+            if (image == null || !items.Any(a => !a.IsPiece && a.SamplesPicture)) return image;
+            return DrawPieces(image, items);
+        }
+
+        /// <summary>The picture with its pieces drawn on it (the picture itself when there are none).</summary>
+        internal static BitmapSource DrawPieces(BitmapSource image, IList<Annotation> items)
+        {
+            if (image == null || !items.Any(a => a.IsPiece)) return image;
             var pieces = items.Where(a => a.IsPiece).ToList();
             var key = string.Join("|", pieces.Select(a => string.Join(":", System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a.StampData), a.A, a.B, a.Shadow, a.BorderChoice, a.BorderWidth,
                 a.BorderLine, a.Feather, a.Glow, a.StampNeonGlow, a.GlowStrength)));

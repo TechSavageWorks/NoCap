@@ -15,7 +15,7 @@ namespace NoCap.Editor
     /// <summary>Mouse, keyboard, text editing and selection.</summary>
     internal sealed partial class EditorWindow
     {
-        private enum DragMode { None, Draw, Move, Band, Handle, Area, PenAnchor }
+        private enum DragMode { None, Draw, Move, Band, Handle, Area, PenAnchor, Pick }
 
         private sealed class TextEdit
         {
@@ -34,6 +34,7 @@ namespace NoCap.Editor
         private bool _moved;
         private Annotation _heldPointer;
         private Annotation _selectOnRelease;
+        private Annotation _pick;         // pressed with Ctrl or Shift: a click adds or removes it, a drag marks an area over it
         private TextBox _textEditor;
         private TextEdit _textEdit;
 
@@ -147,13 +148,7 @@ namespace NoCap.Editor
                         }
                         if (!add && e.ClickCount == 2 && SupportsPath(hit)) { InsertPathPoint(hit, p); break; }
                         if (e.ClickCount == 2 && hit.HasText) { _selection.Clear(); _selection.Add(hit); BeginEdit(hit, false); break; }
-                        if (add)
-                        {
-                            if (_selection.Contains(hit)) _selection.Remove(hit); else _selection.Add(hit);
-                        }
-                        else if (!_selection.Contains(hit)) { _selection.Clear(); _selection.Add(hit); }
-                        else if (_selection.Count > 1) _selectOnRelease = hit;
-                        if (_selection.Contains(hit)) StartDrag(DragMode.Move);
+                        PressItem(hit, add);
                     }
                     else
                     {
@@ -184,6 +179,55 @@ namespace NoCap.Editor
                     break;
             }
             e.Handled = true;
+        }
+
+        /// <summary>The Select tool pressed an item. With Ctrl or Shift held nothing changes yet: a click adds or removes the
+        /// item on release, and a drag marks an area, so a picture made of clips can be marked like a plain one.</summary>
+        private void PressItem(Annotation hit, bool add)
+        {
+            if (add) { _pick = hit; StartDrag(DragMode.Pick); return; }
+            if (!_selection.Contains(hit)) { _selection.Clear(); _selection.Add(hit); }
+            else if (_selection.Count > 1) _selectOnRelease = hit;
+            StartDrag(DragMode.Move);
+        }
+
+        /// <summary>The Ctrl or Shift press moved: past a few screen pixels it becomes the selection box. Items under the box
+        /// aren't selected, so Delete or an arrow key can't act on a whole clip when only part of it was marked.</summary>
+        private void DragPick(Point p)
+        {
+            if ((p - _dragStart).Length < 4 * Unit) return;
+            _pick = null;
+            _selection.Clear();
+            _bandBase = null;
+            _mode = DragMode.Band;
+            DragBand(p);
+            RefreshProperties();
+        }
+
+        private void DragBand(Point p)
+        {
+            _band = new Rect(_dragStart, p);
+            if (_bandBase != null)
+            {
+                _selection.Clear();
+                _selection.AddRange(_bandBase);
+                foreach (var a in _doc.Items) if (!_selection.Contains(a) && a.Bounds.IntersectsWith(_band.Value)) _selection.Add(a);
+            }
+            DrawSelection();
+        }
+
+        /// <summary>Test hook: a press on the top item at a with Ctrl or Shift held, moved along to b and let go. Returns the box it marked.</summary>
+        internal Rect? TestPickDrag(Point a, Point b)
+        {
+            if (_tool != Tool.Select) SelectTool(Tool.Select);
+            _band = null; _dragStart = a; _moveOrigin = a; _moved = false;
+            // No mouse capture here: taking it sends a move from wherever the real pointer is, which would start the drag.
+            _pick = _doc.Items.Last(i => i.Hit(a));
+            _mode = DragMode.Pick;
+            foreach (var p in new[] { a + (b - a) / 2, b })
+                if (_mode == DragMode.Pick) DragPick(p); else DragBand(p);
+            OnUp(_surface, null);
+            return _band;
         }
 
         private static Cursor ToolCursor(Tool t) => t == Tool.Select ? Cursors.Arrow : t == Tool.Text ? Cursors.IBeam : t == Tool.Eyedropper ? Cursors.Pen : Cursors.Cross;
@@ -238,8 +282,11 @@ namespace NoCap.Editor
         {
             if (_mode == DragMode.None)
             {
-                if (_tool == Tool.Select && _selection.Count == 1)
-                    _surface.Cursor = HitHandle(_selection[0], ImagePoint(e), out _) ? Cursors.SizeAll : Cursors.Arrow;
+                if (_tool == Tool.Select)
+                {
+                    bool marks = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
+                    _surface.Cursor = _selection.Count == 1 && HitHandle(_selection[0], ImagePoint(e), out _) ? Cursors.SizeAll : marks ? Cursors.Cross : Cursors.Arrow;
+                }
                 else if (DrawingTool(_tool))
                 {
                     var at = ImagePoint(e);
@@ -274,11 +321,10 @@ namespace NoCap.Editor
                     UpdateHandleDrag(p, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
                     break;
                 case DragMode.Band:
-                    _band = new Rect(_dragStart, p);
-                    _selection.Clear();
-                    _selection.AddRange(_bandBase);
-                    foreach (var a in _doc.Items) if (!_selection.Contains(a) && a.Bounds.IntersectsWith(_band.Value)) _selection.Add(a);
-                    DrawSelection();
+                    DragBand(p);
+                    break;
+                case DragMode.Pick:
+                    DragPick(p);
                     break;
                 case DragMode.Area:
                     AreaDrag(p, Keyboard.Modifiers);
@@ -341,6 +387,14 @@ namespace NoCap.Editor
             _surface.ReleaseMouseCapture();
             switch (mode)
             {
+                case DragMode.Pick:
+                    var picked = _pick;
+                    _pick = null;
+                    if (picked == null || !_doc.Items.Contains(picked)) return;
+                    if (!_selection.Remove(picked)) _selection.Add(picked);
+                    DrawSelection();
+                    RefreshProperties();
+                    return;
                 case DragMode.PenAnchor:
                     return;
                 case DragMode.Move:
@@ -420,6 +474,7 @@ namespace NoCap.Editor
             _heldPointer = null;
             _pathSnap = null;
             _selectOnRelease = null;
+            _pick = null;
             if (_mode == DragMode.None && _draft == null) return;
             _mode = DragMode.None;
             _draft = null; _band = null; _bandBase = null; _areaDraft = null; _areaPath = null;
