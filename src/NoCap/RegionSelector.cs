@@ -33,9 +33,6 @@ namespace NoCap
         // GDI surfaces: a frame copies only the strips that changed (crosshair, outline, label, magnifier) from these
         private readonly DibSurface _frozenSurface, _dimSurface, _back;
         private Rectangle[] _paintRects;
-        private long _lastFrame;   // when the last frame was drawn (Stopwatch ticks); 0 before the first
-        private bool _late;        // the pointer moved since, but the strips to redraw aren't worked out yet
-        private static readonly long FrameTicks = System.Diagnostics.Stopwatch.Frequency * 6 / 1000;
         private List<Rectangle> _drawn = new List<Rectangle>();
         private Rectangle _drawnSel = Rectangle.Empty;
         // the look (Settings > Capture look): pens, fonts and drawing of each overlay part
@@ -73,7 +70,7 @@ namespace NoCap
         internal const int SeenPerWindow = 400;
         private ElementProbeWorker _probe;
         private readonly List<Rectangle> _multi = new List<Rectangle>();   // client coordinates
-        private readonly Rectangle[] _monitors;
+        private Rectangle[] _monitors;
         private readonly List<SnapTarget> _screens;
         private readonly List<SnapTarget> _desktopIcons;          // read once: the desktop doesn't change under a frozen screen
         private readonly Dictionary<IntPtr, bool> _trayHosts = new Dictionary<IntPtr, bool>();
@@ -160,11 +157,7 @@ namespace NoCap
         {
             // Spanning monitors with different DPI must not resize the overlay.
             if (m.Msg == Native.WM_DPICHANGED) { m.Result = IntPtr.Zero; return; }
-            if (m.Msg == WM_PAINT)
-            {
-                if (_late) MarkChanges();
-                _paintRects = UpdateRects();
-            }
+            if (m.Msg == WM_PAINT) _paintRects = UpdateRects();
             base.WndProc(ref m);
         }
 
@@ -208,10 +201,7 @@ namespace NoCap
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (MenuOpen) return;   // the highlight stays where the menu was opened
-            long at = System.Diagnostics.Stopwatch.GetTimestamp();
             UpdatePointer(e.Location);
-            TestMovesReceived++;
-            TestMoveTicks += System.Diagnostics.Stopwatch.GetTimestamp() - at;
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -1138,28 +1128,9 @@ namespace NoCap
 
         /// <summary>For the self-test: when each frame reached the window (Stopwatch ticks) and how many pixels it repainted.</summary>
         internal List<KeyValuePair<long, long>> TestFrames { get; set; }
-        /// <summary>For the self-test: ticks spent on mouse moves, composing and copying to the window, and the moves received.</summary>
-        internal long TestMoveTicks, TestComposeTicks, TestBlitTicks, TestMovesReceived;
-        /// <summary>For the self-test: true waits for WM_PAINT, as 0.1.133 did.</summary>
-        internal bool TestWaitForPaint { get; set; }
 
-        /// <summary>
-        /// Shows the current state. Windows sends WM_PAINT only when no mouse move is waiting, so with a fast mouse a
-        /// frame that waits for it can come many moves late: once a frame is due it's drawn here and now. Moves in
-        /// between only note that something changed, which leaves time for the keyboard and timers.
-        /// </summary>
         private void Repaint()
         {
-            if (TestDirty != null || !IsHandleCreated || _lastFrame == 0 || TestWaitForPaint) { MarkChanges(); return; }
-            if (System.Diagnostics.Stopwatch.GetTimestamp() - _lastFrame >= FrameTicks) { MarkChanges(); Update(); return; }
-            _late = true;
-            Invalidate(new Rectangle(_cursor, new Size(1, 1)));   // a WM_PAINT for when the mouse rests sooner than that
-        }
-
-        /// <summary>Invalidates what differs between the frame on screen and the current state.</summary>
-        private void MarkChanges()
-        {
-            _late = false;
             var sel = CurrentRect();
             var active = ActiveBox;
             var now = OverlayRects(sel);
@@ -1175,12 +1146,12 @@ namespace NoCap
                 {
                     using (var x = new Region(active)) { x.Xor(_drawnActive); rgn.Union(x); }
                 }
-                _drawn = now;
-                _drawnSel = sel;
-                _drawnActive = active;
                 if (TestDirty != null) using (var m = new Matrix()) TestDirty.AddRange(rgn.GetRegionScans(m).Select(Rectangle.Round));
                 else if (IsHandleCreated) Invalidate(rgn);
             }
+            _drawn = now;
+            _drawnSel = sel;
+            _drawnActive = active;
         }
 
         /// <summary>Everything the overlay draws this frame, as rectangles (the dimmed or clear screen shows elsewhere).</summary>
@@ -1190,8 +1161,9 @@ namespace NoCap
             if (_paint.Look.ShowCrosshair)
             {
                 int c = _paint.CrossReach;   // 1 for the usual 1 px line: a 3 px strip
-                list.Add(new Rectangle(0, _cursor.Y - c, ClientW, 2 * c + 1));
-                list.Add(new Rectangle(_cursor.X - c, 0, 2 * c + 1, ClientH));
+                var area = CrosshairArea();
+                list.Add(new Rectangle(area.X, _cursor.Y - c, area.Width, 2 * c + 1));
+                list.Add(new Rectangle(_cursor.X - c, area.Y, 2 * c + 1, area.Height));
             }
             AddOutlineRects(list, sel);
             var active = ActiveBox;
@@ -1210,6 +1182,17 @@ namespace NoCap
             if (_paint.Look.ShowLabel) { var label = LabelRect(labelBox); label.Inflate(2, 2); list.Add(label); }
             if (_magnifier) { var m = MagnifierRect(labelBox); m.Inflate(2, 2); list.Add(m); }
             return list;
+        }
+
+        /// <summary>
+        /// The crosshair spans the pointer's own monitor. Across every monitor it made Windows refresh the picker's
+        /// whole picture each frame, which on a desktop of several screens dropped the display to a choppy rate.
+        /// </summary>
+        private Rectangle CrosshairArea()
+        {
+            var all = new Rectangle(0, 0, ClientW, ClientH);
+            var monitor = Rectangle.Intersect(all, ToClient(CaptureGeometry.MonitorFor(ToScreen(_cursor), _monitors, _virtual)));
+            return monitor.Width > 0 && monitor.Height > 0 ? monitor : all;
         }
 
         private void AddOutlineRects(List<Rectangle> list, Rectangle box)
@@ -1280,15 +1263,10 @@ namespace NoCap
         {
             var rects = _paintRects ?? new[] { e.ClipRectangle };
             _paintRects = null;
-            _lastFrame = System.Diagnostics.Stopwatch.GetTimestamp();
-            long at = System.Diagnostics.Stopwatch.GetTimestamp();
             Compose(rects);
-            long composed = System.Diagnostics.Stopwatch.GetTimestamp();
-            TestComposeTicks += composed - at;
             IntPtr hdc = e.Graphics.GetHdc();
             try { foreach (var r in rects) _back.PaintTo(hdc, r); }
             finally { e.Graphics.ReleaseHdc(hdc); }
-            TestBlitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - composed;
             TestFrames?.Add(new KeyValuePair<long, long>(System.Diagnostics.Stopwatch.GetTimestamp(), rects.Sum(r => (long)r.Width * r.Height)));
         }
 
@@ -1338,7 +1316,7 @@ namespace NoCap
             }
 
             g.PixelOffsetMode = PixelOffsetMode.Default;
-            _paint.DrawCrosshair(g, _cursor, ClientW, ClientH);
+            _paint.DrawCrosshair(g, _cursor, CrosshairArea());
 
             var labelBox = LabelBox(sel);
             DrawLabel(g, labelBox);
@@ -1394,6 +1372,8 @@ namespace NoCap
         }
 
         // ---------- self-test hooks ----------
+        /// <summary>Stand-in monitors (screen coordinates), for a desktop the test PC doesn't have.</summary>
+        internal Rectangle[] TestMonitors { set => _monitors = value; }
         internal IReadOnlyList<SnapTarget> Chain => _chain;
         internal int ChainIndex => _chainIndex;
         internal SnapTarget Highlighted => Hover;

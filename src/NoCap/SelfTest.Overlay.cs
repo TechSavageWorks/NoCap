@@ -17,10 +17,7 @@ namespace NoCap
         {
             TestOverlayFrames();
             TestOverlayDragFrames();
-            var pointer = System.Windows.Forms.Cursor.Position;
-            for (int i = 0; i < 4; i++) { TestOverlayFastMouse(false); TestOverlayFastMouse(true); }
-            CaptureNative.SetCursorPos(pointer.X, pointer.Y);   // a pointer left over Notepad would steer the next picker
-            Pump();
+            TestOverlayOneMonitor();
             TestOverlayChain();
             TestOverlayOnRealWindow();
             TestOverlayOnOwnEditor(settings);
@@ -117,76 +114,43 @@ namespace NoCap
         }
 
         /// <summary>
-        /// A real drag in the live picker with a mouse that reports 1,000 times a second. Windows hands out paint messages
-        /// only when no mouse move is waiting, so a picker that waits for them shows few, uneven frames.
+        /// On a desktop of several monitors a drag on one of them must not touch the others: Windows refreshes the box
+        /// round everything that changed, so a crosshair across all of them made each frame cost the whole desktop.
         /// </summary>
-        private static void TestOverlayFastMouse(bool atOnce)
+        private static void TestOverlayOneMonitor()
         {
-            var vs = ScreenCapture.VirtualScreen;
-            using (var frozen = Gradient(vs.Width, vs.Height))
-            using (var picker = new RegionSelector(frozen, vs, true) { UseAutomation = false })
+            var monitors = new[] { new Rectangle(-1280, 0, 1280, 720), new Rectangle(0, 0, 1280, 720), new Rectangle(0, 720, 1280, 720) };
+            var all = new Rectangle(-1280, 0, 2560, 1440);
+            using (var frozen = Gradient(all.Width, all.Height))
+            using (var picker = new RegionSelector(frozen, all, true) { UseAutomation = false, TestMonitors = monitors })
             {
-                picker.TestWaitForPaint = !atOnce;
-                picker.Show();
-                Pump();
-                var from = new Point(vs.Width / 10, vs.Height / 10);
-                picker.TestBeginDrag(from);
-                Pump();
-                var frames = picker.TestFrames = new List<KeyValuePair<long, long>>();
-                const int RunMs = 2000;
-                int moves = 0;
-                picker.TestMoveTicks = picker.TestComposeTicks = picker.TestBlitTicks = picker.TestMovesReceived = 0;
-                long begun = Stopwatch.GetTimestamp();
-                var loop = new System.Windows.Threading.DispatcherFrame();
-                var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-                var mouse = new Thread(() =>
+                var full = new[] { new Rectangle(0, 0, all.Width, all.Height) };
+                var middle = new Rectangle(1280, 0, 1280, 720);   // client coordinates of the second monitor
+                picker.Compose(full);
+                picker.TestDirty = new List<Rectangle>();
+                picker.TestBeginDrag(new Point(1400, 80));
+                picker.Compose(picker.TestDirty);
+                var touched = Rectangle.Empty;
+                for (int i = 0; i < 60; i++)
                 {
-                    var sw = Stopwatch.StartNew();
-                    while (sw.ElapsedMilliseconds < RunMs)
-                    {
-                        // out and back along a diagonal, a new spot every millisecond
-                        double t = sw.Elapsed.TotalMilliseconds % 1000 / 500;
-                        if (t > 1) t = 2 - t;
-                        int x = vs.X + from.X + 20 + (int)(t * vs.Width * 0.7), y = vs.Y + from.Y + 20 + (int)(t * vs.Height * 0.7);
-                        // injected input: moves made with SetCursorPos reach a window only about 60 times a second
-                        ScMouseEvent(0xC001 /* move, absolute, virtual desktop */, (x - vs.X) * 65536 / vs.Width, (y - vs.Y) * 65536 / vs.Height, 0, UIntPtr.Zero);
-                        moves++;
-                        while (sw.Elapsed.TotalMilliseconds < moves) Thread.SpinWait(50);
-                    }
-                    ui.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, new Action(() => loop.Continue = false));
-                }) { IsBackground = true };
-                var ticks = new List<long>();
-                var timer = new System.Windows.Forms.Timer { Interval = 30 };   // the picker's own Esc check runs on one like it
-                timer.Tick += (s, e) => ticks.Add(Stopwatch.GetTimestamp());
-                timer.Start();
-                mouse.Start();
-                System.Windows.Threading.Dispatcher.PushFrame(loop);
-                timer.Dispose();
-                picker.TestFrames = null;
-                double seconds = (Stopwatch.GetTimestamp() - begun) / (double)Stopwatch.Frequency;
-                if (moves < 200 || frames.Count == 0) { Fail("the fast mouse didn't reach the picker (" + moves + " moves, " + frames.Count + " frames)"); return; }
-
-                double longest = 0;
-                int late = 0;
-                long last = begun;
-                foreach (var f in frames)
-                {
-                    double gap = (f.Key - last) * 1000.0 / Stopwatch.Frequency;
-                    longest = Math.Max(longest, gap);
-                    if (gap > 16.7) late++;
-                    last = f.Key;
+                    picker.TestDirty.Clear();
+                    picker.TestMove(new Point(1450 + i * 12, 120 + i * 8));
+                    picker.Compose(picker.TestDirty);
+                    foreach (var r in picker.TestDirty) touched = touched.IsEmpty ? r : Rectangle.Union(touched, r);
                 }
-                double timerGap = 0;
-                last = begun;
-                foreach (var t in ticks) { timerGap = Math.Max(timerGap, (t - last) * 1000.0 / Stopwatch.Frequency); last = t; }
-                long screen = (long)vs.Width * vs.Height;
-                int whole = frames.Count(f => f.Value > screen * 9 / 10);
-                string run = $"{moves} moves in {seconds:0.0} s on {vs.Width} x {vs.Height}: {frames.Count / seconds:0} frames a second, longest wait {longest:0} ms, {whole} whole-screen redraws, {frames.Average(f => f.Value) * 100 / screen:0.0}% of the screen a frame";
-                double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
-                run = (atOnce ? "at once" : "on WM_PAINT") + ": " + run +
-                    $"; {picker.TestMovesReceived} moves received, {Ms(picker.TestMoveTicks):0} ms in moves, {Ms(picker.TestComposeTicks):0} ms composing, {Ms(picker.TestBlitTicks):0} ms copying to the window; {late} frames over 16.7 ms late; {ticks.Count} timer ticks, longest wait {timerGap:0} ms";
-                Check(frames.Count / seconds >= 120, "a fast mouse drag draws at least 120 frames a second (0.1.133 drew 61 on the same runner: " + run + ")");
-                Check(whole == 0, "no move redraws the whole screen (" + run + ")");
+                Check(middle.Contains(touched), "a drag on one of three monitors repaints only that monitor: " + touched + " in " + middle);
+
+                // onto the monitor below: the crosshair moves there whole and leaves nothing behind
+                picker.TestDirty.Clear();
+                picker.TestMove(new Point(2000, 1000));
+                picker.Compose(picker.TestDirty);
+                var spots = new List<Point>();
+                for (int x = 0; x < all.Width; x += 3) foreach (int y in new[] { 592, 1000 }) spots.Add(new Point(x, y));
+                for (int y = 0; y < all.Height; y += 3) foreach (int x in new[] { 2158, 2000 }) spots.Add(new Point(x, y));
+                var partial = spots.Select(q => picker.BackPixel(q.X, q.Y)).ToList();
+                picker.Compose(full);
+                int diff = spots.Where((q, i) => picker.BackPixel(q.X, q.Y) != partial[i]).Count();
+                Check(diff == 0, "crossing to another monitor leaves no trails (" + diff + " of " + spots.Count + " pixels differ from a full redraw)");
             }
         }
 
