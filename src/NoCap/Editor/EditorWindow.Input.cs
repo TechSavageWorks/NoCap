@@ -221,7 +221,9 @@ namespace NoCap.Editor
         {
             if (_tool != Tool.Select) SelectTool(Tool.Select);
             _band = null; _dragStart = a; _moveOrigin = a; _moved = false;
-            PressItem(_doc.Items.Last(i => i.Hit(a)), true);
+            // No mouse capture here: taking it sends a move from wherever the real pointer is, which would start the drag.
+            _pick = _doc.Items.Last(i => i.Hit(a));
+            _mode = DragMode.Pick;
             foreach (var p in new[] { a + (b - a) / 2, b })
                 if (_mode == DragMode.Pick) DragPick(p); else DragBand(p);
             OnUp(_surface, null);

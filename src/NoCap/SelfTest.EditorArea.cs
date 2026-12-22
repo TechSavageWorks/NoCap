@@ -215,9 +215,9 @@ namespace NoCap
                 int undo = doc.UndoStack.Count;
 
                 editor.TestPickDrag(new Point(60, 60), new Point(60, 60));
-                Check(editor.Selection.Count == 2, "clips: a Ctrl or Shift click still adds a clip to the selection");
+                Check(editor.Selection.Count == 2, "clips: a Ctrl or Shift click still adds a clip to the selection (" + editor.Selection.Count + " selected)");
                 editor.TestPickDrag(new Point(60, 60), new Point(60, 60));
-                Check(editor.Selection.Count == 1 && editor.Selection[0] == other, "clips: a second Ctrl or Shift click takes it out again");
+                Check(editor.Selection.Count == 1 && editor.Selection[0] == other, "clips: a second Ctrl or Shift click takes it out again (" + editor.Selection.Count + " selected)");
 
                 var box = editor.TestPickDrag(new Point(45, 45), new Point(85, 85));
                 Check(box == new Rect(45, 45, 40, 40) && editor.CurrentTool == Tool.Select && editor.Selection.Count == 0 && clip.A == new Point(20, 20) && doc.UndoStack.Count == undo,
