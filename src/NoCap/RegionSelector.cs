@@ -33,7 +33,9 @@ namespace NoCap
         // GDI surfaces: a frame copies only the strips that changed (crosshair, outline, label, magnifier) from these
         private readonly DibSurface _frozenSurface, _dimSurface, _back;
         private Rectangle[] _paintRects;
-        private bool _painted;   // the whole window has been drawn once
+        private long _lastFrame;   // when the last frame was drawn (Stopwatch ticks); 0 before the first
+        private bool _late;        // the pointer moved since, but the strips to redraw aren't worked out yet
+        private static readonly long FrameTicks = System.Diagnostics.Stopwatch.Frequency * 6 / 1000;
         private List<Rectangle> _drawn = new List<Rectangle>();
         private Rectangle _drawnSel = Rectangle.Empty;
         // the look (Settings > Capture look): pens, fonts and drawing of each overlay part
@@ -158,7 +160,11 @@ namespace NoCap
         {
             // Spanning monitors with different DPI must not resize the overlay.
             if (m.Msg == Native.WM_DPICHANGED) { m.Result = IntPtr.Zero; return; }
-            if (m.Msg == WM_PAINT) _paintRects = UpdateRects();
+            if (m.Msg == WM_PAINT)
+            {
+                if (_late) MarkChanges();
+                _paintRects = UpdateRects();
+            }
             base.WndProc(ref m);
         }
 
@@ -1134,11 +1140,26 @@ namespace NoCap
         internal List<KeyValuePair<long, long>> TestFrames { get; set; }
         /// <summary>For the self-test: ticks spent on mouse moves, composing and copying to the window, and the moves received.</summary>
         internal long TestMoveTicks, TestComposeTicks, TestBlitTicks, TestMovesReceived;
-        /// <summary>For the self-test: false waits for WM_PAINT, as 0.1.133 did.</summary>
-        internal bool TestDrawAtOnce { get; set; } = true;
+        /// <summary>For the self-test: true waits for WM_PAINT, as 0.1.133 did.</summary>
+        internal bool TestWaitForPaint { get; set; }
 
+        /// <summary>
+        /// Shows the current state. Windows sends WM_PAINT only when no mouse move is waiting, so with a fast mouse a
+        /// frame that waits for it can come many moves late: once a frame is due it's drawn here and now. Moves in
+        /// between only note that something changed, which leaves time for the keyboard and timers.
+        /// </summary>
         private void Repaint()
         {
+            if (TestDirty != null || !IsHandleCreated || _lastFrame == 0 || TestWaitForPaint) { MarkChanges(); return; }
+            if (System.Diagnostics.Stopwatch.GetTimestamp() - _lastFrame >= FrameTicks) { MarkChanges(); Update(); return; }
+            _late = true;
+            Invalidate(new Rectangle(_cursor, new Size(1, 1)));   // a WM_PAINT for when the mouse rests sooner than that
+        }
+
+        /// <summary>Invalidates what differs between the frame on screen and the current state.</summary>
+        private void MarkChanges()
+        {
+            _late = false;
             var sel = CurrentRect();
             var active = ActiveBox;
             var now = OverlayRects(sel);
@@ -1158,13 +1179,7 @@ namespace NoCap
                 _drawnSel = sel;
                 _drawnActive = active;
                 if (TestDirty != null) using (var m = new Matrix()) TestDirty.AddRange(rgn.GetRegionScans(m).Select(Rectangle.Round));
-                else if (IsHandleCreated)
-                {
-                    Invalidate(rgn);
-                    // Draw it now. Windows sends WM_PAINT only when no mouse move is waiting, so with a fast mouse
-                    // the frames came late and uneven.
-                    if (_painted && TestDrawAtOnce) Update();
-                }
+                else if (IsHandleCreated) Invalidate(rgn);
             }
         }
 
@@ -1265,7 +1280,7 @@ namespace NoCap
         {
             var rects = _paintRects ?? new[] { e.ClipRectangle };
             _paintRects = null;
-            _painted = true;
+            _lastFrame = System.Diagnostics.Stopwatch.GetTimestamp();
             long at = System.Diagnostics.Stopwatch.GetTimestamp();
             Compose(rects);
             long composed = System.Diagnostics.Stopwatch.GetTimestamp();
