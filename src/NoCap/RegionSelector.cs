@@ -33,6 +33,7 @@ namespace NoCap
         // GDI surfaces: a frame copies only the strips that changed (crosshair, outline, label, magnifier) from these
         private readonly DibSurface _frozenSurface, _dimSurface, _back;
         private Rectangle[] _paintRects;
+        private bool _painted;   // the whole window has been drawn once
         private List<Rectangle> _drawn = new List<Rectangle>();
         private Rectangle _drawnSel = Rectangle.Empty;
         // the look (Settings > Capture look): pens, fonts and drawing of each overlay part
@@ -1146,12 +1147,18 @@ namespace NoCap
                 {
                     using (var x = new Region(active)) { x.Xor(_drawnActive); rgn.Union(x); }
                 }
+                _drawn = now;
+                _drawnSel = sel;
+                _drawnActive = active;
                 if (TestDirty != null) using (var m = new Matrix()) TestDirty.AddRange(rgn.GetRegionScans(m).Select(Rectangle.Round));
-                else if (IsHandleCreated) Invalidate(rgn);
+                else if (IsHandleCreated)
+                {
+                    Invalidate(rgn);
+                    // Draw it now. Windows sends WM_PAINT only when no mouse move is waiting, so with a fast mouse
+                    // the frames came late and uneven.
+                    if (_painted) Update();
+                }
             }
-            _drawn = now;
-            _drawnSel = sel;
-            _drawnActive = active;
         }
 
         /// <summary>Everything the overlay draws this frame, as rectangles (the dimmed or clear screen shows elsewhere).</summary>
@@ -1251,6 +1258,7 @@ namespace NoCap
         {
             var rects = _paintRects ?? new[] { e.ClipRectangle };
             _paintRects = null;
+            _painted = true;
             Compose(rects);
             IntPtr hdc = e.Graphics.GetHdc();
             try { foreach (var r in rects) _back.PaintTo(hdc, r); }

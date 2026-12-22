@@ -160,7 +160,7 @@ namespace NoCap
                 long screen = (long)vs.Width * vs.Height;
                 int whole = frames.Count(f => f.Value > screen * 9 / 10);
                 string run = $"{moves} moves in {seconds:0.0} s on {vs.Width} x {vs.Height}: {frames.Count / seconds:0} frames a second, longest wait {longest:0} ms, {whole} whole-screen redraws, {frames.Average(f => f.Value) * 100 / screen:0.0}% of the screen a frame";
-                Check(frames.Count / seconds >= 60, "a fast mouse drag draws at least 60 frames a second (" + run + ")");
+                Check(frames.Count / seconds >= 120, "a fast mouse drag draws at least 120 frames a second (0.1.133 drew 61 on the same runner: " + run + ")");
                 Check(whole == 0, "no move redraws the whole screen (" + run + ")");
             }
         }
