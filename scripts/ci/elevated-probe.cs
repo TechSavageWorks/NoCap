@@ -24,6 +24,7 @@ class P {
  [StructLayout(LayoutKind.Sequential)] struct PI{public IntPtr p,t;public int pid,tid;}
  [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern bool CreateProcessAsUser(IntPtr t,string app,string cmd,IntPtr a,IntPtr b,bool inh,uint fl,IntPtr env,string dir,ref SI si,out PI pi);
  static string IL(){IntPtr t;OpenProcessToken(GetCurrentProcess(),8,out t);int r;IntPtr b=Marshal.AllocHGlobal(256);GetTokenInformation(t,25,b,256,out r);return "0x"+Marshal.ReadInt32(GetSidSubAuthority(Marshal.ReadIntPtr(b),0)).ToString("X");}
+ static string ILof(int pid){try{IntPtr t;if(!OpenProcessToken(Process.GetProcessById(pid).Handle,8,out t))return "refused";int r;IntPtr b=Marshal.AllocHGlobal(256);GetTokenInformation(t,25,b,256,out r);return "0x"+Marshal.ReadInt32(GetSidSubAuthority(Marshal.ReadIntPtr(b),0)).ToString("X");}catch(Exception e){return e.Message;}}
  static string log; static void L(string s){lock(typeof(P)) File.AppendAllText(log,DateTime.Now.ToString("HH:mm:ss.fff ")+s+"\r\n");}
  class W:NativeWindow{public W(){CreateHandle(new CreateParams{Parent=new IntPtr(-3)});} protected override void WndProc(ref Message m){if(m.Msg==0x312)L("  listener WM_HOTKEY id "+m.WParam);base.WndProc(ref m);}}
  static HP hp;
@@ -43,7 +44,7 @@ class P {
     int wp0=high?Process.Start(new ProcessStartInfo(me,"window \""+log+"\""){UseShellExecute=false}).Id:Low(me,"window \""+log+"\"");
     Thread.Sleep(2500);foreach(var q in Process.GetProcesses())if(q.ProcessName.StartsWith("ScreenClipping")||q.ProcessName.StartsWith("SnippingTool")){try{q.Kill();}catch{}}
     Thread.Sleep(500);try{SetForegroundWindow(Process.GetProcessById(wp0).MainWindowHandle);}catch{}Thread.Sleep(500);int fp;GetWindowThreadProcessId(GetForegroundWindow(),out fp);
-    L("-- "+(high?"ELEVATED":"normal")+" window; in front: "+(fp==wp0)+" ("+Process.GetProcessById(fp).ProcessName+")");
+    L("window token "+ILof(wp0));L("-- "+(high?"ELEVATED":"normal")+" window; in front: "+(fp==wp0)+" ("+Process.GetProcessById(fp).ProcessName+")");
     foreach(byte vk in new byte[]{0x86,0x2C}){L(" send 0x"+vk.ToString("X"));keybd_event(vk,0,0,UIntPtr.Zero);Thread.Sleep(150);keybd_event(vk,0,2,UIntPtr.Zero);Thread.Sleep(900);}
     Process.GetProcessById(wp0).Kill();Thread.Sleep(500);
    }
