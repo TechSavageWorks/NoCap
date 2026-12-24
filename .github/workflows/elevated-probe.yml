@@ -1,0 +1,26 @@
+name: Elevated window probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-mmc3al]
+    paths: [scripts/ci/elevated-probe.cs, .github/workflows/elevated-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' | Format-List EnableLUA, ConsentPromptBehaviorAdmin
+          $d = 'C:\Users\Public\probe'; New-Item -ItemType Directory -Force $d | Out-Null
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$d\probe.exe" /r:System.Windows.Forms.dll scripts\ci\elevated-probe.cs
+          if ($LASTEXITCODE -ne 0) { throw 'compile failed' }
+          New-Item "$d\log.txt" -ItemType File -Force | Out-Null
+          icacls $d /setintegritylevel '(OI)(CI)M' /T | Out-Null
+          icacls $d /grant 'Everyone:(OI)(CI)F' /T | Out-Null
+          Start-Process "$d\probe.exe" -ArgumentList 'drive', "$d\log.txt" -Wait
+          Get-Content "$d\log.txt"
