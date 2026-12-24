@@ -41,7 +41,8 @@ class P {
    int lp0=Low(me,"listen \""+log+"\" "+mode);Thread.Sleep(2000);
    foreach(bool high in new[]{false,true}){
     int wp0=high?Process.Start(new ProcessStartInfo(me,"window \""+log+"\""){UseShellExecute=false}).Id:Low(me,"window \""+log+"\"");
-    Thread.Sleep(2500);int fp;GetWindowThreadProcessId(GetForegroundWindow(),out fp);
+    Thread.Sleep(2500);foreach(var q in Process.GetProcesses())if(q.ProcessName.StartsWith("ScreenClipping")||q.ProcessName.StartsWith("SnippingTool")){try{q.Kill();}catch{}}
+    Thread.Sleep(500);try{SetForegroundWindow(Process.GetProcessById(wp0).MainWindowHandle);}catch{}Thread.Sleep(500);int fp;GetWindowThreadProcessId(GetForegroundWindow(),out fp);
     L("-- "+(high?"ELEVATED":"normal")+" window; in front: "+(fp==wp0)+" ("+Process.GetProcessById(fp).ProcessName+")");
     foreach(byte vk in new byte[]{0x86,0x2C}){L(" send 0x"+vk.ToString("X"));keybd_event(vk,0,0,UIntPtr.Zero);Thread.Sleep(150);keybd_event(vk,0,2,UIntPtr.Zero);Thread.Sleep(900);}
     Process.GetProcessById(wp0).Kill();Thread.Sleep(500);

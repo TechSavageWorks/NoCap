@@ -16,6 +16,8 @@ jobs:
       - shell: powershell
         run: |
           Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' | Format-List EnableLUA, ConsentPromptBehaviorAdmin
+          Set-ItemProperty 'HKCU:\Control Panel\Keyboard' PrintScreenKeyForSnippingEnabled 0 -Type DWord
+          Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 4
           $d = 'C:\Users\Public\probe'; New-Item -ItemType Directory -Force $d | Out-Null
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$d\probe.exe" /r:System.Windows.Forms.dll scripts\ci\elevated-probe.cs
           if ($LASTEXITCODE -ne 0) { throw 'compile failed' }
