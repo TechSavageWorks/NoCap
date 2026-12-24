@@ -153,6 +153,13 @@ jobs:
           Get-Content $report
           if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
 
+      # Needs two rights levels at once, which the self-test (one administrator process here) can't show.
+      - name: Shortcuts over an administrator program
+        if: ${{ !cancelled() }}
+        shell: powershell
+        timeout-minutes: 4
+        run: scripts/ci/admin-keys-test.ps1 -Exe src/NoCap/bin/Release/net48/NoCap.exe
+
       - name: Print README screenshots
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.print_screenshots }}
         shell: pwsh

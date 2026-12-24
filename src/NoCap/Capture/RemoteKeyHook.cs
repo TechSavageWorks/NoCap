@@ -57,6 +57,8 @@ namespace NoCap.Capture
         public string ActiveRemoteApp => _activeApp;
         /// <summary>Process name of the window in front when it last changed.</summary>
         public string ForegroundApp { get; private set; }
+        /// <summary>Runs on the hook's thread with each window that comes to the front and its process name.</summary>
+        public Action<IntPtr, string> ForegroundChanged { get; set; }
         public bool Hooked => _keyHook != IntPtr.Zero;
         /// <summary>Shortcuts taken from another window since start (for the log and the self-test).</summary>
         public int Taken { get; private set; }
@@ -132,6 +134,7 @@ namespace NoCap.Capture
             ForegroundApp = process;
             _activeApp = IsRemoteApp(process, _apps()) ? process : null;
             if (ShouldHook(process)) Hook(); else Unhook();
+            ForegroundChanged?.Invoke(hwnd, process);
         }
 
         private void Hook()

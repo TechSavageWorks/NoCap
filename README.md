@@ -246,6 +246,7 @@ NoCap checks GitHub for a new version a few seconds after it starts and every fi
 ## Troubleshooting
 
 - **PrtScn opens Snipping Tool:** Windows 11 gives PrtScn to Snipping Tool. If NoCap can't get the key at startup it offers to turn that Windows setting off for you; **Settings > Hotkeys** also has a button that opens the Windows setting.
+- **Shortcuts do nothing until you click the desktop:** the program in front runs as administrator, and Windows keeps your keys from NoCap. Turn on **Settings > Hotkeys > Also over programs that run as administrator**.
 - **PrtScn goes to the remote computer:** check **Settings > Hotkeys > Remote sessions** is on and the remote app is in its list.
 - **A shortcut doesn't capture:** another screenshot app may hold it. NoCap retries for about 40 seconds after it starts, then explains which key is taken and lets you try again or pick other keys.
 - **A window captures black:** some protected video and secure windows can't be captured by any app.

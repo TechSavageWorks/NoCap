@@ -30,7 +30,7 @@ namespace NoCap
                     return;
                 }
                 // GetAsyncKeyState may miss a held PrtScn, so the hook's view of the key decides; a key taken from a remote window counts too
-                _hold = new HoldWatcher(Settings.HoldMs, () => (HoldKeys?.IsDown((int)g.Key) ?? false) || HoldWatcher.KeyDown(g.Key) || (RemoteKeys?.IsHeld(g.Key) ?? false));
+                _hold = new HoldWatcher(Settings.HoldMs, () => (HoldKeys?.IsDown((int)g.Key) ?? false) || HoldWatcher.KeyDown(g.Key) || (RemoteKeys?.IsHeld(g.Key) ?? false) || (AdminKeys?.IsHeld(g.Key) ?? false));
                 NoteReleaseOnlyKey(g);
                 _hold.Start(outcome =>
                 {
