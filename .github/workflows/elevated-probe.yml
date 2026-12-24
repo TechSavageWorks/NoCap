@@ -21,8 +21,10 @@ jobs:
           $d = 'C:\Users\Public\probe'; New-Item -ItemType Directory -Force $d | Out-Null
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$d\probe.exe" /r:System.Windows.Forms.dll scripts\ci\elevated-probe.cs
           if ($LASTEXITCODE -ne 0) { throw 'compile failed' }
+          $x = 'C:\ProbeBin'; New-Item -ItemType Directory -Force $x | Out-Null; Move-Item "$d\probe.exe" $x   # a file labeled medium would start medium
+          icacls $x /grant 'Everyone:(OI)(CI)RX' /T | Out-Null
           New-Item "$d\log.txt" -ItemType File -Force | Out-Null
           icacls $d /setintegritylevel '(OI)(CI)M' /T | Out-Null
           icacls $d /grant 'Everyone:(OI)(CI)F' /T | Out-Null
-          Start-Process "$d\probe.exe" -ArgumentList 'drive', "$d\log.txt" -Wait
+          Start-Process "$x\probe.exe" -ArgumentList 'drive', "$d\log.txt" -Wait
           Get-Content "$d\log.txt"
