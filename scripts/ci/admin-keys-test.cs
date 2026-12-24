@@ -23,6 +23,38 @@ static class AdminKeysTest
     [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int what, IntPtr b, int n, out int needed);
     [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthority(IntPtr sid, int i);
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO { public int cb; public string a, desktop, title; public int x, y, w, h, cw, ch, fill, flags; public short show, cb2; public IntPtr r2, i, o, e; }
+    [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr process, thread; public int pid, tid; }
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcessWithLogonW(string user, string domain, string password, int flags, string app, string cmd, int create, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+    [StructLayout(LayoutKind.Sequential)] struct TOKEN_MANDATORY_LABEL { public IntPtr Sid; public uint Attributes; }
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr t, uint a, IntPtr s, int i, int ty, out IntPtr n);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertStringSidToSid(string s, out IntPtr sid);
+    [DllImport("advapi32.dll")] static extern int GetLengthSid(IntPtr s);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr t, int c, ref TOKEN_MANDATORY_LABEL i, int l);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcessAsUser(IntPtr t, string app, string cmd, IntPtr a, IntPtr b, bool inherit, int create, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+
+    static int StartLabel(string exe, string cmd)
+    {
+        IntPtr t, n, sid;
+        OpenProcessToken(Process.GetCurrentProcess().Handle, 0xF01FF, out t); DuplicateTokenEx(t, 0xF01FF, IntPtr.Zero, 2, 1, out n); ConvertStringSidToSid("S-1-16-8192", out sid);
+        var l = new TOKEN_MANDATORY_LABEL { Sid = sid, Attributes = 0x20 };
+        SetTokenInformation(n, 25, ref l, Marshal.SizeOf(typeof(TOKEN_MANDATORY_LABEL)) + GetLengthSid(sid));
+        var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(typeof(STARTUPINFO)); PROCESS_INFORMATION pi;
+        bool ok = CreateProcessAsUser(n, exe, "\"" + exe + "\" " + cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref si, out pi);
+        Console.WriteLine("start (label): " + ok + " " + Marshal.GetLastWin32Error() + " pid " + pi.pid); return ok ? 0 : 1;
+    }
+
+    /// <summary>Starts a program as another local administrator: Windows gives that sign-in the normal, limited rights a person's desktop has.</summary>
+    static int StartAs(string user, string password, string exe, string cmd)
+    {
+        var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(typeof(STARTUPINFO)); PROCESS_INFORMATION pi;
+        bool ok = CreateProcessWithLogonW(user, ".", password, 1, exe, "\"" + exe + "\" " + cmd, 0, IntPtr.Zero, "C:\\", ref si, out pi);
+        Console.WriteLine("start (user): " + ok + " " + Marshal.GetLastWin32Error() + " pid " + pi.pid);
+        return ok ? 0 : 1;
+    }
+
     static int Level(Process p)
     {
         IntPtr token; int n;
@@ -68,9 +100,13 @@ static class AdminKeysTest
             Application.Run(f);
             return 0;
         }
+        if (a[0] == "label") return StartLabel(a[1], a[2]);
+        if (a[0] == "start") return StartAs(a[1], a[2], a[3], a[4]);
+        Process.EnterDebugMode(); // NoCap runs as another account
         bool on = a[1] == "on";
         Console.WriteLine("Shortcuts over administrator programs: " + a[1]);
         Check(Wait(20000, delegate { return Count(0x2000) == 1; }), "NoCap runs as a normal app");
+        foreach (var p in Process.GetProcessesByName("NoCap")) Console.WriteLine("       NoCap " + p.Id + " level 0x" + Level(p).ToString("X"));
         Thread.Sleep(4000); // tray, hotkeys
         var win = Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "window") { UseShellExecute = false });
         try
@@ -78,6 +114,7 @@ static class AdminKeysTest
             Wait(10000, delegate { win.Refresh(); return win.MainWindowHandle != IntPtr.Zero; });
             Check(Level(win) == 0x3000, "the window in front runs as administrator");
             if (on) Check(Wait(15000, delegate { return Count(0x3000) == 1; }), "the helper starts as administrator when that window comes to the front");
+            foreach (var p in Process.GetProcessesByName("NoCap")) Console.WriteLine("       NoCap " + p.Id + " level 0x" + Level(p).ToString("X"));
             Thread.Sleep(1500);
             SetForegroundWindow(win.MainWindowHandle);
             Check(Wait(3000, delegate { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid == win.Id; }), "and has the focus");

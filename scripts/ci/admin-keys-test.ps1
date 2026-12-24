@@ -11,19 +11,26 @@ if ($LASTEXITCODE -ne 0) { throw 'admin-keys-test.cs did not compile' }
 Set-ItemProperty 'HKCU:\Control Panel\Keyboard' PrintScreenKeyForSnippingEnabled 0 -Type DWord
 Get-Process explorer, ScreenClippingHost, SnippingTool, NoCap -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 3
+$app = 'C:\NoCapAdminKeysTest'; New-Item -ItemType Directory -Force $app | Out-Null; Copy-Item (Join-Path (Split-Path $Exe) '*') $app -Recurse -Force
+$Exe = Join-Path $app 'NoCap.exe'
+$user = 'nocaptest'; $pass = 'Nc!' + [Guid]::NewGuid().ToString('N')
+New-LocalUser $user -Password (ConvertTo-SecureString $pass -AsPlainText -Force) | Out-Null
+Add-LocalGroupMember Administrators -Member $user
+& $test start $user $pass "$env:WINDIR\System32\cmd.exe" '/c exit'   # makes the account's profile
+Start-Sleep 5
 $bad = 0
-foreach ($mode in 'off', 'on') {
-  Set-Content "$env:APPDATA\NoCap\settings.json" ('{"AdminShortcuts":' + $(if ($mode -eq 'on') { 'true' } else { 'false' }) + '}') -Encoding ascii
-  # a task with limited rights starts NoCap the way a person's desktop does, not as administrator like this script
-  $action = New-ScheduledTaskAction -Execute $Exe -Argument '--startup'
-  $who = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-  Register-ScheduledTask NoCapAdminKeysTest -Action $action -Principal $who -Force | Out-Null
-  Start-ScheduledTask NoCapAdminKeysTest
+foreach ($how in 'user', 'label') { foreach ($mode in 'off', 'on') {
+  $roaming = if ($how -eq 'user') { "C:\Users\$user\AppData\Roaming" } else { $env:APPDATA }
+  $local = if ($how -eq 'user') { "C:\Users\$user\AppData\Local" } else { $env:LOCALAPPDATA }
+  New-Item -ItemType Directory -Force "$roaming\NoCap" | Out-Null
+  Set-Content "$roaming\NoCap\settings.json" ('{"AdminShortcuts":' + $(if ($mode -eq 'on') { 'true' } else { 'false' }) + '}') -Encoding ascii
+  icacls "$roaming\NoCap" /grant 'Everyone:(OI)(CI)F' /T | Out-Null
+  Write-Host "#### $how"
+  if ($how -eq 'user') { & $test start $user $pass $Exe '--startup' } else { & $test label $Exe '--startup' }
   & $test check $mode
   $bad += $LASTEXITCODE
-  Unregister-ScheduledTask NoCapAdminKeysTest -Confirm:$false
   Get-Process NoCap -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep 1
-}
-Get-Content "$env:LOCALAPPDATA\NoCap\logs\nocap.log" -Tail 25
+  Get-Content "$local\NoCap\logs\nocap.log" -Tail 12
+} }
 if ($bad) { throw "$bad check(s) failed" }
