@@ -18,6 +18,7 @@ namespace NoCap
         private static void TestShortcutFixes(AppSettings settings)
         {
             ShortcutsComeFirst();
+            AdminShortcuts();
             HotkeyNotes(settings);
             HoldTip();
             TrayOrder();
@@ -68,6 +69,34 @@ namespace NoCap
             Check(app.ShortcutBindings().Count == 0, "while Settings records new keys the hook takes none");
             app.TryRegisterHotkeys();
             Check(app.ShortcutBindings().Count > 0, "and takes them again afterwards");
+        }
+
+        /// <summary>What NoCap and its administrator helper agree on; admin-keys-test.ps1 checks the two running together.</summary>
+        private static void AdminShortcuts()
+        {
+            Check(!AppSettings.FromJson("{}").AdminShortcuts, "shortcuts over administrator programs are off until turned on");
+            Check(Integrity.IsAbove(0x3000, 0x2000) && !Integrity.IsAbove(0x2000, 0x2000) && !Integrity.IsAbove(0x3000, 0x3000) && !Integrity.IsAbove(Integrity.Unknown, 0x2000),
+                "only a window with higher rights than NoCap needs the helper");
+            Check(Integrity.Own >= 0x1000, "NoCap can read its own rights level (0x" + Integrity.Own.ToString("X") + ")");
+
+            HotkeyGesture G(string t) { HotkeyGesture.TryParse(t, out var g); return g; }
+            var sent = new List<HotkeyGesture> { G("PrintScreen"), G("Ctrl+Shift+S"), G("F13"), G("A"), G("Shift+B") };
+            var got = AdminKeysHelper.Parse(AdminKeysHelper.Format(sent));
+            Check(got.Count == 5 && got[0].Equals(sent[0]) && got[1].Equals(sent[1]) && got[2].Equals(sent[2]), "the helper gets the shortcuts as they are");
+            Check(got[3].IsEmpty && got[4].IsEmpty, "and refuses keys that only type text (A, Shift+B)");
+            Check(AdminKeysHelper.Find(got, Keys.S, true, true, false, false) == 1 && AdminKeysHelper.Find(got, Keys.S, true, false, false, false) == -1
+                && AdminKeysHelper.Find(got, Keys.A, false, false, false, false) == -1, "only the exact combination counts");
+
+            int ran = 0;
+            using (var keys = new AdminKeys(() => false, () => new List<KeyValuePair<HotkeyGesture, Action>>(), null, null))
+            {
+                keys.SetSentForTest(new List<KeyValuePair<HotkeyGesture, Action>> { new KeyValuePair<HotkeyGesture, Action>(G("PrintScreen"), () => ran++) });
+                keys.OnLine("down 0");
+                Check(keys.IsHeld(Keys.PrintScreen), "a key the helper took counts as held");
+                keys.OnLine("up 0"); keys.OnLine("down 7"); keys.OnLine("nonsense");
+                Pump();
+                Check(ran == 1 && !keys.IsHeld(Keys.PrintScreen), "its shortcut runs once, and anything else is ignored (" + ran + ")");
+            }
         }
 
         private static void HotkeyNotes(AppSettings settings)

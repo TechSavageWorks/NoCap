@@ -171,7 +171,15 @@ namespace NoCap
         {
             var p = _open;
             if (p == null || p.IsDisposed || !p.Visible) return;
-            try { p.TopMost = true; p.Activate(); Native.SetForegroundWindow(p.Handle); } catch (Exception ex) { Log.Warn("Couldn't bring the picker forward: " + ex.Message); }
+            try { p.TopMost = true; p.TakeFocus(); } catch (Exception ex) { Log.Warn("Couldn't bring the picker forward: " + ex.Message); }
+        }
+
+        /// <summary>Takes the keyboard for Esc and the arrow keys; over an administrator program only NoCap's helper may do that.</summary>
+        private void TakeFocus()
+        {
+            Activate();
+            Native.SetForegroundWindow(Handle);
+            if (Native.GetForegroundWindow() != Handle) (System.Windows.Application.Current as NoCapApp)?.AdminKeys?.BringForward(Handle);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -186,8 +194,7 @@ namespace NoCap
             _open = this;
             _openHandle = Handle;
             Bounds = _virtual;
-            Activate();
-            Native.SetForegroundWindow(Handle);
+            TakeFocus();
             if (UseAutomation && Mode != PickerMode.Fixed) _probe = new ElementProbeWorker(OnProbeDone);
             _escTimer = new Timer { Interval = 30 };
             _escTimer.Tick += (s, ev) => WatchEscape();

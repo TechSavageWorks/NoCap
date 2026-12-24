@@ -11,7 +11,7 @@
 ^src/NoCap/(Capture/PopupTargets\.cs|SelfTest\.Popups\.cs)$	Open menus and pop-ups
 ^src/NoCap/(Capture/(ContentAreas|ChromiumAccess)\.cs|SelfTest\.(ContentAreas|RealEdge)\.cs)$	Window and content in apps with their own title bar;Window and content in a real Edge window
 ^src/NoCap/(Capture/(HoldWatcher|KeyHoldHook)\.cs|SelfTest\.Hold\.cs)$	Hold to capture
-^src/NoCap/(Capture/RemoteKeyHook\.cs|NoCapApp\.(Hotkeys|Remote)\.cs|Hotkeys\.cs|SelfTest\.Shortcuts\.cs)$	Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons;Editor app, remote windows and scrolling
+^src/NoCap/(Capture/(RemoteKeyHook|AdminKeys)\.cs|NoCapApp\.(Hotkeys|Remote)\.cs|Hotkeys\.cs|SelfTest\.Shortcuts\.cs)$	Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons;Editor app, remote windows and scrolling
 ^src/NoCap/(Capture/(CaptureBarWindow|SettingsWindow\.CaptureBar|CaptureWidgetWindow|AllInOneChooser)\.cs|NoCapApp\.(CaptureBar|CaptureWidget)\.cs|SelfTest\.(CaptureBar|CaptureWidget)\.cs)$	Capture bar;Capture widget
 ^src/NoCap/(Capture/(CapturePipeline|CaptureModes)\.cs|Recording/RecordingSession\.cs|NoCapApp\.Recording\.cs)$	Capture widget
 ^src/NoCap/(Capture/|NoCapApp\.CaptureModes\.cs|ScreenCapture\.cs|SelfTest\.CaptureModes\.cs|SelfTest\.Overlay\.cs|SelfTest\.PickerLook\.cs)	Capture modes;Capture overlay

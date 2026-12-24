@@ -41,6 +41,7 @@ namespace NoCap
                 // Windows 11 File Explorer menu (Editor/ExplorerCommand.cs, ExplorerPackage.cs): no single-instance lock, no windows
                 if (args.Contains(NoCap.Editor.ExplorerCommandServer.Argument)) return NoCap.Editor.ExplorerCommandServer.Run(args);
                 if (args.Length >= 2 && args[0] == NoCap.Editor.ExplorerPackage.Argument) return NoCap.Editor.ExplorerPackage.RunCommand(args[1]);
+                if (args.Length >= 3 && args[0] == NoCap.Capture.AdminKeysHelper.Argument) return NoCap.Capture.AdminKeysHelper.Run(args); // no single-instance lock either
                 // self-test hook: a "new version" that dies on startup, to prove the helper rolls back
                 if (args.Contains("--updated") && Environment.GetEnvironmentVariable("NOCAP_SELFTEST_FAIL_START") == "1") return 3;
 

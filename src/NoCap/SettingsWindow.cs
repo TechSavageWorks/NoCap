@@ -617,7 +617,9 @@ namespace NoCap
                 S.RemoteShortcutsFirst, v => { S.RemoteShortcutsFirst = v; _app.SaveSettingsSoon(); listRow.IsEnabled = v; _app.RemoteKeys?.Refresh(); });
             listRow.IsEnabled = S.RemoteShortcutsFirst;
             listRow.Visibility = Visibility.Collapsed; // every window counts now, so the list no longer decides anything
-            return Card("Shortcuts over other apps", on, listRow);
+            var admin = Check("Also over programs that run as administrator", "Windows keeps shortcuts from working while such a program is in front. Turned on, a small NoCap helper runs as administrator, listens only for NoCap's shortcuts, and closes with NoCap. Windows may ask for permission once each time NoCap runs.",
+                S.AdminShortcuts, v => { S.AdminShortcuts = v; _app.SaveSettingsSoon(); _app.AdminKeys?.SettingChanged(); });
+            return Card("Shortcuts over other apps", on, admin, listRow);
         }
 
         private Border BuildSnippingWarning()

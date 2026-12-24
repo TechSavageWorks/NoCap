@@ -17,8 +17,28 @@ namespace NoCap
                 () => Settings.RemoteApps ?? new List<string>(RemoteKeyHook.DefaultApps),
                 ShortcutBindings,
                 () => true); // ahead of every window, not only remote ones: apps and Windows that grab PrtScn too
+            AdminKeys = new AdminKeys(() => Settings.AdminShortcuts, ShortcutBindings, OfferAdminShortcuts, AdminShortcutsNotStarted);
+            RemoteKeys.ForegroundChanged = AdminKeys.ForegroundChanged;
+            Exit += (s, e) => AdminKeys.Dispose();
             RemoteKeys.Start();
         }
+
+        /// <summary>Shortcuts while a program that runs as administrator is in front (Settings > Hotkeys, off by default).</summary>
+        internal AdminKeys AdminKeys { get; private set; }
+
+        /// <summary>Says once why the shortcuts don't work over an administrator program, and where to turn that on.</summary>
+        private void OfferAdminShortcuts(string process)
+        {
+            if (Settings.AdminShortcutsOffered) return;
+            Settings.AdminShortcutsOffered = true;
+            SaveSettingsSoon();
+            Tray?.Balloon((process ?? "This program") + " runs as administrator", "Windows keeps NoCap's shortcuts from working while it's in front. Click here to change that in Settings > Hotkeys.", false, () => ShowSettings("hotkeys"));
+        }
+
+        private void AdminShortcutsNotStarted(bool refused) =>
+            Tray?.Balloon("Shortcuts won't work over administrator programs", refused
+                ? "Windows needs your permission for that. NoCap asks again the next time it starts."
+                : "NoCap's helper couldn't start. Details are in the log.", true, () => ShowSettings("hotkeys"));
 
         /// <summary>Every shortcut NoCap owns, with what pressing it does.</summary>
         internal IReadOnlyList<KeyValuePair<HotkeyGesture, Action>> ShortcutBindings()

@@ -107,7 +107,7 @@ namespace NoCap
             };
             _icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) app.Capture(CaptureAction.Region); };
             NoCap.Ui.AppIcons.Changed += OnIconChanged;
-            _icon.BalloonTipClicked += (s, e) => app.OpenCaptureFolder();
+            _icon.BalloonTipClicked += (s, e) => (_balloonClick ?? app.OpenCaptureFolder)();
         }
 
         private readonly HashSet<ToolStripItem> _recordingItems = new HashSet<ToolStripItem>();
@@ -197,8 +197,14 @@ namespace NoCap
         /// <summary>Self-test: the icon the notification area shows now.</summary>
         internal Icon CurrentIcon => _icon.Icon;
 
-        public void Balloon(string title, string text, bool warning) =>
+        private Action _balloonClick;
+
+        /// <summary>Shows a notification. Clicking it runs <paramref name="click"/>, or opens the capture folder.</summary>
+        public void Balloon(string title, string text, bool warning, Action click = null)
+        {
+            _balloonClick = click;
             _icon.ShowBalloonTip(4000, title, text, warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+        }
 
         public void Dispose() { NoCap.Ui.AppIcons.Changed -= OnIconChanged; _icon.Visible = false; _icon.Dispose(); }
     }
