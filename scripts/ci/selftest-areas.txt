@@ -1,0 +1,36 @@
+# Which self-test sections a pull request runs on top of the quick core set (SelfTest.QuickSections).
+# One line per rule: a regular expression matched against each changed file's path, a tab, then exact
+# section names separated by ";". A changed file under src/ that no rule matches runs the full suite.
+# Files outside src/ (docs, README, images, workflows, scripts) add nothing beyond the quick set.
+# Keep section names identical to the Section("...") calls in src/NoCap/SelfTest.cs; the self-test fails on
+# a name it doesn't know.
+^src/NoCap/(Capture/(PickerMenu|PickerItems|MultiSelectionEdit|MultiSelectionArrange|ListViewItems|VisualBlob|ElementProbe|OwnWindowParts|DibSurface)\.cs|RegionSelector\.cs|SelfTest\.Picker\.cs)$	Picker: single items and the right-click menu;Open menus and pop-ups;Remote views: parts found in the picture
+^src/NoCap/(Capture/PictureParts\.cs|ScreenCapture\.cs|SelfTest\.RemoteParts\.cs)$	Remote views: parts found in the picture;Picker: single items and the right-click menu
+^src/NoCap/Capture/RemoteKeyHook\.cs$	Remote views: parts found in the picture
+^src/NoCap/(Capture/(Scroll[A-Za-z]*|AreaMarker)\.cs|SelfTest\.Scroll[A-Za-z]*\.cs)$	Scrolling capture: fixed parts once, live preview;Editor app, remote windows and scrolling
+^src/NoCap/(Capture/PopupTargets\.cs|SelfTest\.Popups\.cs)$	Open menus and pop-ups
+^src/NoCap/(Capture/(ContentAreas|ChromiumAccess)\.cs|SelfTest\.(ContentAreas|RealEdge)\.cs)$	Window and content in apps with their own title bar;Window and content in a real Edge window
+^src/NoCap/(Capture/(HoldWatcher|KeyHoldHook)\.cs|SelfTest\.Hold\.cs)$	Hold to capture
+^src/NoCap/(Capture/(RemoteKeyHook|AdminKeys)\.cs|NoCapApp\.(Hotkeys|Remote)\.cs|Hotkeys\.cs|SelfTest\.Shortcuts\.cs)$	Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons;Editor app, remote windows and scrolling
+^src/NoCap/(Capture/(CaptureBarWindow|SettingsWindow\.CaptureBar|CaptureWidgetWindow|AllInOneChooser)\.cs|NoCapApp\.(CaptureBar|CaptureWidget)\.cs|SelfTest\.(CaptureBar|CaptureWidget)\.cs)$	Capture bar;Capture widget
+^src/NoCap/(Capture/(CapturePipeline|CaptureModes)\.cs|Recording/RecordingSession\.cs|NoCapApp\.Recording\.cs)$	Capture widget
+^src/NoCap/(Capture/|NoCapApp\.CaptureModes\.cs|ScreenCapture\.cs|SelfTest\.CaptureModes\.cs|SelfTest\.Overlay\.cs|SelfTest\.PickerLook\.cs)	Capture modes;Capture overlay
+^src/NoCap/(Editor/|NoCapApp\.EditorTools\.cs|SelfTest\.(Editor[A-Za-z]*|ColourPicker|Toolbar|FocusTools)\.cs)	Editor tools and effects;Round tools from the centre, more shapes, zoom styles;Editor icon and toolbar;Editor takes the shape of each capture;Editor app, remote windows and scrolling;Right-click menus, dragging captures out and the recent strip
+^src/NoCap/Editor/Explorer	Windows 11 File Explorer menu
+^src/NoCap/(app\.manifest|SelfTest\.ExplorerMenu\.cs)$	Windows 11 File Explorer menu
+^installer/	Windows 11 File Explorer menu
+^src/NoCap/(Output/|NoCapApp\.Outputs\.cs|SelfTest\.Outputs\.cs)	Output formats and destinations
+^src/NoCap/(Library/|Text/|NoCapApp\.Library\.cs|SelfTest\.Library[A-Za-z]*\.cs)	Library and text recognition;Library button, tray item, icon and taskbar identity;Dragging captures out with a real mouse: recent strip and library to a window and File Explorer
+^src/NoCap/(Recording/|NoCapApp\.Recording\.cs|SelfTest\.(Recording|GifQuality)\.cs)	Recording
+^src/NoCap/(Guides/|NoCapApp\.Guides\.cs|SelfTest\.Guide[A-Za-z]*\.cs)	Guide builder
+^src/NoCap/SelfTest\.(ContextMenus|DragOut)\.cs$	Right-click menus, dragging captures out and the recent strip;Dragging captures out with a real mouse: recent strip and library to a window and File Explorer
+^src/NoCap/SelfTest\.(AppIcon|NextRelease|EditorFit)\.cs$	Choose the app icon;Editor app, remote windows and scrolling;Editor takes the shape of each capture
+^src/NoCap/(Themes/|SettingsWindow\.cs|TrayIcon\.cs)	Windows and screenshots;Scrolling capture: fixed parts once, live preview;Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons
+^src/NoCap/Ui/(ShortcutIcons|AppIcons)\.cs$	Choose the app icon;Shortcuts ahead of every app, hotkey notes, tray order, shortcut icons
+^src/NoCap/Ui/	Windows and screenshots
+^src/NoCap/Updates/	Windows and screenshots
+^src/NoCap/NoCap\.csproj$	Windows and screenshots
+^src/NoCap/Capture/SettingsWindow\.CaptureModes\.cs$	Settings
+^src/NoCap/NoCapApp.cs$	Editor tools and effects
+^src/NoCap/AppSettings\.cs$	Settings;Windows and screenshots;Remote views: parts found in the picture
+^src/NoCap/SelfTest\.cs$	Settings

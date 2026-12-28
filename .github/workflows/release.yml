@@ -1,0 +1,244 @@
+name: Release
+
+# Builds NoCap.exe (portable) and NoCap-Setup.exe (installer), signs both with
+# Azure Artifact Signing, and publishes them with SHA256SUMS.
+# To publish: Actions -> Release -> Run workflow, enter a version (e.g. 0.1.0),
+# or push a v* tag. Leave the version empty to build and sign only (the signed
+# files are kept as a workflow artifact). An unsigned build is never published,
+# and an existing release is never replaced.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, e.g. 0.1.0 (empty = build and sign only)'
+        required: false
+        default: ''
+      explorer_package:
+        description: 'Build in the signed Windows 11 File Explorer package (off ships without the short-menu entry; the classic entry still works)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Azure Artifact Signing configuration (not secret). The identifiers used to
+# sign in (tenant, client, subscription) are secrets of the release environment.
+env:
+  SIGN_ENDPOINT: https://eus.codesigning.azure.net
+  SIGN_ACCOUNT: networktoolkit-signing
+  SIGN_PROFILE: jpaull-codesign
+  SIGN_TOOL_VERSION: '0.9.1-beta.25278.1'
+  PROJECT: src/NoCap/NoCap.csproj
+
+jobs:
+  route-windows:
+    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@2fef18d93f0c5da21a1e097c52fff62430148153
+    with:
+      jobs: release
+      use-server: 'true'
+    secrets: inherit
+
+  release:
+    needs: route-windows
+    # SERVER2025, James's own build server (self-hosted runner, label server2025).
+    # Only tags and manual runs start this workflow, and both need write access
+    # to this repository, so no outside contributor's code ever runs there.
+    runs-on: ${{ fromJSON(needs.route-windows.outputs.runners).release }}
+    timeout-minutes: 30
+    # The Entra federated credential matches this environment's OIDC subject.
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    defaults:
+      run:
+        # Windows PowerShell: on every Windows machine, so the build server needs no PowerShell 7
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}\dotnet   # no admin rights needed
+        with:
+          dotnet-version: '8.0.x'
+
+      # The signing tool needs the Visual C++ 14 runtime. BUILDVM01's runners also carry the server2025 label but
+      # have no runtime and no admin rights to install it ("Signing failed with error -2146762749", Dec 6 2026),
+      # so where it's missing the job uses a copy pulled out of Microsoft's signed installer, on PATH.
+      - name: Make sure this runner can sign
+        run: '& scripts/ci/vcruntime-local.ps1'
+
+      - name: Work out the version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if ('${{ github.ref_type }}' -eq 'tag') { $v = '${{ github.ref_name }}' -replace '^v','' ; $publish = 'true' }
+          elseif ($env:INPUT_VERSION) { $v = $env:INPUT_VERSION.Trim() -replace '^v','' ; $publish = 'true' }
+          else { $v = '0.0.0'; $publish = 'false' }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3, got '$v'" }
+          if ($publish -eq 'true') {
+            $proj = [xml](Get-Content $env:PROJECT)
+            $inProject = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
+            if ($inProject -ne $v) { throw "The project says version $inProject but the release is $v. Bump <Version> in $env:PROJECT first." }
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding ascii -Value "version=$v", "tag=v$v", "publish=$publish"
+          $az = [bool](Get-Command az -ErrorAction SilentlyContinue)
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding ascii -Value ("az=" + $az.ToString().ToLower())
+
+      - name: Refuse to replace an existing release
+        if: steps.ver.outputs.publish == 'true'
+        uses: actions/github-script@v7
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        with:
+          script: |
+            try {
+              await github.rest.repos.getReleaseByTag({ ...context.repo, tag: process.env.TAG });
+              core.setFailed(`Release ${process.env.TAG} already exists; it is never replaced.`);
+            } catch (e) { if (e.status !== 404) throw e; }
+
+      - name: Sign in to Azure with the Azure CLI (where it's installed)
+        if: steps.ver.outputs.az == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Windows 11 File Explorer menu: NoCap's sparse package, signed with the same certificate as NoCap.exe and
+      # built into it (not a release asset). Its Publisher must be the certificate's subject exactly, so the
+      # signatures are checked against installer/sparse/AppxManifest.xml and src/NoCap/app.manifest and the run
+      # stops on any difference.
+      - name: Pack the File Explorer package
+        id: sparse
+        if: github.event_name != 'workflow_dispatch' || inputs.explorer_package
+        run: |
+          . scripts/ci/tools.ps1
+          $id = New-SparsePackage '${{ steps.ver.outputs.version }}' "$env:RUNNER_TEMP\sparse\NoCap.ExplorerMenu.msix"
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding ascii -Value "publisher=$($id.Publisher)"
+
+      - name: Sign the File Explorer package
+        if: github.event_name != 'workflow_dispatch' || inputs.explorer_package
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          NOCAP_AZ_LOGGED_IN: ${{ steps.ver.outputs.az }}
+          PUBLISHER: ${{ steps.sparse.outputs.publisher }}
+        run: |
+          . scripts/ci/tools.ps1
+          $msix = "$env:RUNNER_TEMP\sparse\NoCap.ExplorerMenu.msix"
+          Invoke-Sign $msix
+          Assert-Signer $msix $env:PUBLISHER
+          Assert-PackagePublisher $msix $env:PUBLISHER
+
+      - name: Build
+        run: |
+          $version = '${{ steps.ver.outputs.version }}'
+          $msix = "$env:RUNNER_TEMP\sparse\NoCap.ExplorerMenu.msix"
+          if (Test-Path $msix) { dotnet build "$env:PROJECT" -c Release -nologo -warnaserror -p:Version=$version "-p:SparsePackage=$msix" }
+          else { Write-Host '::warning::No File Explorer package in this build: the Windows 11 short-menu entry is left out (the classic entry still works).'; dotnet build "$env:PROJECT" -c Release -nologo -warnaserror -p:Version=$version }
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item src/NoCap/bin/Release/net48/NoCap.exe dist/
+
+      - name: Sign NoCap.exe
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          NOCAP_AZ_LOGGED_IN: ${{ steps.ver.outputs.az }}
+          PUBLISHER: ${{ steps.sparse.outputs.publisher }}
+        run: |
+          . scripts/ci/tools.ps1
+          Invoke-Sign dist/NoCap.exe
+          $publisher = if ($env:PUBLISHER) { $env:PUBLISHER } else { (Get-SparseIdentity).Publisher }
+          Assert-Signer dist/NoCap.exe $publisher   # Windows gives NoCap.exe the package identity only when they match
+
+      - name: Build the installer around the signed NoCap.exe
+        run: |
+          . scripts/ci/tools.ps1
+          $iscc = Get-Iscc
+          & $iscc /Q "/DAppVersion=${{ steps.ver.outputs.version }}" "/DSourceExe=..\dist\NoCap.exe" installer\NoCap.iss
+          if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
+
+      - name: Sign NoCap-Setup.exe
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          NOCAP_AZ_LOGGED_IN: ${{ steps.ver.outputs.az }}
+        run: |
+          . scripts/ci/tools.ps1
+          Invoke-Sign dist/NoCap-Setup.exe
+
+      - name: Refuse unsigned files, then write SHA256SUMS
+        run: |
+          $sums = @()
+          foreach ($f in 'NoCap.exe', 'NoCap-Setup.exe') {
+            $sig = Get-AuthenticodeSignature "dist/$f"
+            "$f signature: $($sig.Status) - $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { throw "$f is not validly signed: $($sig.StatusMessage)" }
+            $sums += (Get-FileHash "dist/$f" -Algorithm SHA256).Hash.ToLower() + "  $f"
+          }
+          $info = (Get-Item dist/NoCap.exe).VersionInfo
+          "NoCap.exe ProductVersion: $($info.ProductVersion)"
+          if (($info.ProductVersion -split '\+')[0] -ne '${{ steps.ver.outputs.version }}') { throw "NoCap.exe has the wrong version" }
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'dist/SHA256SUMS'), ($sums -join "`n") + "`n", [Text.Encoding]::ASCII)
+          Get-Content dist/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed
+          path: dist/*
+
+      - name: Publish the release
+        if: steps.ver.outputs.publish == 'true'
+        uses: actions/github-script@v7
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        with:
+          script: |
+            const fs = require('fs');
+            const tag = process.env.TAG;
+            const notesFile = `docs/releases/${tag}.md`;
+            const hasNotes = fs.existsSync(notesFile);
+            let body;
+            if (hasNotes) {
+              // Versions merged to main but never published (e.g. 0.1.61 and 0.1.62 went out inside 0.1.63) would
+              // otherwise never be announced: fold their notes in, newest first.
+              const num = v => v.replace(/^v/, '').split('.').map(Number);
+              const cmp = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+              const { data: published } = await github.rest.repos.listReleases({ ...context.repo, per_page: 100 });
+              const last = published.filter(r => !r.draft && /^v\d+\.\d+\.\d+$/.test(r.tag_name)).map(r => r.tag_name).sort(cmp).pop();
+              const skipped = fs.readdirSync('docs/releases').map(f => f.replace(/\.md$/, ''))
+                .filter(v => /^v\d+\.\d+\.\d+$/.test(v) && cmp(v, tag) < 0 && (!last || cmp(v, last) > 0))
+                .filter(v => !published.some(r => r.tag_name === v)).sort(cmp).reverse();
+              const footer = 'Download `NoCap-Setup.exe` to install for your account, or `NoCap.exe` for the portable edition. Both are code-signed. Earlier versions offer this update in Settings > App updates.';
+              const strip = t => t.replace(/\s*Download `NoCap-Setup\.exe`[^\n]*\s*$/, '').trim();
+              body = strip(fs.readFileSync(notesFile, 'utf8'));
+              if (skipped.length) {
+                core.info(`also announcing unpublished ${skipped.join(', ')}`);
+                body += `\n\nAlso in this release (from ${skipped.map(v => v.slice(1)).join(', ')}, not published on their own):\n\n` +
+                  skipped.map(v => strip(fs.readFileSync(`docs/releases/${v}.md`, 'utf8'))).join('\n\n');
+              }
+              body += `\n\n${footer}\n`;
+            }
+            // a draft first, so a failed upload never leaves a public release with missing files
+            const { data: rel } = await github.rest.repos.createRelease({
+              ...context.repo, tag_name: tag, target_commitish: context.sha, name: `NoCap ${tag}`, draft: true,
+              body, generate_release_notes: !hasNotes,
+            });
+            for (const name of ['NoCap.exe', 'NoCap-Setup.exe', 'SHA256SUMS']) {
+              const data = fs.readFileSync(`dist/${name}`);
+              await github.rest.repos.uploadReleaseAsset({
+                ...context.repo, release_id: rel.id, name, data,
+                headers: { 'content-type': 'application/octet-stream', 'content-length': data.length },
+              });
+              core.info(`uploaded ${name} (${data.length} bytes)`);
+            }
+            await github.rest.repos.updateRelease({ ...context.repo, release_id: rel.id, draft: false });
+            core.info(`published ${rel.html_url.replace('/untagged-', '/tag/')}`);

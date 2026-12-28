@@ -1,0 +1,183 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 9 * * *'   # nightly full self-test on main (overnight in the US)
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Run the full self-test (otherwise the quick core set plus the areas this branch changed)'
+        type: boolean
+        default: true
+      print_screenshots:
+        description: 'Print the README screenshots into the log (base64 zip) so they can be copied into docs/images'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read   # the self-test job lists a pull request's changed files to pick its sections
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Root allowlist (negative control first)
+        run: |
+          bash scripts/check-root.sh --self-test
+          bash scripts/check-root.sh
+      - name: Shared standards file matches the other app repos
+        run: echo "e2fb87b96bf36afd4bcec559d7db5c97fa203a73ad77bf0d7aed70c37fdbced3  docs/REPOSITORY_STANDARDS.md" | sha256sum -c -   # identical in every app repo; change it everywhere or nowhere
+
+  # GitHub-hosted first; only eligible trusted builds use idle VM overflow.
+  route-windows:
+    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@886135a2b386c087954fd8f63f83dac6180107a9
+    with:
+      jobs: build
+      use-server: 'true'
+      buildvm02-jobs: build
+    secrets: inherit
+
+  windows-build:
+    needs: route-windows
+    runs-on: ${{ fromJSON(needs.route-windows.outputs.runners).build }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}\dotnet   # no admin rights needed
+        with:
+          dotnet-version: '8.0.x'
+
+      # The Windows 11 File Explorer menu's sparse package, unsigned here; proves makeappx runs on this runner
+      # (the release builds the same package and signs it).
+      - name: Pack the File Explorer package
+        run: |
+          . scripts/ci/tools.ps1
+          New-SparsePackage (Get-ProjectVersion) "$env:RUNNER_TEMP\sparse\NoCap.ExplorerMenu.msix" | Out-Null
+
+      - name: Build
+        run: |
+          dotnet build src/NoCap/NoCap.csproj -c Release -nologo -warnaserror "-p:SparsePackage=$env:RUNNER_TEMP\sparse\NoCap.ExplorerMenu.msix"
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+
+      - name: Build the installer
+        run: |
+          . scripts/ci/tools.ps1
+          $iscc = Get-Iscc
+          & $iscc /Q /DAppVersion=0.0.0 installer\NoCap.iss
+          if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
+
+  # The self-test opens windows and captures the screen, so it needs a signed-in
+  # desktop. SERVER2025's runner is a background service with no desktop, so this
+  # one stays on GitHub's runners.
+  windows-self-test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Pack the File Explorer package (unsigned; the self-test checks what's inside)
+        shell: pwsh
+        run: |
+          . scripts/ci/tools.ps1
+          New-SparsePackage (Get-ProjectVersion) "$env:RUNNER_TEMP\sparse\NoCap.ExplorerMenu.msix" | Out-Null
+
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet build src/NoCap/NoCap.csproj -c Release -nologo -warnaserror "-p:SparsePackage=$env:RUNNER_TEMP\sparse\NoCap.ExplorerMenu.msix"
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+
+      # Pull requests run the quick core set (SelfTest.QuickSections) plus the sections for the areas they change
+      # (scripts/ci/selftest-areas.txt); pushes to main, the nightly run and manual runs run everything.
+      - name: Pick the self-test sections
+        id: pick
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          $sel = @()
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $files = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR/files?per_page=100" --jq '.[].filename'
+            if ($LASTEXITCODE -ne 0) { throw "couldn't list the pull request's files" }
+            if (@($files).Count -ge 100) { Write-Host 'more than 100 changed files: full suite' }
+            else { $sel = & scripts/ci/selftest-sections.ps1 -Files $files }
+          }
+          elseif ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and '${{ inputs.full }}' -eq 'false') { $sel = @('--quick') }
+          $json = ConvertTo-Json -Compress -InputObject @($sel)
+          Write-Host "self-test arguments: $json"
+          "args=$json" >> $env:GITHUB_OUTPUT
+
+      - name: Self-test
+        shell: pwsh
+        env:
+          SELFTEST_ARGS: ${{ steps.pick.outputs.args }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'nocap-selftest'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $argv = @('--self-test', "`"$out`"")
+          foreach ($a in @(ConvertFrom-Json $env:SELFTEST_ARGS)) { if ($a) { $argv += "`"$a`"" } }
+          Write-Host ("NoCap.exe " + ($argv -join ' '))
+          $report = Join-Path $out 'self-test.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $p = Start-Process src/NoCap/bin/Release/net48/NoCap.exe -ArgumentList $argv -PassThru
+          if (!$p.WaitForExit(900000)) {
+            Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if (Test-Path $report) { Get-Content $report }
+            throw 'Self-test timed out after fifteen minutes'
+          }
+          Get-Content $report
+          if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
+
+      # Needs two rights levels at once, which the self-test (one administrator process here) can't show.
+      - name: Shortcuts over an administrator program
+        if: ${{ !cancelled() }}
+        shell: powershell
+        timeout-minutes: 4
+        run: scripts/ci/admin-keys-test.ps1 -Exe src/NoCap/bin/Release/net48/NoCap.exe
+
+      - name: Print README screenshots
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.print_screenshots }}
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'nocap-selftest'
+          $zip = Join-Path $env:RUNNER_TEMP 'screenshots.zip'
+          $files = Get-ChildItem $out -Recurse -Filter *.png | Where-Object { $_.Length -lt 400KB }
+          $files | ForEach-Object { Write-Host ("{0}  {1} KB" -f $_.FullName.Substring($out.Length), [int]($_.Length / 1KB)) }
+          $stage = Join-Path $env:RUNNER_TEMP 'screenshots'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          foreach ($f in $files) { Copy-Item $f.FullName (Join-Path $stage ($f.FullName.Substring($out.Length + 1) -replace '[\\/]', '__')) }
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+          Write-Host 'NOCAP-SCREENSHOTS-BEGIN'
+          [Convert]::ToBase64String([IO.File]::ReadAllBytes($zip)) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Host $_ }
+          Write-Host 'NOCAP-SCREENSHOTS-END'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test
+          path: ${{ runner.temp }}/nocap-selftest

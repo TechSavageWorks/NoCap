@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Lets the project build on Linux and macOS too (CI builds on Windows). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>NoCap</AssemblyName>
+    <RootNamespace>NoCap</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.1.138</Version>
+    <Product>NoCap</Product>
+    <AssemblyTitle>NoCap</AssemblyTitle>
+    <Description>Free Windows screen capture and annotation tool</Description>
+    <Company>TechSavage1989</Company>
+    <Copyright>Copyright (c) 2026 James Paull</Copyright>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\NoCap.ico</ApplicationIcon>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- Compile-time only: Windows Runtime metadata for Windows.Media.Ocr (Text/WinRtOcr.cs). The types resolve from
+         Windows 10+ itself at run time; nothing from this package is copied to the output (still one EXE). -->
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" PrivateAssets="all" ExcludeAssets="runtime" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Security" />
+    <!-- capture modes: UI Automation client (part of .NET Framework, nothing to ship) -->
+    <Reference Include="Accessibility" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
+    <!-- printing (Output area): PrintTicket and PrintQueue -->
+    <Reference Include="ReachFramework" />
+    <Reference Include="System.Printing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="..\..\assets\NoCap.ico" Link="Assets\NoCap.ico" />
+    <Resource Include="..\..\assets\NoCap.png" Link="Assets\NoCap.png" />
+    <Resource Include="..\..\assets\NoCap-B.ico" Link="Assets\NoCap-B.ico" />
+    <Resource Include="..\..\assets\NoCap-B.png" Link="Assets\NoCap-B.png" />
+    <Resource Include="..\..\assets\NoCap-C.ico" Link="Assets\NoCap-C.ico" />
+    <Resource Include="..\..\assets\NoCap-C.png" Link="Assets\NoCap-C.png" />
+    <Resource Include="..\..\assets\NoCapEditor.ico" Link="Assets\NoCapEditor.ico" />
+    <Resource Include="..\..\assets\NoCapEditor.png" Link="Assets\NoCapEditor.png" />
+    <Resource Include="..\..\assets\NoCapCaptureWidget.ico" Link="Assets\NoCapCaptureWidget.ico" />
+    <Resource Include="..\..\assets\NoCapLibrary.ico" Link="Assets\NoCapLibrary.ico" />
+    <Resource Include="..\..\assets\NoCapLibrary.png" Link="Assets\NoCapLibrary.png" />
+  </ItemGroup>
+  <!-- Windows 11 File Explorer menu (Editor/ExplorerPackage.cs): the sparse package's manifest always, and the packed .msix when
+       the build is given one (-p:SparsePackage=path; the release passes the signed one, CI an unsigned one for the self-test). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\installer\sparse\AppxManifest.xml" LogicalName="NoCap.Explorer.AppxManifest.xml" />
+    <EmbeddedResource Include="$(SparsePackage)" LogicalName="NoCap.Explorer.msix" Condition="'$(SparsePackage)' != ''" />
+  </ItemGroup>
+</Project>
